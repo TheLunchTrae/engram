@@ -12,10 +12,11 @@ namespace engram {
 
 namespace {
 
-constexpr int kLabTimingsVersion = 1;
+constexpr int kLabNotesVersion = 1;
 
 // Two presses of one button are further apart than this at every speed the
-// game has, so two timings of one kind this close are for the same click.
+// game has, so two timings or two tags of one kind this close are for the
+// same click.
 constexpr double kSameClickDistance = 10.0;
 
 // A lab timing's baseline is a click of a run that passed, which puts it in
@@ -26,10 +27,34 @@ constexpr double kBaselineSlack = 1.0;
 // More clicks than any sweep moves together.
 constexpr int kMaxTimingClicks = 1000;
 
+bool usable(const ClickKind& kind) {
+    return kind.button >= 1 && kind.button <= 3 && kind.player >= 1 && kind.player <= 2;
+}
+
 bool usable(const LabTiming& timing) {
     return std::isfinite(timing.baselineX) && std::isfinite(timing.x) && std::isfinite(timing.lowX)
         && std::isfinite(timing.highX) && timing.lowX <= timing.highX && timing.clicks >= 1
-        && timing.clicks <= kMaxTimingClicks && timing.kind.button >= 1 && timing.kind.button <= 3 && timing.kind.player >= 1 && timing.kind.player <= 2;
+        && timing.clicks <= kMaxTimingClicks && usable(timing.kind);
+}
+
+bool usable(const CueTag& tag) {
+    return std::isfinite(tag.x) && usable(tag.kind);
+}
+
+// The input a JSON object names with `push`, `button` and `player`.
+bool readKind(const Json& json, ClickKind& out) {
+    const auto push = json.find("push");
+    const auto button = json.find("button");
+    const auto player = json.find("player");
+    if (push == json.end() || !push->is_boolean() || button == json.end() || !button->is_number_integer()
+        || player == json.end() || !player->is_number_integer()) {
+        return false;
+    }
+    // Compared as JSON numbers, so that a value no int holds is refused
+    // instead of narrowed.
+    if (*button < 1 || *button > 3 || *player < 1 || *player > 2) return false;
+    out = {push->get<bool>(), button->get<int>(), player->get<int>()};
+    return true;
 }
 
 bool readTiming(const Json& json, LabTiming& out) {
@@ -49,29 +74,60 @@ bool readTiming(const Json& json, LabTiming& out) {
         return true;
     };
 
-    const auto push = json.find("push");
-    std::int64_t button = 0;
-    std::int64_t player = 0;
     std::int64_t clicks = 0;
-    if (push == json.end() || !push->is_boolean() || !integer("button", button) || !integer("player", player)
-        || !integer("clicks", clicks) || !integer("time_ms", out.timeMs) || !number("baseline_x", out.baselineX)
-        || !number("x", out.x) || !number("low_x", out.lowX) || !number("high_x", out.highX)) {
+    if (!readKind(json, out.kind) || !integer("clicks", clicks) || !integer("time_ms", out.timeMs)
+        || !number("baseline_x", out.baselineX) || !number("x", out.x) || !number("low_x", out.lowX)
+        || !number("high_x", out.highX)) {
         return false;
     }
-    // In range before they are narrowed; `usable` holds the rules.
-    if (button < 1 || button > 3 || player < 1 || player > 2 || clicks < 1 || clicks > kMaxTimingClicks) return false;
-    out.kind = {push->get<bool>(), static_cast<int>(button), static_cast<int>(player)};
+    // In range before it is narrowed; `usable` holds the rules.
+    if (clicks < 1 || clicks > kMaxTimingClicks) return false;
     out.clicks = static_cast<int>(clicks);
     return usable(out);
 }
 
+bool readCueTag(const Json& json, CueTag& out) {
+    if (!json.is_object() || !readKind(json, out.kind)) return false;
+    const auto x = json.find("x");
+    const auto cue = json.find("cue");
+    if (x == json.end() || !x->is_number() || cue == json.end() || !cue->is_string()) return false;
+    out.x = x->get<double>();
+    const auto sense = cueSenseFromString(cue->get_ref<const std::string&>());
+    // An unset tag is never written: it is the absence of one.
+    if (!sense || *sense == CueSense::Unset) return false;
+    out.sense = *sense;
+    return usable(out);
+}
+
+Json kindJson(const ClickKind& kind) {
+    Json json;
+    json["push"] = kind.push;
+    json["button"] = kind.button;
+    json["player"] = kind.player;
+    return json;
+}
+
 } // namespace
 
+std::string_view nameOf(CueSense sense) {
+    switch (sense) {
+        case CueSense::Unset: return "unset";
+        case CueSense::Visual: return "visual";
+        case CueSense::Audio: return "audio";
+        case CueSense::None: return "none";
+    }
+    return "unset";
+}
+
+std::optional<CueSense> cueSenseFromString(std::string_view text) {
+    for (const CueSense sense : {CueSense::Unset, CueSense::Visual, CueSense::Audio, CueSense::None}) {
+        if (text == nameOf(sense)) return sense;
+    }
+    return std::nullopt;
+}
+
 Json toJson(const LabTiming& timing) {
-    Json json;
-    json["push"] = timing.kind.push;
-    json["button"] = timing.kind.button;
-    json["player"] = timing.kind.player;
+    Json json = kindJson(timing.kind);
     json["baseline_x"] = timing.baselineX;
     json["x"] = timing.x;
     json["low_x"] = timing.lowX;
@@ -81,8 +137,15 @@ Json toJson(const LabTiming& timing) {
     return json;
 }
 
-LabTimings LabTimings::load(const std::filesystem::path& path) {
-    LabTimings store;
+Json toJson(const CueTag& tag) {
+    Json json = kindJson(tag.kind);
+    json["x"] = tag.x;
+    json["cue"] = nameOf(tag.sense);
+    return json;
+}
+
+LabNotes LabNotes::load(const std::filesystem::path& path) {
+    LabNotes store;
     store.m_path = path;
 
     const auto content = readFile(path);
@@ -91,7 +154,7 @@ LabTimings LabTimings::load(const std::filesystem::path& path) {
     if (!root.is_object()) return store;
     const auto version = root.find("v");
     const auto timings = root.find("timings");
-    if (version == root.end() || !version->is_number_integer() || version->get<std::int64_t>() != kLabTimingsVersion
+    if (version == root.end() || !version->is_number_integer() || version->get<std::int64_t>() != kLabNotesVersion
         || timings == root.end() || !timings->is_array()) {
         return store;
     }
@@ -99,10 +162,18 @@ LabTimings LabTimings::load(const std::filesystem::path& path) {
         LabTiming timing;
         if (readTiming(entry, timing)) store.m_timings.push_back(timing);
     }
+    // Written only when the player has tagged a click.
+    const auto tags = root.find("cue_tags");
+    if (tags != root.end() && tags->is_array()) {
+        for (const Json& entry : *tags) {
+            CueTag tag;
+            if (readCueTag(entry, tag)) store.m_cueTags.push_back(tag);
+        }
+    }
     return store;
 }
 
-bool LabTimings::add(const LabTiming& timing) {
+bool LabNotes::add(const LabTiming& timing) {
     if (!usable(timing)) return false;
     std::erase_if(m_timings, [&](const LabTiming& old) {
         return old.kind == timing.kind && std::abs(old.baselineX - timing.baselineX) <= kSameClickDistance;
@@ -111,14 +182,51 @@ bool LabTimings::add(const LabTiming& timing) {
     return true;
 }
 
-bool LabTimings::save() const {
+bool LabNotes::tag(const CueTag& tag) {
+    if (!usable(tag)) return false;
+    std::erase_if(m_cueTags, [&](const CueTag& old) {
+        return old.kind == tag.kind && std::abs(old.x - tag.x) <= kSameClickDistance;
+    });
+    if (tag.sense != CueSense::Unset) m_cueTags.push_back(tag);
+    return true;
+}
+
+bool LabNotes::save() const {
     if (m_path.empty()) return false;
     Json timings = Json::array();
     for (const LabTiming& timing : m_timings) timings.push_back(toJson(timing));
     Json root = Json::object();
-    root["v"] = kLabTimingsVersion;
+    root["v"] = kLabNotesVersion;
     root["timings"] = std::move(timings);
+    if (!m_cueTags.empty()) {
+        Json tags = Json::array();
+        for (const CueTag& tag : m_cueTags) tags.push_back(toJson(tag));
+        root["cue_tags"] = std::move(tags);
+    }
     return replaceFile(m_path, root.dump(2) + '\n');
+}
+
+const LabTiming* timingFor(const ClickStat& click, std::span<const LabTiming> timings) {
+    const LabTiming* newest = nullptr;
+    for (const LabTiming& timing : timings) {
+        if (timing.kind != click.kind || timing.baselineX < click.lowX - kBaselineSlack
+            || timing.baselineX > click.highX + kBaselineSlack) {
+            continue;
+        }
+        if (!newest || timing.timeMs >= newest->timeMs) newest = &timing;
+    }
+    return newest;
+}
+
+CueSense cueSenseOf(const ClickStat& click, std::span<const CueTag> tags) {
+    const CueTag* nearest = nullptr;
+    for (const CueTag& tag : tags) {
+        if (tag.kind != click.kind || tag.x < click.lowX - kBaselineSlack || tag.x > click.highX + kBaselineSlack) {
+            continue;
+        }
+        if (!nearest || std::abs(tag.x - click.centreX) < std::abs(nearest->x - click.centreX)) nearest = &tag;
+    }
+    return nearest ? nearest->sense : CueSense::Unset;
 }
 
 std::vector<Cue> planCues(const ClickAnalysis& clicks, const std::vector<LabTiming>& timings) {
@@ -131,16 +239,8 @@ std::vector<Cue> planCues(const ClickAnalysis& clicks, const std::vector<LabTimi
             if (!click.killer) continue;
 
             Cue cue{section.section, static_cast<int>(i), click.kind, click.centreX, false};
-            const LabTiming* newest = nullptr;
-            for (const LabTiming& timing : timings) {
-                if (timing.kind != click.kind || timing.baselineX < click.lowX - kBaselineSlack
-                    || timing.baselineX > click.highX + kBaselineSlack) {
-                    continue;
-                }
-                if (!newest || timing.timeMs >= newest->timeMs) newest = &timing;
-            }
-            if (newest) {
-                cue.x = newest->x;
+            if (const LabTiming* timing = timingFor(click, timings)) {
+                cue.x = timing->x;
                 cue.fromLab = true;
             }
             cues.push_back(cue);

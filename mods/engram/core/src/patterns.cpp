@@ -3,9 +3,12 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <functional>
 #include <span>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 
 namespace engram {
 
@@ -32,6 +35,18 @@ void DeathTally::add(DeathCause cause) {
 std::optional<double> toMs(double distance, double speed) {
     if (!(speed > 0)) return std::nullopt;
     return distance / speed * 1000.0;
+}
+
+int sharedClicks(const ClickPattern& a, const ClickPattern& b) {
+    const std::size_t most = std::min(a.clicks.size(), b.clicks.size());
+    std::size_t count = 0;
+    while (count < most) {
+        const ClickStat& one = a.clicks[count];
+        const ClickStat& other = b.clicks[count];
+        if (one.kind != other.kind || one.lowX > other.highX || other.lowX > one.highX) break;
+        ++count;
+    }
+    return static_cast<int>(count);
 }
 
 const ClickStat& ClickAnalysis::at(const ClickRef& ref) const {
@@ -119,6 +134,8 @@ struct Verdict {
     // The input that left the pattern is the click itself at another time,
     // so it is a sample of where the player clicks.
     bool timed = false;
+    // How far outside the click's surviving range that input was.
+    double off = 0;
 };
 
 bool nearer(double x, double to, double than) {
@@ -128,8 +145,9 @@ bool nearer(double x, double to, double than) {
 Verdict judge(const ClickPattern& pattern, const Entry& death) {
     const auto& clicks = pattern.clicks;
     const int count = static_cast<int>(clicks.size());
-    const auto deviation = [](int at, int click, DeathCause cause, bool timed = false) {
-        return Verdict{at, click, cause, true, timed};
+    const auto deviation = [](int at, int click, DeathCause cause) { return Verdict{at, click, cause, true}; };
+    const auto mistimed = [](int at, DeathCause cause, double off) {
+        return Verdict{at, at, cause, true, true, off};
     };
 
     for (int i = 0; i < static_cast<int>(death.inputs.size()); ++i) {
@@ -156,7 +174,7 @@ Verdict judge(const ClickPattern& pattern, const Entry& death) {
                 const Click& repeat = death.inputs[again];
                 stray = repeat.kind == due.kind && repeat.x >= due.lowX && repeat.x <= due.highX;
             }
-            return stray ? deviation(i, i, DeathCause::Extra) : deviation(i, i, DeathCause::Early, true);
+            return stray ? deviation(i, i, DeathCause::Extra) : mistimed(i, DeathCause::Early, due.lowX - input.x);
         }
         if (input.x > due.highX) {
             // With one button, presses and releases alternate, so a click
@@ -168,7 +186,7 @@ Verdict judge(const ClickPattern& pattern, const Entry& death) {
                 if (nearer(input.x, other.centreX, due.centreX)) return deviation(i, i, DeathCause::Missing);
                 break;
             }
-            return deviation(i, i, DeathCause::Late, true);
+            return mistimed(i, DeathCause::Late, input.x - due.highX);
         }
     }
 
@@ -181,6 +199,21 @@ Verdict judge(const ClickPattern& pattern, const Entry& death) {
     verdict.followed = made;
     verdict.click = made - 1;
     return verdict;
+}
+
+// Which of two patterns a death belongs to, from what it looks like against
+// each: positive for the first, negative for the second, 0 when the death
+// does not say. The pattern it followed further, then the one it never
+// left, then the one whose own click the stray input was, then the one whose
+// click that input was nearer. `shared` is how many leading clicks the two
+// patterns have in common: a death that ended among them says nothing.
+int belongs(const Verdict& a, const Verdict& b, int shared) {
+    if (a.followed != b.followed) return a.followed > b.followed ? 1 : -1;
+    if (a.deviated != b.deviated) return a.deviated ? -1 : 1;
+    if (!a.deviated || a.followed < shared) return 0;
+    if (a.timed != b.timed) return a.timed ? 1 : -1;
+    if (a.timed && a.off != b.off) return a.off < b.off ? 1 : -1;
+    return 0;
 }
 
 // The passes' side of a pattern: every click's surviving range and the gaps
@@ -234,12 +267,33 @@ ClickPattern describe(const std::vector<const Entry*>& passes) {
     return pattern;
 }
 
-void finish(ClickPattern& pattern, std::vector<std::vector<double>>& samples, int sectionDeaths, const Config& config) {
+// What the entries that followed one pattern did, gathered while they are
+// read: where each click was, how far each was from the click before it,
+// and the entries themselves.
+struct Followed {
+    explicit Followed(std::size_t clicks) : xs(clicks), gaps(clicks > 0 ? clicks - 1 : 0) {}
+
+    // The first `count` inputs of `entry` are the pattern's first clicks.
+    void sample(const Entry& entry, std::size_t count) {
+        for (std::size_t i = 0; i < count; ++i) {
+            xs[i].push_back(entry.inputs[i].x);
+            if (i > 0) gaps[i - 1].push_back(entry.inputs[i].x - entry.inputs[i - 1].x);
+        }
+    }
+
+    std::vector<std::vector<double>> xs;
+    std::vector<std::vector<double>> gaps;
+    // The passes and the deaths, each death with the patterns it does not
+    // tell this one from.
+    std::vector<std::pair<const Entry*, std::uint32_t>> runs;
+};
+
+void finish(ClickPattern& pattern, Followed& followed, int sectionDeaths, const Config& config) {
     for (std::size_t i = 0; i < pattern.clicks.size(); ++i) {
         ClickStat& stat = pattern.clicks[i];
-        stat.samples = static_cast<int>(samples[i].size());
-        stat.typicalX = median(samples[i]);
-        stat.spreadX = spreadAround(stat.typicalX, samples[i]);
+        stat.samples = static_cast<int>(followed.xs[i].size());
+        stat.typicalX = median(followed.xs[i]);
+        stat.spreadX = spreadAround(stat.typicalX, followed.xs[i]);
 
         const int deaths = stat.deaths.total();
         stat.deathShare = sectionDeaths > 0 ? static_cast<double>(deaths) / sectionDeaths : 0;
@@ -248,6 +302,8 @@ void finish(ClickPattern& pattern, std::vector<std::vector<double>>& samples, in
 
     for (std::size_t i = 0; i < pattern.links.size(); ++i) {
         ClickLink& link = pattern.links[i];
+        link.gapSamples = static_cast<int>(followed.gaps[i].size());
+        link.spreadGap = spreadAround(median(followed.gaps[i]), followed.gaps[i]);
         link.dependent = link.offGapDeaths >= config.chainMinDeaths && link.offGapDeaths * 2 >= link.inRangeDeaths;
         if (!link.dependent) continue;
         const int first = static_cast<int>(i);
@@ -257,6 +313,14 @@ void finish(ClickPattern& pattern, std::vector<std::vector<double>>& samples, in
             pattern.chains.push_back({first, first + 1});
         }
     }
+
+    // Entries of one section lie in one array in the order they were
+    // played, so their addresses put them back in that order.
+    std::sort(followed.runs.begin(), followed.runs.end(), [](const auto& a, const auto& b) {
+        return std::less<const Entry*>()(a.first, b.first);
+    });
+    pattern.outcomes.reserve(followed.runs.size());
+    for (const auto& [entry, sharedWith] : followed.runs) pattern.outcomes.push_back({entry->passed, sharedWith});
 }
 
 SectionClicks analyzeSection(const std::vector<Entry>& entries, const Config& config) {
@@ -290,44 +354,66 @@ SectionClicks analyzeSection(const std::vector<Entry>& entries, const Config& co
     }
     std::stable_sort(groups.begin(), groups.end(), [](const auto& a, const auto& b) { return a.size() > b.size(); });
 
-    std::vector<std::vector<std::vector<double>>> samples;
+    const auto follow = [](const std::vector<const Entry*>& group) {
+        Followed followed(group.front()->inputs.size());
+        for (const Entry* pass : group) {
+            followed.sample(*pass, pass->inputs.size());
+            followed.runs.push_back({pass, 0});
+        }
+        return followed;
+    };
+    std::vector<Followed> followed;
+    std::vector<const std::vector<const Entry*>*> others;
     for (const auto& group : groups) {
         if (static_cast<int>(group.size()) < std::max(1, config.clickPatternMinPasses)) {
             result.otherPasses += static_cast<int>(group.size());
+            others.push_back(&group);
             continue;
         }
         result.patterns.push_back(describe(group));
-        auto& patternSamples = samples.emplace_back(result.patterns.back().clicks.size());
-        for (const Entry* pass : group) {
-            for (std::size_t i = 0; i < pass->inputs.size(); ++i) patternSamples[i].push_back(pass->inputs[i].x);
-        }
+        followed.push_back(follow(group));
     }
     if (result.patterns.empty()) {
         result.state = ClickState::NoPattern;
         return result;
     }
     result.state = ClickState::Ready;
+    for (const auto* group : others) {
+        result.otherPatterns.push_back(describe(*group));
+        Followed alone = follow(*group);
+        finish(result.otherPatterns.back(), alone, result.deaths, config);
+    }
 
+    std::vector<Verdict> verdicts(result.patterns.size());
     for (const Entry* death : deaths) {
-        // A death is read against the pattern it followed the longest.
-        // Patterns come most used first, which settles a tie.
+        // A death is read against the pattern it belongs to. Patterns come
+        // most used first, which settles a death that does not say.
+        for (std::size_t i = 0; i < result.patterns.size(); ++i) verdicts[i] = judge(result.patterns[i], *death);
+        const auto compare = [&](std::size_t a, std::size_t b) {
+            return belongs(verdicts[a], verdicts[b], sharedClicks(result.patterns[a], result.patterns[b]));
+        };
         std::size_t chosen = 0;
-        Verdict verdict = judge(result.patterns.front(), *death);
         for (std::size_t i = 1; i < result.patterns.size(); ++i) {
-            const Verdict other = judge(result.patterns[i], *death);
-            if (other.followed > verdict.followed
-                || (other.followed == verdict.followed && verdict.deviated && !other.deviated)) {
-                chosen = i;
-                verdict = other;
+            if (compare(i, chosen) > 0) chosen = i;
+        }
+        const Verdict& verdict = verdicts[chosen];
+        // The patterns the death does not tell the chosen one from: it ended
+        // among the clicks the two have in common, or the other explains it
+        // as well.
+        std::uint32_t sharedWith = 0;
+        for (std::size_t i = 0; i < result.patterns.size() && i < 32; ++i) {
+            if (i != chosen
+                && (verdict.followed < sharedClicks(result.patterns[chosen], result.patterns[i])
+                    || compare(i, chosen) == 0)) {
+                sharedWith |= std::uint32_t{1} << i;
             }
         }
 
         ClickPattern& pattern = result.patterns[chosen];
         ++pattern.deaths;
-        const int sampled = verdict.followed + (verdict.timed ? 1 : 0);
-        for (int i = 0; i < sampled; ++i) {
-            samples[chosen][static_cast<std::size_t>(i)].push_back(death->inputs[static_cast<std::size_t>(i)].x);
-        }
+        if (sharedWith != 0) ++pattern.sharedDeaths;
+        followed[chosen].runs.push_back({death, sharedWith});
+        followed[chosen].sample(*death, static_cast<std::size_t>(verdict.followed + (verdict.timed ? 1 : 0)));
         if (verdict.click < 0) {
             ++result.unattributed;
             continue;
@@ -344,7 +430,7 @@ SectionClicks analyzeSection(const std::vector<Entry>& entries, const Config& co
     }
 
     for (std::size_t i = 0; i < result.patterns.size(); ++i) {
-        finish(result.patterns[i], samples[i], result.deaths, config);
+        finish(result.patterns[i], followed[i], result.deaths, config);
     }
     return result;
 }

@@ -7,6 +7,8 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <span>
+#include <string_view>
 #include <vector>
 
 namespace engram {
@@ -29,27 +31,66 @@ struct LabTiming {
     std::int64_t timeMs = 0;    // when the lab found it, Unix milliseconds
 };
 
-// A level's lab timings, kept in one small JSON file that is rewritten whole
-// on every change. They can be found again by running the lab, so a file
-// that cannot be read or understood is an empty store, and the next save
-// replaces it.
-class LabTimings {
-public:
-    static LabTimings load(const std::filesystem::path& path);
+// What the player times a click by, as the player says. No mod here can see
+// or hear a level, so this is never worked out: it is the player's own note.
+enum class CueSense {
+    Unset,      // the player has not said
+    Visual,     // something seen
+    Audio,      // something heard
+    None,       // nothing: the click is timed by feel
+};
 
-    const std::vector<LabTiming>& all() const { return m_timings; }
+// The names cue senses carry in the lab file and in exports.
+std::string_view nameOf(CueSense sense);
+std::optional<CueSense> cueSenseFromString(std::string_view text);
+
+// The player's note on one click of the level.
+struct CueTag {
+    ClickKind kind;
+    // Where the click is: the centre of its surviving timings when it was
+    // tagged. It says which click of the level the tag is for.
+    double x = 0;
+    CueSense sense = CueSense::Unset;
+};
+
+// What Engram keeps for the lab about a level's clicks: the timings the lab
+// found and the cue tags the player set, in one small JSON file that is
+// rewritten whole on every change. The timings can be found again by
+// running the lab and a tag is set again with one click, so a file that
+// cannot be read or understood is an empty store, and the next save
+// replaces it.
+class LabNotes {
+public:
+    static LabNotes load(const std::filesystem::path& path);
+
+    const std::vector<LabTiming>& timings() const { return m_timings; }
+    const std::vector<CueTag>& cueTags() const { return m_cueTags; }
     // Takes the place of an earlier timing for the same click: one of the
     // same kind whose baseline is nearer than two clicks of one kind can be.
     // False for a timing that a reload would not keep: a value that is not a
     // number, a window the wrong way round, a button, player or number of
     // clicks that cannot be.
     bool add(const LabTiming& timing);
+    // Takes the place of an earlier tag for the same click, found the way an
+    // earlier timing is. A tag that is unset only removes the earlier one.
+    // False for a tag that a reload would not keep.
+    bool tag(const CueTag& tag);
     bool save() const;
 
 private:
     std::filesystem::path m_path;
     std::vector<LabTiming> m_timings;
+    std::vector<CueTag> m_cueTags;
 };
+
+// The lab's timing for a click: the newest one whose baseline lies in the
+// click's surviving range. Null when the lab found none.
+const LabTiming* timingFor(const ClickStat& click, std::span<const LabTiming> timings);
+
+// What the player tagged a click's cue as: the tag of the click's kind that
+// lies in its surviving range, and of several the one nearest its centre.
+// Unset when the player has not tagged the click.
+CueSense cueSenseOf(const ClickStat& click, std::span<const CueTag> tags);
 
 // Where the cue helper marks a click: `click` is the click's place in the
 // most used pattern of `section`.

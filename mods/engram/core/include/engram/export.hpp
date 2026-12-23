@@ -31,11 +31,12 @@ struct LevelRecords {
     const LevelLog& log;
     const ClickLog& clicks;
     const std::vector<LabTiming>& labTimings;
+    const std::vector<CueTag>& cueTags;
 };
 
 // Everything known about a level: anchors, per-section and per-range
 // statistics, the current recommendation, click statistics, cues, lab
-// timings and the raw records.
+// timings, cue tags and the raw records.
 std::string exportLevel(const LevelRecords& records, const Config& config, const ExportInfo& info);
 
 // The same shape for one session: the level's anchors, with statistics and

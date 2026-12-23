@@ -101,7 +101,7 @@ void Tracker::setTracking(bool on) {
             "Skipped {} unreadable lines in the click log of level {}", m_clicks.log().malformedLines, m_level.key
         );
     }
-    m_lab = LabTimings::load(labTimingsPath(m_level));
+    m_lab = LabNotes::load(labNotesPath(m_level));
     if (m_file.log().malformedLines > 0) {
         log::warn(
             "Skipped {} unreadable lines in the attempt log of level {}", m_file.log().malformedLines, m_level.key
@@ -172,6 +172,14 @@ bool Tracker::addLabTimings(const std::vector<LabTiming>& timings) {
     m_stale = true;
     const bool saved = m_lab.save();
     if (!saved) log::error("Could not write the lab timings of level {}", m_level.key);
+    return kept && saved;
+}
+
+bool Tracker::tagCue(const CueTag& tag) {
+    if (!tracking()) return false;
+    const bool kept = m_lab.tag(tag);
+    const bool saved = m_lab.save();
+    if (!saved) log::error("Could not write the cue tags of level {}", m_level.key);
     return kept && saved;
 }
 

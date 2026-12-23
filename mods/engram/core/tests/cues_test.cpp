@@ -201,8 +201,8 @@ TEST_CASE("a tick offset moves the tick without losing it") {
 TEST_CASE("lab timings survive a save and a reload") {
     const auto path = scratchFile("round-trip");
     {
-        LabTimings store = LabTimings::load(path);
-        CHECK(store.all().empty());
+        LabNotes store = LabNotes::load(path);
+        CHECK(store.timings().empty());
         LabTiming found = timing(false, 105, 101.5, 1766473200123);
         found.kind = {false, 2, 2};
         found.clicks = 3;
@@ -210,9 +210,9 @@ TEST_CASE("lab timings survive a save and a reload") {
         REQUIRE(store.save());
     }
 
-    const LabTimings store = LabTimings::load(path);
-    REQUIRE(store.all().size() == 1);
-    const LabTiming& read = store.all()[0];
+    const LabNotes store = LabNotes::load(path);
+    REQUIRE(store.timings().size() == 1);
+    const LabTiming& read = store.timings()[0];
     CHECK(read.kind == ClickKind{false, 2, 2});
     CHECK(read.baselineX == 105);
     CHECK(read.x == 101.5);
@@ -223,21 +223,21 @@ TEST_CASE("lab timings survive a save and a reload") {
 }
 
 TEST_CASE("a new lab timing takes the place of the old one for the same click only") {
-    LabTimings store = LabTimings::load(scratchFile("replace"));
+    LabNotes store = LabNotes::load(scratchFile("replace"));
     REQUIRE(store.add(timing(true, 105, 101, 1)));
     REQUIRE(store.add(timing(false, 105, 90, 2)));      // a release at the same place
     REQUIRE(store.add(timing(true, 300, 280, 3)));      // a press far away
 
     REQUIRE(store.add(timing(true, 108, 102, 4)));
 
-    REQUIRE(store.all().size() == 3);
-    CHECK(store.all()[0].timeMs == 2);
-    CHECK(store.all()[1].timeMs == 3);
-    CHECK(store.all()[2].timeMs == 4);
+    REQUIRE(store.timings().size() == 3);
+    CHECK(store.timings()[0].timeMs == 2);
+    CHECK(store.timings()[1].timeMs == 3);
+    CHECK(store.timings()[2].timeMs == 4);
 }
 
 TEST_CASE("a lab timing that is not a usable window is not kept") {
-    LabTimings store = LabTimings::load(scratchFile("unusable"));
+    LabNotes store = LabNotes::load(scratchFile("unusable"));
     LabTiming broken = timing(true, 105, 101, 1);
     broken.x = std::nan("");
     LabTiming inverted = timing(true, 105, 101, 1);
@@ -250,7 +250,7 @@ TEST_CASE("a lab timing that is not a usable window is not kept") {
     CHECK_FALSE(store.add(inverted));
     // What a reload would drop is not saved either.
     CHECK_FALSE(store.add(crowded));
-    CHECK(store.all().empty());
+    CHECK(store.timings().empty());
 }
 
 TEST_CASE("a lab timings file that is not understood is an empty store that the next save replaces") {
@@ -258,12 +258,12 @@ TEST_CASE("a lab timings file that is not understood is an empty store that the 
     std::filesystem::create_directories(path.parent_path());
     std::ofstream(path) << R"({"v":1,"timings":[{"push":true,"button":9}, 5]} trailing)";
 
-    LabTimings store = LabTimings::load(path);
-    CHECK(store.all().empty());
+    LabNotes store = LabNotes::load(path);
+    CHECK(store.timings().empty());
     REQUIRE(store.add(timing(true, 105, 101, 1)));
     REQUIRE(store.save());
 
-    CHECK(LabTimings::load(path).all().size() == 1);
+    CHECK(LabNotes::load(path).timings().size() == 1);
 }
 
 TEST_CASE("a lab timings file keeps the entries it understands") {
@@ -272,10 +272,10 @@ TEST_CASE("a lab timings file keeps the entries it understands") {
     std::ofstream(path) << R"({"v":1,"timings":[{"push":true,"button":9},)"
         R"({"push":true,"button":1,"player":1,"baseline_x":105,"x":101,"low_x":99,"high_x":103,"clicks":1,"time_ms":7}]})";
 
-    const LabTimings store = LabTimings::load(path);
+    const LabNotes store = LabNotes::load(path);
 
-    REQUIRE(store.all().size() == 1);
-    CHECK(store.all()[0].timeMs == 7);
+    REQUIRE(store.timings().size() == 1);
+    CHECK(store.timings()[0].timeMs == 7);
 }
 
 TEST_CASE("a reload keeps a lab timing only when it is one that could have been added") {
@@ -284,11 +284,72 @@ TEST_CASE("a reload keeps a lab timing only when it is one that could have been 
         std::filesystem::create_directories(path.parent_path());
         std::ofstream(path) << R"({"v":1,"timings":[{"push":true,"button":1,"player":1,"baseline_x":105,"x":101,)"
                             << fields << R"(,"time_ms":7}]})";
-        return LabTimings::load(path).all().size();
+        return LabNotes::load(path).timings().size();
     };
 
     CHECK(kept("most-clicks", R"("low_x":99,"high_x":103,"clicks":1000)") == 1);
     CHECK(kept("too-many-clicks", R"("low_x":99,"high_x":103,"clicks":1001)") == 0);
     // A window the wrong way round.
     CHECK(kept("inverted", R"("low_x":103,"high_x":99,"clicks":1)") == 0);
+}
+
+TEST_CASE("cue tags survive a save and a reload beside the timings") {
+    const auto path = scratchFile("tags");
+    {
+        LabNotes store = LabNotes::load(path);
+        REQUIRE(store.add(timing(true, 105, 101, 1)));
+        REQUIRE(store.tag({{true, 1, 1}, 105, CueSense::Visual}));
+        REQUIRE(store.tag({{false, 2, 2}, 300, CueSense::None}));
+        REQUIRE(store.save());
+    }
+
+    const LabNotes store = LabNotes::load(path);
+
+    CHECK(store.timings().size() == 1);
+    REQUIRE(store.cueTags().size() == 2);
+    CHECK(store.cueTags()[0].kind == ClickKind{true, 1, 1});
+    CHECK(store.cueTags()[0].x == 105);
+    CHECK(store.cueTags()[0].sense == CueSense::Visual);
+    CHECK(store.cueTags()[1].kind == ClickKind{false, 2, 2});
+    CHECK(store.cueTags()[1].sense == CueSense::None);
+}
+
+TEST_CASE("a new cue tag takes the place of the old one for the same click, and an unset one removes it") {
+    LabNotes store = LabNotes::load(scratchFile("retag"));
+    REQUIRE(store.tag({{true, 1, 1}, 105, CueSense::Visual}));
+    REQUIRE(store.tag({{false, 1, 1}, 105, CueSense::Visual}));    // a release at the same place
+    REQUIRE(store.tag({{true, 1, 1}, 300, CueSense::Visual}));     // a press far away
+
+    REQUIRE(store.tag({{true, 1, 1}, 108, CueSense::Audio}));
+
+    REQUIRE(store.cueTags().size() == 3);
+    CHECK(store.cueTags()[2].x == 108);
+    CHECK(store.cueTags()[2].sense == CueSense::Audio);
+
+    REQUIRE(store.tag({{true, 1, 1}, 104, CueSense::Unset}));
+
+    REQUIRE(store.cueTags().size() == 2);
+    CHECK(store.cueTags()[0].kind == ClickKind{false, 1, 1});
+    CHECK(store.cueTags()[1].x == 300);
+}
+
+TEST_CASE("a cue tag is kept only when a reload would keep it") {
+    LabNotes store = LabNotes::load(scratchFile("bad-tags"));
+    CHECK_FALSE(store.tag({{true, 4, 1}, 105, CueSense::Visual}));
+    CHECK_FALSE(store.tag({{true, 1, 1}, std::nan(""), CueSense::Visual}));
+    CHECK(store.cueTags().empty());
+
+    const auto path = scratchFile("read-tags");
+    std::filesystem::create_directories(path.parent_path());
+    std::ofstream(path) << R"({"v":1,"timings":[],"cue_tags":[)"
+        R"({"push":true,"button":1,"player":1,"x":105,"cue":"audio"},)"
+        R"({"push":true,"button":1,"player":1,"x":200,"cue":"smell"},)"
+        R"({"push":true,"button":1,"player":3,"x":300,"cue":"audio"},)"
+        R"({"push":true,"button":1,"player":1,"x":400,"cue":"unset"}, 7]})";
+
+    const LabNotes read = LabNotes::load(path);
+
+    REQUIRE(read.cueTags().size() == 1);
+    CHECK(read.cueTags()[0].x == 105);
+    CHECK(read.cueTags()[0].sense == CueSense::Audio);
 }

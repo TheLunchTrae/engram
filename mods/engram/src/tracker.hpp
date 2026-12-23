@@ -85,11 +85,14 @@ public:
     const ClickTrack* attemptClicks() const { return m_recorder.track(); }
 
     const LevelLog& log() const { return m_file.log(); }
-    LevelRecords records() const { return {m_file.log(), m_clicks.log(), m_lab.all()}; }
+    LevelRecords records() const { return {m_file.log(), m_clicks.log(), m_lab.timings(), m_lab.cueTags()}; }
     // Keeps timings the lab found and writes them out. False when tracking
     // is off, a timing is unusable, or the file could not be written; the
     // usable ones then last until the level is left.
     bool addLabTimings(const std::vector<LabTiming>& timings);
+    // Keeps the player's cue tag for a click, or removes it when the tag is
+    // unset, and writes the tags out. False under the same conditions.
+    bool tagCue(const CueTag& tag);
     // Appends the records of a history import to the log.
     bool appendImport(const ImportResult& result, const ImportMarker& marker);
     // Attempts that could not be written since the log was opened.
@@ -127,7 +130,7 @@ private:
     // opened: attempts are then logged without their clicks.
     ClickFile m_clicks;
     bool m_clickWriteFailed = false;
-    LabTimings m_lab;
+    LabNotes m_lab;
     AttemptRecorder m_recorder;
 
     std::optional<Guidance> m_guidance;
