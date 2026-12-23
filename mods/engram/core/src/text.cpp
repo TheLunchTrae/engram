@@ -100,4 +100,34 @@ std::string deathBreakdown(const DeathTally& deaths) {
     return text;
 }
 
+std::string totalsLine(const Analysis& analysis, const LevelLog& log, const Config& config, int lost) {
+    int live = 0;
+    int flagged = 0;
+    int replays = 0;
+    std::int64_t imported = 0;
+    for (const Attempt& attempt : log.attempts) {
+        if (attempt.imported()) {
+            ++imported;
+        } else if (attempt.playback) {
+            ++replays;
+        } else {
+            ++live;
+            if (attempt.flagged()) ++flagged;
+        }
+    }
+    for (const Aggregate& aggregate : log.aggregates) imported += aggregate.count;
+
+    const auto counted = [](std::int64_t count, const char* one, const char* many) {
+        return std::to_string(count) + " " + (count == 1 ? one : many);
+    };
+    const std::string gap = "    ";
+    std::string text = counted(static_cast<std::int64_t>(analysis.anchors.size()), "anchor", "anchors") + gap
+        + counted(live, "attempt", "attempts");
+    if (flagged > 0) text += gap + std::to_string(flagged) + " flagged" + (config.countFlagged ? "" : " (not counted)");
+    if (imported > 0) text += gap + counted(imported, "imported run", "imported runs");
+    if (replays > 0) text += gap + counted(replays, "lab replay", "lab replays");
+    if (lost > 0) text += gap + std::to_string(lost) + " not saved";
+    return text;
+}
+
 } // namespace engram

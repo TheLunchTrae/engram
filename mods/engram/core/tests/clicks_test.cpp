@@ -232,6 +232,10 @@ TEST_CASE("queued inputs give their timestamps to the inputs the game applies, i
     stamps.add(press, 12.0);
     stamps.clear();
     CHECK_FALSE(stamps.take(press).has_value());
+
+    // The next batch starts afresh in the places the last one used.
+    stamps.add(press, 13.0);
+    CHECK(stamps.take(press).value() == 13.0);
 }
 
 TEST_CASE("more queued inputs than the store holds leave the rest without a timestamp") {

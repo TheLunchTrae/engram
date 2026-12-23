@@ -26,8 +26,8 @@ Every hook calls the original with the arguments it received and returns what th
 | `PlayLayer::init` | before the original | Creates the level's `Tracker`. The first spawn can happen inside the original. |
 | `PlayLayer::resetLevel` | before the original | Ends an attempt still in progress at the player's position: as a death if the player is dead, as aborted otherwise. |
 | `PlayLayer::resetLevel` | after the original | Reads the spawn position and the mode and opens an attempt. Refreshes the practice label and picks the attempt's cues. |
-| `PlayLayer::destroyPlayer` | around the original, outermost | Reads the position before; after, records a death if the player is dead, or flags noclip if a hit did not kill. Does nothing after if the level was reset inside the original. After a death in practice mode it can analyse the log for the label. |
-| `PlayLayer::levelComplete` | before the original | Records a completion. In practice mode it can analyse the log for the label. |
+| `PlayLayer::destroyPlayer` | around the original, outermost | Reads the position before; after, records a death if the player is dead, or flags noclip if a hit did not kill. Does nothing after if the level was reset inside the original. After a death it takes back the cue helper's pending ticks, and in practice mode it can analyse the log for the label and the cues. |
+| `PlayLayer::levelComplete` | before the original | Records a completion. In practice mode it can analyse the log for the label and the cues. |
 | `PlayLayer::onQuit` | before the original | Ends an attempt in progress the same way `resetLevel` does. |
 | `PlayLayer::updateTimeWarp` | after the original | Remembers the level's time warp for the speed monitor. |
 | `PlayLayer::postUpdate` | after the original | Samples frame timing and the x speed, tells the tracker where the player is, flags the game's own ignore-damage option, lets the cue helper tick, hides the label and the cues outside practice mode. |
@@ -214,7 +214,7 @@ Engram logs what the game applied: the step counter at that moment, the position
 
 | What the input is | Verdict |
 | --- | --- |
-| The click that is due, before its range | Early. If the player makes another input before the range begins, it is an extra input instead, as in an extra tap inside a hold. |
+| The click that is due, before its range | Early. If the player makes the same kind of input again, nearer this click than the pattern's next click of that kind, the early one is an extra input instead, as in an extra tap inside a hold. A whole tap made early is the click early. |
 | The click that is due, after its range | Late. If it is nearer the centre of the pattern's next click of the same kind, the due click is missing instead: with one button, presses and releases alternate, so a click that was left out shows as its kind arriving where the next one belongs. |
 | Another kind of input | Extra, or the due click is missing when the input is the pattern's next click and sits nearer that one's centre. |
 | An input after the pattern's last click | Extra, on the last click. |
@@ -231,7 +231,7 @@ A click that passes make in two patterns has a row in each, and each pattern cou
 
 The cue helper exists in practice mode on a tracked level, and nowhere else. `planCues` (core) gives one cue per killer click of each ready section's most used pattern. A cue stands at the newest lab timing whose baseline lies in the click's surviving range, and otherwise at the centre of the player's own surviving timings.
 
-At each spawn in practice mode the play layer asks `cuesForAttempt` (core) for the cues of the attempt. A section's cues show on a share of attempts: all of them while the section's rolling pass rate is at most `cueFadeFrom`, none from `cueFadeTo`, and a share that falls in a straight line between. `cueShown` spreads the attempts with cues evenly by the spawn's number.
+At each spawn in practice mode the play layer asks `cuesForAttempt` (core) for the cues of the attempt. A section's cues show on a share of attempts: all of them while the section's rolling pass rate is at most `cueFadeFrom`, none from `cueFadeTo`, and a share that falls in a straight line between. The attempts with cues are spread evenly by the spawn's number.
 
 - **Marker.** A `CCLayerColor` one unit wide on the play layer's `m_objectLayer`, at the cue's x, white for a press and orange for a release. Markers are made the first time a cue shows and reused.
 - **Tick.** A 20 ms sine burst that Engram synthesises. Each frame the helper works out when the player reaches the next cue from the distance and the x speed, and `tickDelay` (core) says whether to hand the tick over and with what delay. It goes to the game's FMOD system once the player is at most 0.1 seconds away, or that much sooner when **Tick offset** moves the tick earlier; an offset that moves it later is added to the delay. The channel starts paused, gets its start on the mixer's sample clock with `setDelay`, and is let go, so the tick starts on that sample at any frame rate. A tick that was handed over and has not sounded is taken back when the player dies, at the next spawn, and when the cues are cleared.

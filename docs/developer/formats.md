@@ -118,7 +118,7 @@ Each click is an array of ten values, in the order the game applied the inputs:
 | 8 | `song_ms`: where the level's song stands at this point of the level, one decimal. It is the level's own time plus the song offset of the level's settings, so it is the same in every mode, whether or not music plays. | −10¹⁰ to 10¹⁰ |
 | 9 | `speed`: how fast x was advancing, in units per second of real time, two decimals. 0 when not known. | 0 to 10⁷ |
 
-A line is skipped when `type` is not `clicks`, `v` is not `1`, `attempt` is missing or empty, `clicks` is not an array of at most 20,000 arrays, `truncated` is there and is not a boolean, or any click has another length, a value of the wrong JSON type, or a value outside its range. The writer brings a value read from the game into its range before writing: a value that is not a number becomes 0, and a timestamp outside its range becomes `null`.
+A line is skipped when `type` is not `clicks`, `v` is not `1`, `attempt` is missing or empty, `clicks` is not an array of at most 20,000 arrays, `truncated` is there and is neither a boolean nor `null`, or any click has another length, a value of the wrong JSON type, or a value outside its range. The writer brings a value read from the game into its range before writing: a value that is not a number becomes 0, and a timestamp outside its range becomes `null`.
 
 A click track whose attempt is not in the attempt log is ignored. The attempt record is written first, so a crash between the two writes leaves an attempt without a track, which click statistics leave out.
 

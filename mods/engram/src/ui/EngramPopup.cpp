@@ -283,39 +283,9 @@ void EngramPopup::buildOn(const LevelRecords& records, Tracker* tracker) {
     );
     this->place(reason, {kWidth / 2.f, kHeight - 95.f});
 
-    // One line of totals. Flagged attempts are named so that a detector
-    // gone wrong does not hide attempts without anyone noticing.
-    int live = 0;
-    int flagged = 0;
-    int replays = 0;
-    std::int64_t imported = 0;
-    for (const auto& attempt : log.attempts) {
-        if (attempt.imported()) {
-            ++imported;
-        } else if (attempt.playback) {
-            // The lab's attempts, not the player's.
-            ++replays;
-        } else {
-            ++live;
-            if (attempt.flagged()) ++flagged;
-        }
-    }
-    for (const auto& aggregate : log.aggregates) imported += aggregate.count;
-
-    std::string totals = fmt::format(
-        "{} {}    {} {}", analysis.anchors.size(), analysis.anchors.size() == 1 ? "anchor" : "anchors",
-        live, live == 1 ? "attempt" : "attempts"
-    );
-    if (flagged > 0) {
-        totals += fmt::format(
-            "    {} flagged{}", flagged, guidance.config.countFlagged ? "" : " (not counted)"
-        );
-    }
-    if (imported > 0) totals += fmt::format("    {} imported {}", imported, imported == 1 ? "run" : "runs");
-    if (replays > 0) totals += fmt::format("    {} lab {}", replays, replays == 1 ? "replay" : "replays");
     // Attempts the log refused since it was opened. They are in no statistic.
     const int lost = tracker ? tracker->lostAttempts() : 0;
-    if (lost > 0) totals += fmt::format("    {} not saved", lost);
+    const std::string totals = totalsLine(analysis, log, guidance.config, lost);
     auto* totalsLabel = label(totals, "chatFont.fnt", 0.55f, kWidth - 30.f);
     totalsLabel->setColor(lost > 0 ? ccColor3B{255, 130, 130} : ccColor3B{200, 200, 200});
     this->place(totalsLabel, {kWidth / 2.f, kHeight - 118.f});
@@ -346,7 +316,8 @@ void EngramPopup::buildOn(const LevelRecords& records, Tracker* tracker) {
     exportLevelItem->setID("export-level-button"_spr);
     this->placeItem(exportLevelItem, {first + step, buttonY});
 
-    const bool hasSession = live > 0 || tracker;
+    // A session is anything this installation recorded itself.
+    const bool hasSession = log.firstLiveMs().has_value() || tracker;
     auto* exportSessionItem = CCMenuItemExt::createSpriteExtra(
         buttonSprite("Export session", hasSession), [this](CCMenuItemSpriteExtra*) { this->onExport(true); }
     );

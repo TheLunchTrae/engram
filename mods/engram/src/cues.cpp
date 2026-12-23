@@ -43,8 +43,10 @@ void TickSound::play(double delaySeconds, float volume) {
     FMOD::System* system = engine ? engine->m_system : nullptr;
     if (!system) return;
     if (system != m_system) {
+        // The sound and the pending channels are the earlier mixer's.
         m_system = system;
         m_sound = nullptr;
+        m_pending.fill(nullptr);
     }
     if (!m_sound) {
         const auto samples = tickSamples();

@@ -66,28 +66,20 @@ struct Cue {
 // range, and otherwise at the centre of the player's own surviving timings.
 std::vector<Cue> planCues(const ClickAnalysis& clicks, const std::vector<LabTiming>& timings);
 
-// The share of attempts a section's cues show on, from 0 to 1, given the
-// section's pass rate.
-double cueShare(double passRate, const Config& config);
-// Whether cues show on attempt number `attempt`, counted from 0, so that the
-// attempts with cues are spread evenly and add up to `share` of them.
-bool cueShown(int attempt, double share);
-// The cues of attempt number `attempt` of a visit, in level order: each
-// section's cues show on the share of attempts that its recent pass rate
-// gives.
+// The cues of attempt number `attempt` of a visit, counted from 0, in level
+// order. A section's cues show on a share of the attempts: all of them while
+// its recent pass rate is at most `cueFadeFrom`, none from `cueFadeTo`, and
+// a share that falls in a straight line between. The attempts with cues are
+// spread evenly.
 std::vector<Cue> cuesForAttempt(
     const std::vector<Cue>& cues, const Analysis& analysis, const Config& config, int attempt
 );
 
-// How far ahead of its moment a tick is handed to the mixer. Longer than a
-// frame at any frame rate worth playing at, and short enough that the speed
-// measured now still holds.
-inline constexpr double kTickHorizon = 0.1;
-
 // The delay to hand a cue's tick to the mixer with, in seconds, for a player
 // `distance` units before the cue and advancing `speed` units a second.
 // `offsetSeconds` moves the tick: negative is earlier. Nothing while the
-// tick is too far off to hand over, or the speed is not known.
+// player is more than 0.1 seconds from where the tick is handed over, or
+// the speed is not known.
 std::optional<double> tickDelay(double distance, double speed, double offsetSeconds);
 
 } // namespace engram

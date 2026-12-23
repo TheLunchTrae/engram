@@ -13,13 +13,11 @@
 #include <engram/text.hpp>
 
 #include <algorithm>
-#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <memory>
 #include <optional>
-#include <vector>
 
 using namespace geode::prelude;
 using namespace engram;
@@ -101,7 +99,8 @@ class $modify(EngramPlayLayer, PlayLayer) {
 
     // For right after a death or a completion is recorded. The player cannot
     // act until the next spawn, which makes this the time to bring the
-    // label's guidance up to date, however long the log.
+    // guidance of the label and the cue helper up to date, however long the
+    // log.
     void refreshGuidanceWhileIdle(Tracker& tracker) {
         const bool cuesWanted = tracker.tracking() && m_isPracticeMode && readCueSettings().any();
         if (this->labelWanted() || cuesWanted) tracker.refreshWhileIdle();
@@ -219,14 +218,16 @@ class $modify(EngramPlayLayer, PlayLayer) {
             fields.firstHit = object;
         }
         if ((player && player->m_isDead) || (m_player1 && m_player1->m_isDead)) {
+            // A tick for a click the player never reached does not sound.
+            // Taken back before the log is written and analysed, which the
+            // mixer does not wait for.
+            fields.cues.silence();
             // Closed already when a mod left the level inside the original:
             // the death is recorded and no label is left to analyse for.
             if (tracker->attemptOpen()) {
                 tracker->died(before);
                 this->refreshGuidanceWhileIdle(*tracker);
             }
-            // A tick for a click the player never reached does not sound.
-            fields.cues.silence();
             return;
         }
         // The player was hit and lived. The game does that to itself once at

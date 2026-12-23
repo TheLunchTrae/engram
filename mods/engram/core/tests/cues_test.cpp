@@ -106,38 +106,46 @@ TEST_CASE("cues are for ready sections and their most used pattern only") {
     CHECK(planCues(analysis, {}).size() == 1);
 }
 
+// Of 100 attempts in a row, the ones on which a section with this recent
+// record shows its cue.
+std::vector<int> attemptsWithCue(int passes, int total, const Config& config) {
+    Analysis analysis;
+    analysis.sections.resize(1);
+    analysis.sections[0].rolling = {passes, total};
+    const std::vector<Cue> cues = {{0, 0, {true, 1, 1}, 100, false}};
+    std::vector<int> shown;
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        if (!cuesForAttempt(cues, analysis, config, attempt).empty()) shown.push_back(attempt);
+    }
+    return shown;
+}
+
 TEST_CASE("cues fade as the section's pass rate rises") {
     Config config;
     config.cueFadeFrom = 0.3;
     config.cueFadeTo = 0.8;
 
-    CHECK(cueShare(0, config) == 1);
-    CHECK(cueShare(0.3, config) == 1);
-    CHECK(cueShare(0.55, config) == doctest::Approx(0.5));
-    CHECK(cueShare(0.8, config) == 0);
-    CHECK(cueShare(1, config) == 0);
+    CHECK(attemptsWithCue(0, 20, config).size() == 100);
+    CHECK(attemptsWithCue(6, 20, config).size() == 100);
+    CHECK(attemptsWithCue(11, 20, config).size() == 50);
+    CHECK(attemptsWithCue(16, 20, config).empty());
+    CHECK(attemptsWithCue(20, 20, config).empty());
 
     // Thresholds the wrong way round still give a share between 0 and 1.
     config.cueFadeTo = 0.2;
-    CHECK(cueShare(0.25, config) == 1);
-    CHECK(cueShare(0.5, config) == 0);
+    CHECK(attemptsWithCue(5, 20, config).size() == 100);
+    CHECK(attemptsWithCue(10, 20, config).empty());
 }
 
 TEST_CASE("a share of the attempts shows cues, spread evenly") {
-    int shown = 0;
-    bool previous = false;
-    for (int attempt = 0; attempt < 100; ++attempt) {
-        const bool now = cueShown(attempt, 0.25);
-        CHECK_FALSE((now && previous));
-        shown += now ? 1 : 0;
-        previous = now;
-    }
-    CHECK(shown == 25);
+    Config config;
+    config.cueFadeFrom = 0.3;
+    config.cueFadeTo = 0.8;
 
-    for (int attempt = 0; attempt < 10; ++attempt) {
-        CHECK(cueShown(attempt, 1));
-        CHECK_FALSE(cueShown(attempt, 0));
-    }
+    // A pass rate of 0.675 leaves a quarter of the attempts with cues.
+    const std::vector<int> shown = attemptsWithCue(27, 40, config);
+    REQUIRE(shown.size() == 25);
+    for (std::size_t i = 1; i < shown.size(); ++i) CHECK(shown[i] - shown[i - 1] == 4);
 }
 
 TEST_CASE("an attempt has the cues of the sections whose share it falls in, in level order") {
@@ -174,7 +182,8 @@ TEST_CASE("a tick is handed over once the player is the horizon away") {
 
     // Behind the player, or at a speed that is not known, there is no tick.
     CHECK_FALSE(tickDelay(-1, 300, 0).has_value());
-    CHECK_FALSE(tickDelay(15, 0, 0).has_value());
+    CHECK_FALSE(tickDelay(0, 0, 0).has_value());
+    CHECK_FALSE(tickDelay(15, -300, 0).has_value());
 }
 
 TEST_CASE("a tick offset moves the tick without losing it") {
@@ -267,4 +276,19 @@ TEST_CASE("a lab timings file keeps the entries it understands") {
 
     REQUIRE(store.all().size() == 1);
     CHECK(store.all()[0].timeMs == 7);
+}
+
+TEST_CASE("a reload keeps a lab timing only when it is one that could have been added") {
+    const auto kept = [](const char* name, const std::string& fields) {
+        const auto path = scratchFile(name);
+        std::filesystem::create_directories(path.parent_path());
+        std::ofstream(path) << R"({"v":1,"timings":[{"push":true,"button":1,"player":1,"baseline_x":105,"x":101,)"
+                            << fields << R"(,"time_ms":7}]})";
+        return LabTimings::load(path).all().size();
+    };
+
+    CHECK(kept("most-clicks", R"("low_x":99,"high_x":103,"clicks":1000)") == 1);
+    CHECK(kept("too-many-clicks", R"("low_x":99,"high_x":103,"clicks":1001)") == 0);
+    // A window the wrong way round.
+    CHECK(kept("inverted", R"("low_x":103,"high_x":99,"clicks":1)") == 0);
 }

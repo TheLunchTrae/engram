@@ -72,6 +72,36 @@ TEST_CASE("an offset reads as a time early or late where the x speed is known") 
     CHECK(formatSpan(7.5, 0) == "7.5 units");
 }
 
+TEST_CASE("the totals count the player's own attempts and name the others apart") {
+    const Config config;
+    test::LogBuilder builder;
+    builder.died(0, 10, 3).died(40, 50, 3);
+    const Analysis analysis = analyze(builder.log, config);
+    REQUIRE(analysis.anchors.size() == 2);
+
+    LevelLog log = builder.log;
+    CHECK(totalsLine(analysis, log, config, 0) == "2 anchors    6 attempts");
+
+    // Two of the six were the lab's, one of the rest was flagged, and one
+    // was imported, as were the four runs of an aggregate.
+    log.attempts[0].playback = true;
+    log.attempts[1].playback = true;
+    log.attempts[2].noclip = true;
+    log.attempts[3].source = Source::GdNative;
+    Aggregate aggregate;
+    aggregate.count = 4;
+    log.aggregates.push_back(aggregate);
+
+    CHECK(totalsLine(analysis, log, config, 0)
+          == "2 anchors    3 attempts    1 flagged (not counted)    5 imported runs    2 lab replays");
+
+    Config counting;
+    counting.countFlagged = true;
+    log.attempts[1].playback = false;
+    CHECK(totalsLine(analysis, log, counting, 2)
+          == "2 anchors    4 attempts    1 flagged    5 imported runs    1 lab replay    2 not saved");
+}
+
 TEST_CASE("a death breakdown names only what happened") {
     DeathTally deaths;
     deaths.late = 9;

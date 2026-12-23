@@ -43,4 +43,12 @@ std::string formatOffset(double distance, double speed);
 // What the deaths put down to a click were: "9 late, 2 early, 1 missing".
 std::string deathBreakdown(const DeathTally& deaths);
 
+// The panel's line of totals: "9 anchors    120 attempts    3 flagged (not
+// counted)    40 imported runs    12 lab replays    2 not saved". The
+// attempts are the player's own in this installation. Attempts the lab
+// played in are named apart, flagged attempts are named so that a detector
+// gone wrong hides nothing, and a part that is zero is left out. `lost` is
+// the attempts the log refused.
+std::string totalsLine(const Analysis& analysis, const LevelLog& log, const Config& config, int lost);
+
 } // namespace engram

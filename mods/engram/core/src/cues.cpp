@@ -149,17 +149,29 @@ std::vector<Cue> planCues(const ClickAnalysis& clicks, const std::vector<LabTimi
     return cues;
 }
 
+namespace {
+
+// The share of attempts a section's cues show on, from 0 to 1.
 double cueShare(double passRate, const Config& config) {
     if (!(passRate > config.cueFadeFrom)) return 1;
     if (passRate >= config.cueFadeTo) return 0;
     return (config.cueFadeTo - passRate) / (config.cueFadeTo - config.cueFadeFrom);
 }
 
+// Whether cues show on attempt number `attempt`, so that the attempts with
+// cues are spread evenly and add up to `share` of them.
 bool cueShown(int attempt, double share) {
     if (attempt < 0 || !(share > 0)) return false;
     share = std::min(share, 1.0);
     return std::floor((attempt + 1) * share) > std::floor(attempt * share);
 }
+
+// How far ahead of its moment a tick is handed to the mixer. Longer than a
+// frame at any frame rate worth playing at, and short enough that the speed
+// measured now still holds.
+constexpr double kTickHorizon = 0.1;
+
+} // namespace
 
 std::vector<Cue> cuesForAttempt(
     const std::vector<Cue>& cues, const Analysis& analysis, const Config& config, int attempt
