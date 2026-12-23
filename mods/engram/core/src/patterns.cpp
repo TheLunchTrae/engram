@@ -384,27 +384,49 @@ SectionClicks analyzeSection(const std::vector<Entry>& entries, const Config& co
         finish(result.otherPatterns.back(), alone, result.deaths, config);
     }
 
-    std::vector<Verdict> verdicts(result.patterns.size());
-    for (const Entry* death : deaths) {
-        // A death is read against the pattern it belongs to. Patterns come
-        // most used first, which settles a death that does not say.
-        for (std::size_t i = 0; i < result.patterns.size(); ++i) verdicts[i] = judge(result.patterns[i], *death);
-        const auto compare = [&](std::size_t a, std::size_t b) {
-            return belongs(verdicts[a], verdicts[b], sharedClicks(result.patterns[a], result.patterns[b]));
-        };
-        std::size_t chosen = 0;
-        for (std::size_t i = 1; i < result.patterns.size(); ++i) {
-            if (compare(i, chosen) > 0) chosen = i;
+    // The clicks each pattern has in common with every pattern of the
+    // section: the patterns have their places first, then the other ones.
+    const std::size_t count = result.patterns.size();
+    const std::size_t places = count + result.otherPatterns.size();
+    std::vector<std::vector<int>> shared(count, std::vector<int>(places, 0));
+    for (std::size_t a = 0; a < count; ++a) {
+        for (std::size_t b = 0; b < places; ++b) {
+            if (a == b) continue;
+            const ClickPattern& other = b < count ? result.patterns[b] : result.otherPatterns[b - count];
+            shared[a][b] = sharedClicks(result.patterns[a], other);
         }
+    }
+
+    std::vector<Verdict> verdicts(count);
+    std::vector<int> beaten(count);
+    for (const Entry* death : deaths) {
+        for (std::size_t i = 0; i < count; ++i) verdicts[i] = judge(result.patterns[i], *death);
+        const auto compare = [&](std::size_t a, std::size_t b) {
+            return belongs(verdicts[a], verdicts[b], shared[a][b]);
+        };
+        // Which of two patterns a death belongs to is settled with the
+        // clicks those two share, so it is no order over all of them: a
+        // third pattern can come before the one and after the other. The
+        // death goes to the pattern that the fewest others come before,
+        // whichever pair is looked at first, and of equals to the first,
+        // which is the most used.
+        std::fill(beaten.begin(), beaten.end(), 0);
+        for (std::size_t a = 0; a < count; ++a) {
+            for (std::size_t b = a + 1; b < count; ++b) {
+                const int which = compare(a, b);
+                if (which != 0) ++beaten[which > 0 ? b : a];
+            }
+        }
+        const auto chosen = static_cast<std::size_t>(std::min_element(beaten.begin(), beaten.end()) - beaten.begin());
         const Verdict& verdict = verdicts[chosen];
         // The patterns the death does not tell the chosen one from: it ended
         // among the clicks the two have in common, or the other explains it
-        // as well.
+        // as well. No death is read against an other pattern, so only the
+        // first holds for one.
         std::uint32_t sharedWith = 0;
-        for (std::size_t i = 0; i < result.patterns.size() && i < 32; ++i) {
-            if (i != chosen
-                && (verdict.followed < sharedClicks(result.patterns[chosen], result.patterns[i])
-                    || compare(i, chosen) == 0)) {
+        for (std::size_t i = 0; i < places && i < 32; ++i) {
+            if (i == chosen) continue;
+            if (verdict.followed < shared[chosen][i] || (i < count && compare(i, chosen) == 0)) {
                 sharedWith |= std::uint32_t{1} << i;
             }
         }

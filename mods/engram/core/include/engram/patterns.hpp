@@ -101,14 +101,15 @@ struct ClickChain {
 // One run on a pattern: a pass, or a death judged against it.
 struct PatternOutcome {
     bool passed = false;
-    // For a death, the section's other patterns that it does not tell this
+    // For a death, the patterns of the section that it does not tell this
     // one from: it ended among the clicks the two have in common, or the
     // other explains it as well. A bit for each by its place in the
-    // section's patterns, for the first 32.
+    // section's patterns followed by its other patterns, for the first 32.
     std::uint32_t sharedWith = 0;
 
-    // Whether the run says which of this pattern and pattern `other` of the
-    // section the player was on.
+    // Whether the run says which of this pattern and the pattern at place
+    // `other` the player was on: the section's patterns have their places
+    // first, and its other patterns come after them.
     bool tellsFrom(int other) const {
         return other < 0 || other >= 32 || (sharedWith & (std::uint32_t{1} << other)) == 0;
     }
