@@ -59,7 +59,7 @@ On a tracked level, every attempt is recorded, in normal mode, practice mode and
 
 In practice mode and from start positions, Engram also records every press and release: the button, when it happened, where the player was, and where the song stood. In normal mode from the start of the level it records clicks only if you turn on **Log clicks in normal mode**.
 
-In normal mode Engram only records. Nothing is drawn on screen and no sound is played.
+In normal mode Engram only records. Nothing is drawn on screen and no sound is played. The same holds from a start position while practice mode is off.
 
 ## Anchors and sections
 
@@ -137,7 +137,7 @@ In practice mode, Engram marks each killer click with a thin vertical line in th
 
 The cues fade as you improve. While you pass the section in 30% of your recent attempts or fewer, every attempt has them. From 80% on, none has. In between, a shrinking share of attempts has them.
 
-The cue helper does not exist in normal mode. You can turn the line and the tick off separately, move the tick earlier or later if it sounds off the click, and change the fade in the settings.
+The cue helper does not exist outside practice mode. You can turn the line and the tick off separately, move the tick earlier or later if it sounds off the click, and change the fade in the settings.
 
 ## Mastery states
 
@@ -163,7 +163,7 @@ When a schedule has nothing left to ask for, it recommends full runs.
 
 ## The practice label
 
-In practice mode on a tracked level, a small label in the bottom-left corner names the anchor to go to next, or tells you to stay where you are. It is never shown in normal mode. You can turn it off in the settings.
+In practice mode on a tracked level, a small label in the bottom-left corner names the anchor to go to next, or tells you to stay where you are. It is never shown outside practice mode. You can turn it off in the settings.
 
 On a level with tens of thousands of recorded attempts the label can take a few attempts to follow what you just did. The panel is always up to date.
 
@@ -218,7 +218,7 @@ Engram's settings are in Geode's mod list.
 
 Engram Lab measures how much room a click has. You play a part of a level once, and the lab plays your run back from the same checkpoint again and again, each time with one click a little earlier or later, and notes which replays survive.
 
-The lab works in practice mode only, on a tracked level that is not a platformer. In normal mode it does not exist: its button is not in the pause menu, its key does nothing, and nothing is shown.
+The lab works in practice mode only, on a tracked level that is not a platformer. Outside practice mode it does not exist: its button is not in the pause menu, its key does nothing, and nothing is shown.
 
 The lab never changes an input you make. It plays inputs back only while you have armed it, and it stops the moment you click during a replay or the level leaves practice mode. Attempts the lab plays in are left out of every statistic.
 

@@ -92,6 +92,7 @@ For each case, play on a tracked level and read the last lines of `levels/<level
 - **Fading**: with the section's **Last 10** at 3 of 10 or lower, every attempt shows the cues. At 5 or 6 of 10, about every second attempt does. At 8 of 10 or higher, none does.
 - The cues disappear on leaving practice mode and on switching to normal mode through PCP, without waiting for a respawn, and on turning tracking off in the pause menu once the game resumes.
 - A cue is silent and its line stays put after the player has passed it; a respawn before the line ticks again.
+- With **Show next anchor in practice mode** off, a click that becomes a killer click during the visit still gets its line at a later respawn, without opening the panel.
 
 ## Nothing changes the game
 
@@ -198,6 +199,7 @@ These checks need Engram Lab installed, a tracked level, practice mode, and **Cl
 - **Taking over at the respawn**: hold the jump button down from just before a replay's respawn. The attempt that follows is yours: its line in `attempts.jsonl` has no `playback`.
 - **Restarting during a replay** with the restart key stops the lab, and no button stays down in the attempt that follows.
 - **The level's end**: record a run that ends shortly before the end of a short level, and sweep its last click late enough that a replay finishes the level. The lab stops, the label reads **Stopped: a replay reached the level's end**, the game's own end screen shows, and nothing restarts. This confirms `m_levelEndAnimationStarted` and `m_hasCompletedLevel`.
+- **After the level's end**: finish a level in practice mode, restart it from the end screen, arm the lab, record a run and sweep it. The sweep runs, and the lab does not stop with **Stopped: a replay reached the level's end**. This confirms that a restart clears both members.
 - **Automatic checkpoints** on, with one placed during the recorded run: the lab stops and says that a replay did not respawn where the recording began.
 - No stall at a respawn between replays, and no visible slowdown while armed.
 
@@ -207,6 +209,7 @@ These checks need Engram Lab installed, a tracked level, practice mode, and **Cl
 - After a sweep, the section's pass counts, **Last 10**, mastery state and click statistics in Engram's panel are the same as before it. The totals show the same number of attempts as before and name the replays apart, as **lab replays**.
 - After a trusted sweep, `levels/<level key>/lab.json` holds a timing for each swept click, the result in the lab's panel says **Sent to Engram**, the click's row in Engram's click list says **cue from the lab**, and the cue helper's line stands at the recommended timing instead of the centre of your own.
 - A sweep with an untrusted replay shows **Not trusted** in the lab's panel and adds nothing to `lab.json`.
+- **A timing Engram cannot save**: put a folder named `lab.json` where the level's `lab.json` belongs and sweep a click. A notice says that Engram could not save the lab's timings, and the result in the lab's panel says **Engram did not save it**.
 
 ## Installer
 
