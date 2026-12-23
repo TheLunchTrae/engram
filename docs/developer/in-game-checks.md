@@ -119,7 +119,7 @@ These need published releases to read: at least one of Engram and one of the ins
 
 - With only `thelunchtrae.engram-installer.geode` and `geode.node-ids` in `geode/mods`, the installer loads without an error in Geode's mod list.
 - The main menu shows the round **E** button in the bottom row. The row still lays out, also with other mods that add buttons to it.
-- The button opens the list. The list shows a row for Engram and a row for the installer, each with its installed version or **Not installed**, and no text overlaps or leaves the window.
+- The button opens the list. The list shows a row for Engram and a row for the installer, each with its installed version or **Not installed**, and no text overlaps or leaves the window. The window fits on screen, also in a 4:3 window.
 - In a level, in the pause menu and on the level page, the installer adds nothing.
 
 ### First install
@@ -136,7 +136,28 @@ These need published releases to read: at least one of Engram and one of the ins
 - With an older installer installed, the installer is offered the same way. After a restart, Geode's mod list shows the newer installer, and it still works.
 - With both offered at once, the question lists both, and the list downloads one after the other.
 - With everything up to date, the main menu asks nothing, and the list shows each version as installed with no button.
+- During a download, the percentage in the mod's row counts up, and the buttons of the other rows can be selected.
 - Closing the list during a download and opening it again shows the download still running or finished.
+
+### Disabling and uninstalling in Geode
+
+- In the list, each installed mod has an **i** button. It opens Geode's page for that mod, on top of the list, and the page works: its settings, **Disable** and **Uninstall**.
+- A mod that is not installed has no **i** button.
+- After **Disable** on Geode's page for Engram, the list says within a second that Engram is disabled. After **Enable**, it says so no more.
+- With Engram disabled and an older version of it installed, the update is offered and names Engram as disabled. After **Install** and a restart, Engram has the newer version and is still disabled in Geode's mod list.
+- After **Uninstall** on Geode's page for Engram, the list shows Engram as not installed, with an **Install** button. After a restart of the game, the main menu does not ask about Engram, and the list still offers it.
+- After installing Engram again from the list and restarting, Engram loads, and a later update is asked about on the main menu again.
+
+### Safe mode
+
+- Starting the game with Shift held and answering **Yes** starts Geode's safe mode. The main menu has no installer button and asks nothing.
+- In safe mode, Engram and the installer are in Geode's mod list and can be disabled and uninstalled there.
+- After uninstalling Engram in safe mode and starting the game normally, the main menu does not ask about Engram.
+- After disabling Engram in safe mode and starting the game normally, the list says that Engram is disabled.
+
+### A second package
+
+- With the installer's package in `geode/mods` under another file name, such as `thelunchtrae.engram-installer (1).geode`, an update of the installer leaves one package of it in the folder, named `thelunchtrae.engram-installer.geode`. After a restart, Geode's mod list shows the newer version and reports no problem.
 
 ### Declining
 
@@ -147,7 +168,7 @@ These need published releases to read: at least one of Engram and one of the ins
 
 - Starting the game without a connection shows no question and no error on the main menu.
 - The list then says that it could not check for new versions and why. With the connection back, **Check again** finds the releases.
-- Cutting the connection during a download ends with a reason in the mod's row and a **Try again** button, and the package in `geode/mods` is unchanged.
+- Cutting the connection during a download ends with a reason in the mod's row that can be read, and a **Try again** button. The package in `geode/mods` is unchanged.
 
 ### Settings
 

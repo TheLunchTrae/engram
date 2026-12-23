@@ -65,7 +65,8 @@ TEST_CASE("the tag says which mod a release belongs to") {
         CHECK(releases[1].mod == 0);
     }
     SUBCASE("anything else is no mod's release") {
-        for (const char* tag : {"v1.2.3", "engram-1.2.3", "engramv1.2.3", "engram-v1.2", "other-v1.2.3", "Engram-v1.2.3"}) {
+        for (const char* tag : {"v1.2.3", "engram-1.2.3", "engramv1.2.3", "engram-v1.2", "other-v1.2.3", "Engram-v1.2.3",
+                                "engram-v1.2.3/../../x", "engram-v1.2.3 ", "../engram-v1.2.3"}) {
             CHECK_MESSAGE(countOf(release(tag, both)) == 0, tag);
         }
     }
@@ -77,6 +78,13 @@ TEST_CASE("a release is left out unless it is published and holds the mod's pack
     SUBCASE("a draft") {
         Json item = engramRelease();
         item["draft"] = true;
+        CHECK(countOf(item) == 0);
+    }
+    SUBCASE("a release that does not say whether it is a draft") {
+        Json item = engramRelease();
+        item.erase("draft");
+        CHECK(countOf(item) == 0);
+        item["draft"] = "false";
         CHECK(countOf(item) == 0);
     }
     SUBCASE("no package") {
@@ -125,8 +133,10 @@ TEST_CASE("a release is left out unless its package can be checked") {
         CHECK(countOf(item) == 0);
     }
     SUBCASE("a size that is not a count") {
-        package["size"] = "1000";
-        CHECK(countOf(item) == 0);
+        for (const Json& size : {Json("1000"), Json(-1000), Json(1000.5)}) {
+            package["size"] = size;
+            CHECK_MESSAGE(countOf(item) == 0, size.dump());
+        }
     }
 }
 
@@ -173,4 +183,24 @@ TEST_CASE("the package is downloaded from its release in the repository") {
         == "https://github.com/TheLunchTrae/engram/releases/download/engram-v1.2.3/thelunchtrae.engram.geode"
     );
     CHECK(releaseListUrl() == "https://api.github.com/repos/TheLunchTrae/engram/releases?per_page=100");
+}
+
+TEST_CASE("a download is the release's package only with its size and its SHA-256") {
+    const Release release = parse(Json::array({engramRelease()})).at(0);
+
+    CHECK_FALSE(downloadProblem(release, 1000, kHash).has_value());
+    CHECK(downloadProblem(release, 999, kHash).has_value());
+    CHECK(downloadProblem(release, 1001, kHash).has_value());
+    CHECK(downloadProblem(release, 1000, std::string(64, 'b')).has_value());
+    CHECK(downloadProblem(release, 1000, "").has_value());
+}
+
+TEST_CASE("a package is the one asked for only when it holds that mod at that version") {
+    const Release release = parse(Json::array({engramRelease()})).at(0);
+
+    CHECK_FALSE(packageProblem(release, kMods[0], "thelunchtrae.engram", "v1.2.3").has_value());
+    CHECK(packageProblem(release, kMods[0], "thelunchtrae.engram-extras", "v1.2.3").has_value());
+    CHECK(packageProblem(release, kMods[0], "thelunchtrae.engram", "v1.2.4").has_value());
+    CHECK(packageProblem(release, kMods[0], "thelunchtrae.engram", "v1.2.3-beta.1").has_value());
+    CHECK(packageProblem(release, kMods[0], "thelunchtrae.engram", "not a version").has_value());
 }

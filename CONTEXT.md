@@ -44,3 +44,5 @@ The words this repository uses, in the code, the files the mods write and the do
 - **Offer**: the release the installer would install for a mod: the newest one that is newer than the installed version.
 - **Startup offer**: an offer the game brings up by itself on the main menu, for a mod that is installed or installed by default.
 - **Declined version**: a version the player turned down, or that does not fit the running game. It is not brought up again, and can still be installed from the list.
+- **Removed mod**: a mod that was installed and that the player took out. It is not brought up again, whatever its version, and can still be installed from the list.
+- **Disabled mod**: a mod the player turned off in Geode. Its updates are offered, and installing one leaves it disabled.

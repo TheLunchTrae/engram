@@ -29,6 +29,7 @@ These hold for every change.
 - Practice Checkpoint Permanence is GPL-3.0 and Death Tracker has no license: read them, copy nothing. Blitzkrieg and blitztrainer are MIT: keep `THIRD_PARTY_NOTICES.md` current when reusing from them.
 - The attempt log is append-only and versioned. A format change updates `docs/developer/formats.md` in the same change.
 - The installer goes online only to GitHub, and only for this repository's releases. It installs a package only after the package matches the SHA-256 that GitHub reports and names the mod and version that were asked for. It shows nothing outside the main menu.
+- Geode disables and uninstalls mods, and the installer follows it: it never enables a mod, and never brings up by itself a mod that the player uninstalled.
 - Every mod in `mods/` is in the installer's catalog and in the `mod` options of the `Build` workflow. A release of a mod has the tag `<directory>-<version>`.
 
 ## Commands

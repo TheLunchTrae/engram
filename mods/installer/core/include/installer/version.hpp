@@ -12,8 +12,7 @@ namespace installer {
 // after the suffix, as in v1.2.3-beta.2.
 //
 // Versions are ordered the way releases are made: a version with a suffix
-// comes before the same numbers without one. Geode's own VersionInfo puts the
-// suffixed one after, so the installer compares versions with this type only.
+// comes before the same numbers without one.
 struct Version {
     enum class Stage { Alpha, Beta, Prerelease, Final };
 

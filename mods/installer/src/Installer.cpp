@@ -17,6 +17,8 @@
 
 #include <algorithm>
 #include <exception>
+#include <filesystem>
+#include <system_error>
 #include <utility>
 
 using namespace geode::prelude;
@@ -30,8 +32,38 @@ std::string userAgent() {
     return fmt::format("engram-installer/{}", Mod::get()->getVersion().toNonVString());
 }
 
+// The saved values. docs/developer/installer.md describes them.
+constexpr const char* kUnfitOnKey = "unfit-on";
+
 std::string declinedKey(const ManagedMod& mod) {
     return fmt::format("declined-{}", mod.slug);
+}
+
+std::string unfitKey(const ManagedMod& mod) {
+    return fmt::format("unfit-{}", mod.slug);
+}
+
+std::string presenceKey(const ManagedMod& mod) {
+    return fmt::format("presence-{}", mod.slug);
+}
+
+std::string saved(const std::string& key) {
+    return Mod::get()->getSavedValue<std::string>(key);
+}
+
+// Saves at once. The values matter most after a crash, when the game has not
+// saved by itself.
+void save(const std::string& key, const std::string& value) {
+    if (saved(key) == value) return;
+    Mod::get()->setSavedValue<std::string>(key, value);
+    if (const auto written = Mod::get()->saveData(); written.isErr()) {
+        log::warn("Saving {} failed: {}", key, written.unwrapErr());
+    }
+}
+
+// The Geode and the game that a version is found to fit or not to fit.
+std::string platform() {
+    return fmt::format("{} {}", Loader::get()->getVersion().toVString(), Loader::get()->getGameVersion());
 }
 
 } // namespace
@@ -45,11 +77,35 @@ Installer& Installer::get() {
 
 Installer::Installer() : m_session(catalog()) {
     const auto mods = catalog();
+    // A version that did not fit is declined only for the Geode and the game
+    // it did not fit.
+    const bool samePlatform = saved(kUnfitOnKey) == platform();
+    save(kUnfitOnKey, platform());
     for (std::size_t mod = 0; mod < mods.size(); ++mod) {
-        if (auto* installed = Loader::get()->getInstalledMod(mods[mod].id)) {
-            m_session.setInstalled(mod, Version::parse(installed->getVersion().toVString()));
+        if (!samePlatform) save(unfitKey(mods[mod]), "");
+        // The offer is the newest release, so only the newer of the two
+        // versions can be it.
+        m_session.setDeclined(
+            mod, std::max(Version::parse(saved(declinedKey(mods[mod]))), Version::parse(saved(unfitKey(mods[mod]))))
+        );
+        m_session.setPresence(mod, parsePresence(saved(presenceKey(mods[mod]))));
+    }
+    this->readGeode();
+}
+
+void Installer::readGeode() {
+    const auto mods = catalog();
+    for (std::size_t mod = 0; mod < mods.size(); ++mod) {
+        std::optional<Installed> installed;
+        // A package that Geode cannot read counts as not installed, so that
+        // installing the mod replaces it.
+        if (auto* found = Loader::get()->getInstalledMod(mods[mod].id); found && !found->getMetadata().hasErrors()) {
+            if (const auto version = Version::parse(found->getVersion().toVString())) {
+                installed = Installed{*version, found->isOrWillBeEnabled()};
+            }
         }
-        m_session.setDeclined(mod, Version::parse(Mod::get()->getSavedValue<std::string>(declinedKey(mods[mod]))));
+        m_session.setInstalled(mod, installed);
+        save(presenceKey(mods[mod]), std::string(presenceName(m_session.presence(mod))));
     }
 }
 
@@ -57,11 +113,12 @@ void Installer::checkAtStartup() {
     if (m_startupChecked) return;
     m_startupChecked = true;
     if (!Mod::get()->getSettingValue<bool>("check-at-startup")) return;
-    m_offerAtMenu = true;
+    m_session.expectStartupQuestion();
     this->check();
 }
 
 void Installer::check() {
+    this->readGeode();
     m_session.setAllowPrereleases(Mod::get()->getSettingValue<bool>("prereleases"));
     if (!m_session.beginCheck()) return;
     m_checkError.clear();
@@ -97,19 +154,10 @@ void Installer::onChecked(const web::WebResponse& response) {
     m_session.finishCheck(std::move(releases));
 }
 
-Installer::StartupOffer Installer::startupOffer() const {
-    if (!m_offerAtMenu) return StartupOffer::None;
-    switch (m_session.check()) {
-        case Session::Check::NotRun:
-        case Session::Check::Running: return StartupOffer::Waiting;
-        case Session::Check::Failed: return StartupOffer::None;
-        case Session::Check::Done: break;
-    }
-    return m_session.startupOffers().empty() ? StartupOffer::None : StartupOffer::Due;
-}
-
 void Installer::showStartupOffer() {
-    m_offerAtMenu = false;
+    // What the player did in Geode's own pages since the check counts.
+    this->readGeode();
+    m_session.dropStartupQuestion();
     const std::string text = startupOfferText(m_session);
     if (text.empty()) return;
 
@@ -171,6 +219,7 @@ void Installer::onDownloaded(std::size_t mod, const Release& release, const web:
         log::info("Installed {}", release.tag);
     }
     m_session.finishDownload(std::move(error));
+    save(presenceKey(catalog()[mod]), std::string(presenceName(m_session.presence(mod))));
 
     // The next download starts once this answer's own task has ended.
     Loader::get()->queueInMainThread([] { Installer::get().startNextDownload(); });
@@ -186,8 +235,7 @@ std::optional<std::string> Installer::installPackage(
         return requestErrorText(response.code());
     }
     const ByteVector& data = response.data();
-    if (data.size() != release.size) return "The download is not complete.";
-    if (geode::sha256(data).toString() != release.sha256) return "The download does not match the release.";
+    if (auto problem = downloadProblem(release, data.size(), geode::sha256(data).toString())) return problem;
 
     // Written next to its final place, under a name the game does not load,
     // so that the package in use is replaced only by one that passed every
@@ -207,27 +255,45 @@ std::optional<std::string> Installer::installPackage(
 
     const ModMetadata metadata = ModMetadata::createFromGeodeFile(part);
     if (metadata.hasErrors()) return reject("The package could not be read.");
-    if (metadata.getID() != managed.id) return reject("The package holds another mod.");
-    if (Version::parse(metadata.getVersion().toVString()) != release.version) {
-        return reject("The package holds another version.");
+    if (auto problem = packageProblem(release, managed, metadata.getID(), metadata.getVersion().toVString())) {
+        return reject(std::move(*problem));
     }
     if (const auto fits = metadata.checkTargetVersions(); fits.isErr()) {
-        // This version cannot load here, so the game stops bringing it up.
+        // This version cannot load here, so the game stops bringing it up
+        // until Geode or the game is another version.
         m_session.setDeclined(mod, release.version);
-        this->rememberDeclined(mod, release.version);
+        save(unfitKey(managed), release.version.toString());
         log::warn("{} does not fit this game: {}", release.tag, fits.unwrapErr());
-        return reject("This version is made for another version of Geometry Dash or Geode.");
+        return reject("It is made for another version of the game or of Geode.");
     }
 
     if (const auto renamed = asp::fs::rename(part, package); renamed.isErr()) {
         log::warn("Replacing {} failed: {}", package, renamed.unwrapErr());
         return reject("The package in the mods folder could not be replaced.");
     }
+
+    // The mod may have been loaded from a package with another file name.
+    // Left there, Geode would find two packages of one mod at its next start
+    // and load only the first. It is removed only when it is known to be
+    // another file than the one just put in place.
+    if (auto* loaded = Loader::get()->getInstalledMod(managed.id)) {
+        const asp::fs::Path from = loaded->getPackagePath();
+        std::error_code unknown;
+        const bool same = std::filesystem::equivalent(
+            std::filesystem::path(from.native()), std::filesystem::path(package.native()), unknown
+        );
+        if (!unknown && !same) {
+            if (const auto removed = asp::fs::remove(from); removed.isErr()) {
+                log::warn("Removing {} failed: {}", from, removed.unwrapErr());
+                return "An earlier package of the mod could not be removed from the mods folder.";
+            }
+        }
+    }
     return std::nullopt;
 }
 
 void Installer::rememberDeclined(std::size_t mod, const Version& version) {
-    Mod::get()->setSavedValue<std::string>(declinedKey(catalog()[mod]), version.toString());
+    save(declinedKey(catalog()[mod]), version.toString());
 }
 
 } // namespace installer::gd

@@ -20,17 +20,6 @@ namespace installer::gd {
 // there too.
 class Installer {
 public:
-    // What the main menu does about the startup offers.
-    enum class StartupOffer {
-        // The startup check is still running.
-        Waiting,
-        // There are offers to bring up.
-        Due,
-        // Nothing to bring up: no check was made at startup, it failed, it
-        // found nothing new, or the offers were shown already.
-        None,
-    };
-
     static Installer& get();
 
     const Session& session() const { return m_session; }
@@ -41,15 +30,18 @@ public:
     // Asks GitHub for the list of releases. Does nothing while a check or a
     // download is running.
     void check();
+    // Reads from Geode which of the mods are installed and which the player
+    // disabled, and saves what to remember of them. The player changes both
+    // in Geode's own pages, while the game runs or in safe mode.
+    void readGeode();
     // Why the last check failed.
     const std::string& checkError() const { return m_checkError; }
 
-    StartupOffer startupOffer() const;
     // Asks the player whether to install the startup offers.
     void showStartupOffer();
     // The list was opened: the player has seen the offers, so the main menu
     // does not bring them up.
-    void dropStartupOffer() { m_offerAtMenu = false; }
+    void dropStartupOffer() { m_session.dropStartupQuestion(); }
 
     // Downloads and installs the mod's offer.
     void install(std::size_t mod);
@@ -76,7 +68,6 @@ private:
     std::optional<geode::utils::web::WebRequest> m_downloadRequest;
     std::string m_checkError;
     bool m_startupChecked = false;
-    bool m_offerAtMenu = false;
 };
 
 } // namespace installer::gd

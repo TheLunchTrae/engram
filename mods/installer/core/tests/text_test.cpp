@@ -28,7 +28,7 @@ Release release(std::size_t mod, const char* versionText) {
 // installed.
 Session found() {
     Session session(kMods);
-    session.setInstalled(kExtra, Version::parse("v1.0.0"));
+    session.setInstalled(kExtra, Installed{*Version::parse("v1.0.0")});
     REQUIRE(session.beginCheck());
     session.finishCheck(std::vector<Release>{release(kMain, "v1.1.0"), release(kExtra, "v1.1.0")});
     return session;
@@ -46,7 +46,7 @@ std::string action(const Session& session, std::size_t mod) {
 
 TEST_CASE("a mod at rest says what is installed and what is available") {
     Session session(kMods);
-    session.setInstalled(kExtra, Version::parse("v1.0.0"));
+    session.setInstalled(kExtra, Installed{*Version::parse("v1.0.0")});
 
     SUBCASE("before anything is found") {
         CHECK(status(session, kMain) == "Not installed");
@@ -83,6 +83,29 @@ TEST_CASE("an installed package asks for a restart") {
 
     CHECK(status(session, kExtra) == "v1.1.0 installed. Restart the game to load it.");
     CHECK(action(session, kExtra).empty());
+}
+
+TEST_CASE("a disabled mod says so, and an update leaves it disabled") {
+    Session session = found();
+    session.setInstalled(kExtra, Installed{*Version::parse("v1.0.0"), false});
+
+    CHECK(status(session, kExtra) == "v1.0.0 installed (disabled), v1.1.0 available");
+    CHECK(startupOfferText(session) == "Main v1.1.0 is ready to install.\nExtra v1.1.0 is available. You have v1.0.0, which is disabled.");
+
+    REQUIRE(session.request(kExtra));
+    REQUIRE(session.startNext() == kExtra);
+    session.finishDownload(std::nullopt);
+    CHECK(status(session, kExtra) == "v1.1.0 installed. It stays disabled until you enable it.");
+
+    session.setInstalled(kExtra, Installed{*Version::parse("v1.0.0"), true});
+    CHECK(status(session, kExtra) == "v1.1.0 installed. Restart the game to load it.");
+}
+
+TEST_CASE("a disabled mod with nothing new says only that") {
+    Session session(kMods);
+    session.setInstalled(kExtra, Installed{*Version::parse("v1.0.0"), false});
+
+    CHECK(status(session, kExtra) == "v1.0.0 installed (disabled)");
 }
 
 TEST_CASE("a failed install says why and can be tried again") {

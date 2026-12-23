@@ -2,7 +2,23 @@
 
 namespace installer {
 
-Session::Session(std::span<const ManagedMod> mods) : m_declined(mods.size()) {
+std::string_view presenceName(Presence presence) {
+    switch (presence) {
+        case Presence::Installed: return "installed";
+        case Presence::Removed: return "removed";
+        case Presence::Unknown: break;
+    }
+    return "";
+}
+
+Presence parsePresence(std::string_view name) {
+    if (name == presenceName(Presence::Installed)) return Presence::Installed;
+    if (name == presenceName(Presence::Removed)) return Presence::Removed;
+    return Presence::Unknown;
+}
+
+Session::Session(std::span<const ManagedMod> mods)
+    : m_declined(mods.size()), m_presence(mods.size(), Presence::Unknown) {
     m_entries.reserve(mods.size());
     for (const ManagedMod& mod : mods) {
         Entry entry;
@@ -11,9 +27,40 @@ Session::Session(std::span<const ManagedMod> mods) : m_declined(mods.size()) {
     }
 }
 
-void Session::setInstalled(std::size_t mod, std::optional<Version> version) {
+void Session::setPresence(std::size_t mod, Presence remembered) {
+    if (mod >= m_presence.size()) return;
+    m_presence[mod] = remembered;
+    ++m_revision;
+}
+
+Presence Session::presence(std::size_t mod) const {
+    return mod < m_presence.size() ? m_presence[mod] : Presence::Unknown;
+}
+
+void Session::setInstalled(std::size_t mod, std::optional<Installed> installed) {
     if (mod >= m_entries.size()) return;
-    m_entries[mod].installed = version;
+    Entry& entry = m_entries[mod];
+    const bool disabled = installed && !installed->enabled;
+
+    if (entry.restartPending) {
+        if (!installed || entry.disabled == disabled) return;
+        entry.disabled = disabled;
+        ++m_revision;
+        return;
+    }
+
+    const std::optional<Version> version = installed ? std::optional(installed->version) : std::nullopt;
+    Presence& presence = m_presence[mod];
+    const Presence before = presence;
+    if (version) {
+        presence = Presence::Installed;
+    } else if (presence == Presence::Installed) {
+        presence = Presence::Removed;
+    }
+    if (entry.installed == version && entry.disabled == disabled && presence == before) return;
+
+    entry.installed = version;
+    entry.disabled = disabled;
     this->refreshOffers();
     ++m_revision;
 }
@@ -54,7 +101,7 @@ std::vector<std::size_t> Session::startupOffers() const {
     for (std::size_t mod = 0; mod < m_entries.size(); ++mod) {
         const Entry& entry = m_entries[mod];
         if (!entry.offer) continue;
-        if (!entry.installed && !entry.mod->installedByDefault) continue;
+        if (!entry.installed && (!entry.mod->installedByDefault || m_presence[mod] == Presence::Removed)) continue;
         if (m_declined[mod] == entry.offer->version) continue;
         mods.push_back(mod);
     }
@@ -69,6 +116,25 @@ std::vector<std::pair<std::size_t, Version>> Session::declineStartupOffers() {
     }
     ++m_revision;
     return declined;
+}
+
+void Session::expectStartupQuestion() {
+    m_startupQuestion = true;
+}
+
+Session::StartupQuestion Session::startupQuestion() const {
+    if (!m_startupQuestion) return StartupQuestion::None;
+    switch (m_check) {
+        case Check::NotRun:
+        case Check::Running: return StartupQuestion::Waiting;
+        case Check::Failed: return StartupQuestion::None;
+        case Check::Done: break;
+    }
+    return this->startupOffers().empty() ? StartupQuestion::None : StartupQuestion::Due;
+}
+
+void Session::dropStartupQuestion() {
+    m_startupQuestion = false;
 }
 
 bool Session::request(std::size_t mod) {
@@ -95,7 +161,8 @@ std::optional<std::size_t> Session::startNext() {
 
 void Session::finishDownload(std::optional<std::string> error) {
     if (!m_downloading) return;
-    Entry& entry = m_entries[*m_downloading];
+    const std::size_t mod = *m_downloading;
+    Entry& entry = m_entries[mod];
     m_downloading.reset();
     if (error) {
         entry.activity = Activity::Failed;
@@ -103,6 +170,7 @@ void Session::finishDownload(std::optional<std::string> error) {
     } else {
         entry.installed = entry.offer->version;
         entry.restartPending = true;
+        m_presence[mod] = Presence::Installed;
         entry.activity = Activity::None;
         this->refreshOffers();
     }

@@ -118,4 +118,18 @@ std::optional<std::vector<Release>> parseReleases(std::string_view json, std::sp
     return releases;
 }
 
+std::optional<std::string> downloadProblem(const Release& release, std::uint64_t size, std::string_view sha256) {
+    if (size != release.size) return "The download is not complete.";
+    if (sha256 != release.sha256) return "The download does not match the release.";
+    return std::nullopt;
+}
+
+std::optional<std::string> packageProblem(
+    const Release& release, const ManagedMod& mod, std::string_view id, std::string_view version
+) {
+    if (id != mod.id) return "The package holds another mod.";
+    if (Version::parse(version) != release.version) return "The package holds another version.";
+    return std::nullopt;
+}
+
 } // namespace installer

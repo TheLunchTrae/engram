@@ -12,9 +12,12 @@ std::string statusText(const Session::Entry& entry, int percent) {
     }
     if (!entry.installed) return entry.offer ? "Not installed, " + offer + " available" : "Not installed";
 
-    const std::string installed = entry.installed->toString();
-    if (entry.restartPending) return installed + " installed. Restart the game to load it.";
-    return entry.offer ? installed + " installed, " + offer + " available" : installed + " installed";
+    std::string installed = entry.installed->toString() + " installed";
+    if (entry.restartPending) {
+        return installed + (entry.disabled ? ". It stays disabled until you enable it." : ". Restart the game to load it.");
+    }
+    if (entry.disabled) installed += " (disabled)";
+    return entry.offer ? installed + ", " + offer + " available" : installed;
 }
 
 std::string actionText(const Session::Entry& entry) {
@@ -34,9 +37,12 @@ std::string startupOfferText(const Session& session) {
         const Session::Entry& entry = session.entries()[mod];
         if (!text.empty()) text += "\n";
         text += std::string(entry.mod->name) + " " + entry.offer->version.toString();
-        text += entry.installed
-            ? " is available. You have " + entry.installed->toString() + "."
-            : " is ready to install.";
+        if (!entry.installed) {
+            text += " is ready to install.";
+        } else {
+            text += " is available. You have " + entry.installed->toString();
+            text += entry.disabled ? ", which is disabled." : ".";
+        }
     }
     return text;
 }

@@ -26,7 +26,15 @@ Each time the game starts, the installer asks GitHub which versions are out. Whe
 - The installer contacts GitHub only, for the list of releases and for the packages. A request names the installer and its version, and nothing about you or your game.
 - The installer's settings are in Geode's mod list. With **Check for updates when the game starts** off, it goes online only when you open it. **Offer prereleases** adds test versions.
 - After a Geometry Dash update, Engram and the installer do not load until versions made for it are out. Install that installer by hand, as in the steps above.
-- To remove Engram, uninstall it in Geode's mod list. The installer then offers it again at the next start: select **Not now**, or uninstall the installer too.
+
+## Turn a mod off or remove it
+
+Geode disables and uninstalls mods, and the installer goes along with what you choose there.
+
+- In the installer's list, the **i** button next to an installed mod opens Geode's page for it, with **Disable**, **Enable** and **Uninstall**. Geode's own mod list has the same page.
+- A mod you disable stays disabled. The installer still offers its updates, installs them when you say so, and does not turn the mod back on.
+- A mod you uninstall stays uninstalled. The installer does not ask about it again by itself. The list keeps an **Install** button for it.
+- If the game does not start, or crashes, with a mod installed, start it in Geode's safe mode: hold Shift while the game starts, or select **Restart in safe mode** in Geode's crash window. Safe mode loads no mods, the installer included, and Geode's mod list still works there. Disable or uninstall the mod in it, then start the game again.
 
 ## Turn tracking on for a level
 

@@ -6,6 +6,7 @@
 #include <Geode/ui/BasedButtonSprite.hpp>
 
 using namespace geode::prelude;
+using namespace installer;
 using namespace installer::gd;
 
 class $modify(InstallerMenuLayer, MenuLayer) {
@@ -25,7 +26,7 @@ class $modify(InstallerMenuLayer, MenuLayer) {
         }
 
         Installer::get().checkAtStartup();
-        if (Installer::get().startupOffer() != Installer::StartupOffer::None) {
+        if (Installer::get().session().startupQuestion() != Session::StartupQuestion::None) {
             this->schedule(schedule_selector(InstallerMenuLayer::onOfferTick), 0.25f);
         }
         return true;
@@ -34,16 +35,15 @@ class $modify(InstallerMenuLayer, MenuLayer) {
     // Brings the startup offers up once the check has an answer. It runs only
     // while the main menu is on screen, so nothing appears anywhere else.
     void onOfferTick(float) {
+        using Question = Session::StartupQuestion;
         auto& installer = Installer::get();
-        const auto offer = installer.startupOffer();
-        if (offer == Installer::StartupOffer::Waiting) return;
+        const Question question = installer.session().startupQuestion();
+        if (question == Question::Waiting) return;
         // While the menu is still sliding in, the scene on screen is the
         // transition, and a popup shown now would go with it.
-        if (offer == Installer::StartupOffer::Due && CCDirector::sharedDirector()->getRunningScene() != this->getParent()) {
-            return;
-        }
+        if (question == Question::Due && CCDirector::sharedDirector()->getRunningScene() != this->getParent()) return;
         this->unschedule(schedule_selector(InstallerMenuLayer::onOfferTick));
-        if (offer == Installer::StartupOffer::Due) installer.showStartupOffer();
+        if (question == Question::Due) installer.showStartupOffer();
     }
 
     void onInstaller(CCObject*) {

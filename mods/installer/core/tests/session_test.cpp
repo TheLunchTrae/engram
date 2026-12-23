@@ -58,8 +58,8 @@ TEST_CASE("a missing mod is brought up at startup only when it is installed by d
 
 TEST_CASE("an installed mod is brought up at startup when it has an update, whatever its default") {
     Session session(kMods);
-    session.setInstalled(kMain, version("v1.0.0"));
-    session.setInstalled(kExtra, version("v1.0.0"));
+    session.setInstalled(kMain, Installed{version("v1.0.0")});
+    session.setInstalled(kExtra, Installed{version("v1.0.0")});
     check(session, {release(kMain, "v1.0.0"), release(kExtra, "v1.1.0")});
 
     CHECK(session.startupOffers() == Mods{kExtra});
@@ -74,17 +74,17 @@ TEST_CASE("the offer is the newest release that is newer than what is installed"
         CHECK(offered(session, kMain) == version("v1.2.0"));
     }
     SUBCASE("an older version installed") {
-        session.setInstalled(kMain, version("v1.1.0"));
+        session.setInstalled(kMain, Installed{version("v1.1.0")});
         check(session, releases);
         CHECK(offered(session, kMain) == version("v1.2.0"));
     }
     SUBCASE("the newest installed") {
-        session.setInstalled(kMain, version("v1.2.0"));
+        session.setInstalled(kMain, Installed{version("v1.2.0")});
         check(session, releases);
         CHECK_FALSE(offered(session, kMain));
     }
     SUBCASE("something newer than any release installed") {
-        session.setInstalled(kMain, version("v2.0.0"));
+        session.setInstalled(kMain, Installed{version("v2.0.0")});
         check(session, releases);
         CHECK_FALSE(offered(session, kMain));
     }
@@ -114,7 +114,7 @@ TEST_CASE("prereleases are offered only when allowed") {
 
 TEST_CASE("the final release replaces a prerelease of the same numbers") {
     Session session(kMods);
-    session.setInstalled(kMain, version("v1.1.0-beta.1"));
+    session.setInstalled(kMain, Installed{version("v1.1.0-beta.1")});
     check(session, {release(kMain, "v1.1.0")});
 
     CHECK(offered(session, kMain) == version("v1.1.0"));
@@ -135,7 +135,7 @@ TEST_CASE("a declined version is not brought up again, and a newer one is") {
 
 TEST_CASE("declining the startup offers says what to remember and stops bringing them up") {
     Session session(kMods);
-    session.setInstalled(kExtra, version("v1.0.0"));
+    session.setInstalled(kExtra, Installed{version("v1.0.0")});
     check(session, {release(kMain, "v1.0.0"), release(kExtra, "v1.1.0")});
 
     const auto declined = session.declineStartupOffers();
@@ -220,7 +220,7 @@ TEST_CASE("a failed download does not hold up the one after it") {
 
 TEST_CASE("only a mod with an offer that is not already on its way can be asked for") {
     Session session(kMods);
-    session.setInstalled(kExtra, version("v1.0.0"));
+    session.setInstalled(kExtra, Installed{version("v1.0.0")});
     check(session, {release(kMain, "v1.0.0"), release(kExtra, "v1.0.0")});
 
     CHECK_FALSE(session.request(kExtra));
@@ -292,6 +292,188 @@ TEST_CASE("a failure is forgotten once a check offers a different release") {
         CHECK(session.entries()[kMain].error.empty());
         CHECK(offered(session, kMain) == version("v1.0.1"));
     }
+}
+
+TEST_CASE("a mod the player took out is not brought up at startup, and stays in the list") {
+    Session session(kMods);
+
+    SUBCASE("never seen installed: brought up") {
+        session.setInstalled(kMain, std::nullopt);
+        check(session, {release(kMain, "v1.0.0")});
+        CHECK(session.startupOffers() == std::vector<std::size_t>{kMain});
+        CHECK(session.presence(kMain) == Presence::Unknown);
+    }
+    SUBCASE("installed when the game last ran, and gone: not brought up") {
+        session.setPresence(kMain, Presence::Installed);
+        session.setInstalled(kMain, std::nullopt);
+        check(session, {release(kMain, "v1.0.0"), release(kMain, "v1.1.0")});
+        CHECK(session.startupOffers().empty());
+        CHECK(session.presence(kMain) == Presence::Removed);
+        REQUIRE(session.entries()[kMain].offer.has_value());
+        CHECK(session.entries()[kMain].offer->version == version("v1.1.0"));
+    }
+    SUBCASE("removed in an earlier run: still not brought up") {
+        session.setPresence(kMain, Presence::Removed);
+        session.setInstalled(kMain, std::nullopt);
+        check(session, {release(kMain, "v1.0.0")});
+        CHECK(session.startupOffers().empty());
+        CHECK(session.presence(kMain) == Presence::Removed);
+    }
+    SUBCASE("taken out while the game runs: not brought up") {
+        session.setInstalled(kMain, Installed{version("v1.0.0")});
+        CHECK(session.presence(kMain) == Presence::Installed);
+        session.setInstalled(kMain, std::nullopt);
+        check(session, {release(kMain, "v1.0.0")});
+        CHECK(session.startupOffers().empty());
+        CHECK(session.presence(kMain) == Presence::Removed);
+    }
+}
+
+TEST_CASE("a removed mod that is installed again is brought up for updates again") {
+    Session session(kMods);
+    session.setPresence(kMain, Presence::Removed);
+    session.setInstalled(kMain, std::nullopt);
+    check(session, {release(kMain, "v1.0.0")});
+    REQUIRE(session.startupOffers().empty());
+
+    SUBCASE("from the list") {
+        REQUIRE(session.request(kMain));
+        REQUIRE(session.startNext() == kMain);
+        session.finishDownload(std::nullopt);
+        CHECK(session.presence(kMain) == Presence::Installed);
+    }
+    SUBCASE("by hand") {
+        session.setInstalled(kMain, Installed{version("v0.9.0")});
+        CHECK(session.presence(kMain) == Presence::Installed);
+        CHECK(session.startupOffers() == std::vector<std::size_t>{kMain});
+    }
+}
+
+TEST_CASE("a saved presence is read back, and other text is unknown") {
+    for (const Presence presence : {Presence::Unknown, Presence::Installed, Presence::Removed}) {
+        CHECK(parsePresence(presenceName(presence)) == presence);
+    }
+    CHECK(parsePresence("gone") == Presence::Unknown);
+}
+
+TEST_CASE("an update of a disabled mod is offered, and installing it leaves the mod disabled") {
+    Session session(kMods);
+    session.setInstalled(kMain, Installed{version("v1.0.0"), false});
+    check(session, {release(kMain, "v1.1.0")});
+
+    CHECK(session.entries()[kMain].disabled);
+    CHECK(session.startupOffers() == std::vector<std::size_t>{kMain});
+
+    REQUIRE(session.request(kMain));
+    REQUIRE(session.startNext() == kMain);
+    session.finishDownload(std::nullopt);
+    CHECK(session.entries()[kMain].disabled);
+}
+
+// Geode keeps reporting the package it loaded when the game started.
+TEST_CASE("what Geode reports does not undo a package installed since the game started") {
+    Session session(kMods);
+    session.setInstalled(kMain, Installed{version("v1.0.0")});
+    check(session, {release(kMain, "v1.1.0")});
+    REQUIRE(session.request(kMain));
+    REQUIRE(session.startNext() == kMain);
+    session.finishDownload(std::nullopt);
+
+    session.setInstalled(kMain, Installed{version("v1.0.0")});
+    CHECK(session.entries()[kMain].installed == version("v1.1.0"));
+    CHECK_FALSE(session.entries()[kMain].offer.has_value());
+    CHECK(session.entries()[kMain].restartPending);
+
+    SUBCASE("its switch in Geode is still followed") {
+        session.setInstalled(kMain, Installed{version("v1.0.0"), false});
+        CHECK(session.entries()[kMain].disabled);
+        CHECK(session.entries()[kMain].installed == version("v1.1.0"));
+    }
+    SUBCASE("a mod Geode has not loaded yet stays installed") {
+        session.setInstalled(kMain, std::nullopt);
+        CHECK(session.entries()[kMain].installed == version("v1.1.0"));
+        CHECK(session.presence(kMain) == Presence::Installed);
+    }
+}
+
+TEST_CASE("the main menu asks once the check made for it has offers to bring up") {
+    Session session(kMods);
+    using Question = Session::StartupQuestion;
+
+    SUBCASE("no check was made for it") {
+        check(session, {release(kMain, "v1.0.0")});
+        CHECK(session.startupQuestion() == Question::None);
+    }
+    SUBCASE("a check was made for it") {
+        session.expectStartupQuestion();
+        CHECK(session.startupQuestion() == Question::Waiting);
+        REQUIRE(session.beginCheck());
+        CHECK(session.startupQuestion() == Question::Waiting);
+
+        SUBCASE("it found something to bring up") {
+            session.finishCheck(std::vector<Release>{release(kMain, "v1.0.0")});
+            CHECK(session.startupQuestion() == Question::Due);
+
+            session.dropStartupQuestion();
+            CHECK(session.startupQuestion() == Question::None);
+        }
+        SUBCASE("it found nothing to bring up") {
+            session.finishCheck(std::vector<Release>{release(kExtra, "v1.0.0")});
+            CHECK(session.startupQuestion() == Question::None);
+        }
+        SUBCASE("it failed") {
+            session.finishCheck(std::nullopt);
+            CHECK(session.startupQuestion() == Question::None);
+        }
+    }
+}
+
+TEST_CASE("a download keeps its release when the offers are worked out again") {
+    Session session(kMods);
+    session.setAllowPrereleases(true);
+    check(session, {release(kMain, "v1.0.0"), release(kMain, "v1.1.0-beta.1")});
+    REQUIRE(session.request(kMain));
+    REQUIRE(session.startNext() == kMain);
+    REQUIRE(session.entries()[kMain].offer->version == version("v1.1.0-beta.1"));
+
+    session.setAllowPrereleases(false);
+
+    CHECK(session.entries()[kMain].offer->version == version("v1.1.0-beta.1"));
+}
+
+TEST_CASE("allowing prereleases offers one that was found already") {
+    Session session(kMods);
+    check(session, {release(kMain, "v1.0.0"), release(kMain, "v1.1.0-beta.1")});
+    REQUIRE(session.entries()[kMain].offer->version == version("v1.0.0"));
+
+    session.setAllowPrereleases(true);
+
+    CHECK(session.entries()[kMain].offer->version == version("v1.1.0-beta.1"));
+}
+
+TEST_CASE("an answer that no check is waiting for is ignored") {
+    Session session(kMods);
+
+    session.finishCheck(std::vector<Release>{release(kMain, "v1.0.0")});
+
+    CHECK(session.check() == Session::Check::NotRun);
+    CHECK_FALSE(session.entries()[kMain].offer.has_value());
+}
+
+// The list on screen is drawn again only when the revision has changed, and
+// it tells the session what Geode has many times a second.
+TEST_CASE("telling the session what it knows already does not move the revision") {
+    Session session(kMods);
+    session.setInstalled(kMain, Installed{version("v1.0.0")});
+    session.setInstalled(kExtra, std::nullopt);
+    const unsigned before = session.revision();
+
+    session.setInstalled(kMain, Installed{version("v1.0.0")});
+    session.setInstalled(kExtra, std::nullopt);
+    CHECK(session.revision() == before);
+
+    session.setInstalled(kMain, Installed{version("v1.0.0"), false});
+    CHECK(session.revision() != before);
 }
 
 // The list on screen is drawn again only when the revision has changed.
