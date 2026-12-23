@@ -1,6 +1,6 @@
 # Agent Guide
 
-Engram is a Geode mod for Geometry Dash: a practice trainer that learns a level by sections, measures retention, and recommends what to practise next.
+Engram is a Geode mod for Geometry Dash: a practice trainer that learns a level by sections, measures retention, and recommends what to practise next. The repository is a workspace of mods, each in `mods/`: Engram, and the installer that installs and updates the mods here.
 
 Read `CONTEXT.md` first. Then read the docs that own the change before changing architecture or domain language.
 
@@ -9,9 +9,10 @@ Read `CONTEXT.md` first. Then read the docs that own the change before changing 
 `README.md` stays minimal, and agent context goes in this file. Docs live in `docs/`, in two sets for two readers: `docs/user/` explains the mod in the player's terms with no implementation detail, and `docs/developer/` explains how it works and why. A change that affects both updates both.
 
 - [`docs/user/README.md`](docs/user/README.md): installing and using the mod.
-- [`docs/developer/README.md`](docs/developer/README.md): repository layout, building, testing and releasing.
+- [`docs/developer/README.md`](docs/developer/README.md): repository layout, adding a mod, building, testing and releasing.
 - [`docs/developer/architecture.md`](docs/developer/architecture.md): the core and mod layers, the hooks, and how anchors, statistics and schedules are computed.
 - [`docs/developer/formats.md`](docs/developer/formats.md): the files Engram writes and the history formats it reads.
+- [`docs/developer/installer.md`](docs/developer/installer.md): the installer's catalog, the releases it reads, and how it checks and installs a package.
 - [`docs/developer/in-game-checks.md`](docs/developer/in-game-checks.md): what a person checks in the game on Windows.
 - [`docs/developer/prior-art.md`](docs/developer/prior-art.md): related mods, their licenses, and what may be reused.
 - [`docs/developer/checkpoint-mod-api.md`](docs/developer/checkpoint-mod-api.md): the upstream API that automatic anchor switching needs.
@@ -20,27 +21,30 @@ Read `CONTEXT.md` first. Then read the docs that own the change before changing 
 
 These hold for every change.
 
-- The mod never changes input, physics, speed or hitboxes. A hook calls the original with the arguments it received and returns what the original returned.
-- In normal mode the mod draws nothing. It logs, and only on a tracked level. The only in-level node is the practice-mode label.
+- No mod here changes input, physics, speed or hitboxes. A hook calls the original with the arguments it received and returns what the original returned.
+- In normal mode Engram draws nothing. It logs, and only on a tracked level. The only in-level node is the practice-mode label.
 - A level with tracking off is not logged, and tracking is off until the player turns it on.
-- Anchor clustering, statistics, mastery, scheduling, importers and export live in `core/`, which has no Geode or Cocos types. `src/` holds hooks and UI and stays thin: logic that can be tested goes in the core.
+- Each mod has a `core/` with no Geode or Cocos types and a `src/` that holds hooks and UI and stays thin: logic that can be tested goes in the core. Engram's anchor clustering, statistics, mastery, scheduling, importers and export live in `mods/engram/core/`. The installer's versions, catalog, release reading and decisions live in `mods/installer/core/`.
 - Nothing throws into the game's call stack. The core returns results instead of throwing on bad input, and the mod layer catches at the boundary.
 - Practice Checkpoint Permanence is GPL-3.0 and Death Tracker has no license: read them, copy nothing. Blitzkrieg and blitztrainer are MIT: keep `THIRD_PARTY_NOTICES.md` current when reusing from them.
 - The attempt log is append-only and versioned. A format change updates `docs/developer/formats.md` in the same change.
+- The installer goes online only to GitHub, and only for this repository's releases. It installs a package only after the package matches the SHA-256 that GitHub reports and names the mod and version that were asked for. It shows nothing outside the main menu.
+- Geode disables and uninstalls mods, and the installer follows it: it never enables a mod, and never brings up by itself a mod that the player uninstalled.
+- Every mod in `mods/` is in the installer's catalog and in the `mod` options of the `Build` workflow. A release of a mod has the tag `<directory>-<version>`.
 
 ## Commands
 
-A change is done when the core tests pass and the mod cross-compiles to a `.geode` package.
+A change is done when the core tests pass and the mods cross-compile to `.geode` packages.
 
 - `cmake --preset core && cmake --build --preset core && ctest --preset core` builds and runs the core tests on the host. No Geode SDK is needed.
 - The `core-sanitize` preset does the same with AddressSanitizer and UndefinedBehaviorSanitizer on Linux. CI runs this one.
-- `geode build` builds the mod on Windows. `geode build -p windows` cross-compiles it from Linux. Both need the Geode SDK and CLI, and both write `thelunchtrae.engram.geode` into the build directory.
+- `geode build` in the repository root builds every mod on Windows. `geode build -p windows` cross-compiles them from Linux. Both need the Geode SDK and CLI, and both write each mod's package into `mods/<mod>/` under the build directory.
 
 The game does not run in CI or in a Linux container. A change to hooks or UI adds what a person must verify to `docs/developer/in-game-checks.md`, and the handoff lists those checks.
 
 ## Platform
 
-The mod targets Windows. The core and its tests run on any host with a C++20 compiler. The mod itself needs C++23 and builds with MSVC or clang on Windows, or with clang and the Geode cross toolchain on Linux.
+The mods target Windows. The cores and their tests run on any host with a C++20 compiler. The mods themselves need C++23 and build with MSVC or clang on Windows, or with clang and the Geode cross toolchain on Linux.
 
 ## Leave It Current
 

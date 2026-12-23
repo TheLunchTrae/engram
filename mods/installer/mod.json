@@ -1,0 +1,32 @@
+{
+	"geode": "6.1.0",
+	"gd": {
+		"win": "2.2091"
+	},
+	"id": "thelunchtrae.engram-installer",
+	"name": "Engram Installer",
+	"version": "v0.1.0",
+	"developer": "TheLunchTrae",
+	"description": "Installs Engram and keeps it up to date",
+	"tags": ["utility", "online"],
+	"links": {
+		"source": "https://github.com/TheLunchTrae/engram"
+	},
+	"dependencies": {
+		"geode.node-ids": ">=v1.23.0"
+	},
+	"settings": {
+		"check-at-startup": {
+			"type": "bool",
+			"name": "Check for updates when the game starts",
+			"description": "Asks GitHub for the list of Engram releases each time the game starts, and offers what is new on the main menu. With this off, nothing is asked until you open the installer.",
+			"default": true
+		},
+		"prereleases": {
+			"type": "bool",
+			"name": "Offer prereleases",
+			"description": "Also offers test versions, such as v1.2.0-beta.1. They may be less stable.",
+			"default": false
+		}
+	}
+}

@@ -1,12 +1,12 @@
 # In-game checks
 
-The game does not run in CI or in the Linux build container. The core's behavior is covered by tests; everything on this page depends on the running game and needs a person on Windows with Geometry Dash 2.2091 and Geode 6.
+The game does not run in CI or in the Linux build container. The cores' behavior is covered by tests; everything on this page depends on the running game and needs a person on Windows with Geometry Dash 2.2091 and Geode 6.
 
 To watch what is recorded, open `levels/<level key>/attempts.jsonl` in the mod's save folder (**Open folder** in the panel) and read the lines added last. [Formats](formats.md) explains the fields.
 
 ## Loading
 
-- The mod loads without an error in Geode's mod list, with `geode.node-ids` installed.
+- Engram loads without an error in Geode's mod list, with `geode.node-ids` installed.
 - Entering and leaving a level with tracking off creates no file under `levels/`, and no `levels.json`.
 
 ## Buttons and panel
@@ -110,3 +110,76 @@ For each case, check the last line of `attempts.jsonl`.
 
 - Every setting appears in Geode's settings page with a readable name.
 - Changing **Anchor merge distance**, **Attempts that make an anchor**, **Visits that keep an anchor** or **Days of play a new anchor stays** changes the anchors the panel shows the next time it opens.
+
+## Installer
+
+These need published releases to read: at least one of Engram and one of the installer. To see an update offered, install a package with a lower version than the newest release, for example a test build made before the version was raised.
+
+### Loading and the button
+
+- With only `thelunchtrae.engram-installer.geode` and `geode.node-ids` in `geode/mods`, the installer loads without an error in Geode's mod list.
+- The main menu shows the round **E** button in the bottom row. The row still lays out, also with other mods that add buttons to it.
+- The button opens the list. The list shows a row for Engram and a row for the installer, each with its installed version or **Not installed**, and no text overlaps or leaves the window. The window fits on screen, also in a 4:3 window.
+- In a level, in the pause menu and on the level page, the installer adds nothing.
+
+### First install
+
+- With Engram not installed, the main menu asks within a few seconds whether to install it, naming Engram and its newest version. The question fits on screen.
+- **Install** opens the list. Engram's row counts up a download percentage, then says that the version is installed and asks for a restart. **Restart** appears.
+- `geode/mods` then holds `thelunchtrae.engram.geode`, and no file whose name ends in `.part`.
+- **Restart** restarts the game. Engram is in Geode's mod list at the version that was offered, and works.
+- Starting the game and entering a level before the answer arrives shows no question in the level. The question appears on the main menu after leaving the level.
+
+### Updates
+
+- With an older Engram installed, the main menu offers the newer version and names the installed one. After **Install** and a restart, Geode's mod list shows the newer version.
+- With an older installer installed, the installer is offered the same way. After a restart, Geode's mod list shows the newer installer, and it still works.
+- With both offered at once, the question lists both, and the list downloads one after the other.
+- With everything up to date, the main menu asks nothing, and the list shows each version as installed with no button.
+- During a download, the percentage in the mod's row counts up, and the buttons of the other rows can be selected.
+- Closing the list during a download and opening it again shows the download still running or finished.
+
+### Disabling and uninstalling in Geode
+
+- In the list, each installed mod has an **i** button. It opens Geode's page for that mod, on top of the list, and the page works: its settings, **Disable** and **Uninstall**.
+- A mod that is not installed has no **i** button.
+- After **Disable** on Geode's page for Engram, the list says within a second that Engram is disabled. After **Enable**, it says so no more.
+- With Engram disabled and an older version of it installed, the update is offered and names Engram as disabled. After **Install** and a restart, Engram has the newer version and is still disabled in Geode's mod list.
+- After **Uninstall** on Geode's page for Engram, the list shows Engram as not installed, with an **Install** button. After a restart of the game, the main menu does not ask about Engram, and the list still offers it.
+- After installing Engram again from the list and restarting, Engram loads, and a later update is asked about on the main menu again.
+- After **Update** in the list and **Uninstall** on Geode's page before the download ends, the row says that the mod was uninstalled while it downloaded, and `geode/mods` holds no package of it.
+
+### Safe mode
+
+- Starting the game with Shift held and answering **Yes** starts Geode's safe mode. The main menu has no installer button and asks nothing.
+- In safe mode, Engram and the installer are in Geode's mod list and can be disabled and uninstalled there.
+- After uninstalling Engram in safe mode and starting the game normally, the main menu does not ask about Engram.
+- After disabling Engram in safe mode and starting the game normally, the list says that Engram is disabled.
+
+### A second package
+
+- With the installer's package in `geode/mods` under another file name, such as `thelunchtrae.engram-installer (1).geode`, an update of the installer leaves one package of it in the folder, under that same file name, and no file whose name ends in `.part`. After a restart, Geode's mod list shows the newer version and reports no problem.
+- With Engram not installed when the game starts: after installing an older Engram package with Geode's button for installing a mod from a file, from a folder other than `geode/mods`, keeping the file when Geode asks, and selecting **Update** in the installer's list in the same run, the file in that other folder is unchanged and has no `.part` file next to it. After a restart, Geode's mod list shows the newer version.
+- With Engram's package in `geode/mods` under another file name, such as `thelunchtrae.engram (1).geode`: after replacing Engram with an older package through Geode's button for installing a mod from a file, and selecting **Update** in the installer's list in the same run, `geode/mods` holds one package of Engram. After a restart, Geode's mod list shows the newer version and reports no problem.
+- With Engram's package replaced by a file that is not a package, such as an empty file named `thelunchtrae.engram.geode`, the main menu offers Engram, and installing it and restarting loads Engram.
+
+### Declining
+
+- **Not now** closes the question. After a restart of the game, the same version is not asked about again, and the list still offers it with an **Install** or **Update** button.
+- After a newer release is published, the main menu asks again.
+
+### Without a connection
+
+- Starting the game without a connection shows no question and no error on the main menu.
+- The list then says that it could not check for new versions and why. With the connection back, **Check again** finds the releases.
+- Cutting the connection during a download ends with a reason in the mod's row that can be read, and a **Try again** button. The package in `geode/mods` is unchanged.
+
+### Settings
+
+- With **Check for updates when the game starts** off, the main menu asks nothing, also when a newer release is out. Opening the list checks and finds it.
+- With **Offer prereleases** off, a release with a suffix such as `-beta.1` is not offered. With it on, **Check again** offers it.
+
+### Releases
+
+- The release of each mod on GitHub has the tag `<mod>-<version>`, the mod's name and version as its title, the mod's package, and the changelog section as its text.
+- The latest-release link leads to the installer's newest full release, also right after a release of Engram.
