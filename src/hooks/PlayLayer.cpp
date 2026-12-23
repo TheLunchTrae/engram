@@ -158,8 +158,12 @@ class $modify(EngramPlayLayer, PlayLayer) {
             fields.firstHit = object;
         }
         if ((player && player->m_isDead) || (m_player1 && m_player1->m_isDead)) {
-            tracker->died(before);
-            this->refreshGuidanceWhileIdle(*tracker);
+            // Closed already when a mod left the level inside the original:
+            // the death is recorded and no label is left to analyse for.
+            if (tracker->attemptOpen()) {
+                tracker->died(before);
+                this->refreshGuidanceWhileIdle(*tracker);
+            }
             return;
         }
         // The player was hit and lived. The game does that to itself once at

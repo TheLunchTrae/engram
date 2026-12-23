@@ -177,7 +177,7 @@ TEST_CASE("a value of the wrong type or out of range spoils its line") {
     // than a count can be.
     for (const char* count : {"attempts", "aggregates", "aggregate_runs", "skipped_cheated", "skipped_overlap",
                               "skipped_invalid"}) {
-        CAPTURE(count);
+        CAPTURE(std::string(count));
         const std::string marker = std::string("{\"type\":\"import\",\"v\":1,\"t\":5,\"source\":\"gd-native\",\"") + count;
         LevelLog read;
         decodeLine(marker + "\":-1}", read);

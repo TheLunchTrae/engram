@@ -48,8 +48,8 @@ bool EngramButton::setUp() {
 GJGameLevel* EngramButton::level() {
     // Looked up through the parents each time and never kept: a pointer or a
     // reference of the button's own would either dangle or keep the page
-    // alive. Every caller has the button in a menu on screen, so the parents
-    // are alive.
+    // alive. Every caller has the button in a menu whose parents are alive:
+    // just added while its layer is being set up, or running.
     for (auto* node = this->getParent(); node; node = node->getParent()) {
         if (auto* page = typeinfo_cast<LevelInfoLayer*>(node)) return page->m_level;
     }
