@@ -4,7 +4,7 @@ Engram is a practice trainer for Geometry Dash, built as a [Geode](https://geode
 
 ## Use it
 
-Engram runs on Geometry Dash 2.2091 with Geode 6 on Windows. Put `thelunchtrae.engram.geode` in the `geode/mods` folder of your Geometry Dash installation and restart the game. The package comes from a build of this repository; the [developer guide](docs/developer/README.md) says how to make one.
+Engram runs on Geometry Dash 2.2091 with Geode 6 on Windows. Download `thelunchtrae.engram.geode` from the [latest release](https://github.com/TheLunchTrae/engram/releases/latest), put it in the `geode/mods` folder of your Geometry Dash installation and restart the game.
 
 The [user guide](docs/user/README.md) explains tracking, anchors, mastery states and schedules.
 

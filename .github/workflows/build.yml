@@ -5,6 +5,8 @@ on:
   push:
     branches:
       - main
+    tags:
+      - 'v*'
   pull_request:
 
 permissions:
@@ -40,3 +42,38 @@ jobs:
           upload: true
           # The bindings the hooks and member names were checked against.
           bindings-ref: 5c9c0e1d905433083053ccf56fb450fae7257414
+
+  release:
+    name: Release
+    if: github.ref_type == 'tag'
+    needs: [core, mod]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check the version and take its changelog section
+        run: |
+          version=$(jq -r .version mod.json)
+          if [ "$GITHUB_REF_NAME" != "$version" ]; then
+            echo "::error file=mod.json::The tag is $GITHUB_REF_NAME, but the version in mod.json is $version."
+            exit 1
+          fi
+          awk -v heading="# $version" '/^# / { wanted = ($0 == heading); next } wanted' changelog.md > "$RUNNER_TEMP/notes.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
+            echo "::error file=changelog.md::changelog.md has no text under the heading \"# $version\"."
+            exit 1
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: geode-build-win
+          path: ${{ runner.temp }}/package
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/package/thelunchtrae.engram.geode"
+          --verify-tag
+          --title "Engram $GITHUB_REF_NAME"
+          --notes-file "$RUNNER_TEMP/notes.md"

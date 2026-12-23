@@ -52,10 +52,23 @@ Both write `thelunchtrae.engram.geode` into the build directory. On Windows the 
 
 ### CI
 
-[`.github/workflows/build.yml`](../../.github/workflows/build.yml) runs both gates on every pull request: the core tests with sanitizers, and a Windows build of the mod that uploads the package as an artifact. The Windows build uses the bindings commit pinned in the workflow, the one the hooks and member names were checked against.
+[`.github/workflows/build.yml`](../../.github/workflows/build.yml) runs both gates on every pull request, every push to `main` and every version tag: the core tests with sanitizers, and a Windows build of the mod that uploads the package as an artifact. The Windows build uses the bindings commit pinned in the workflow, the one the hooks and member names were checked against.
 
 The game runs in neither CI nor a Linux container, so nothing automated exercises the hooks or the UI. A change to either adds what a person must verify to [In-game checks](in-game-checks.md).
 
 ## Distribution
 
-Engram is not on the Geode index. It is installed from a package file: a local build, or the artifact of a CI run.
+Engram is not on the Geode index. It is installed from a package file: the one attached to a [release](https://github.com/TheLunchTrae/engram/releases), the artifact of a CI run, or a local build.
+
+### Release a version
+
+1. In a pull request, set `version` in `mod.json` and add a section for it at the top of `changelog.md`, under a heading that is `# ` and the version exactly as `mod.json` has it. Merge the pull request.
+2. Install the `geode-build-win` artifact of the CI run on the merged commit, and make the [in-game checks](in-game-checks.md) with it. CI cannot make them.
+3. Tag that commit with the version and push the tag:
+
+   ```sh
+   git tag v0.1.0 <commit>
+   git push origin v0.1.0
+   ```
+
+The tag starts both gates again. When they pass, the `Release` job publishes a GitHub release with the package and the version's changelog section. It fails and publishes nothing when the tag differs from the version in `mod.json`, or when `changelog.md` has no text for that version. To correct a tag that failed, delete it, fix the files, and tag the new commit.
