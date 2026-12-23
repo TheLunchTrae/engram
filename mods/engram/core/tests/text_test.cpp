@@ -82,9 +82,11 @@ TEST_CASE("the totals count the player's own attempts and name the others apart"
     LevelLog log = builder.log;
     CHECK(totalsLine(analysis, log, config, 0) == "2 anchors    6 attempts");
 
-    // Two of the six were the lab's, one of the rest was flagged, and one
-    // was imported, as were the four runs of an aggregate.
+    // Two of the six were the lab's, one of them flagged, which the lab's
+    // are not named for. One of the rest was flagged, and one was imported,
+    // as were the four runs of an aggregate.
     log.attempts[0].playback = true;
+    log.attempts[0].speedhack = true;
     log.attempts[1].playback = true;
     log.attempts[2].noclip = true;
     log.attempts[3].source = Source::GdNative;

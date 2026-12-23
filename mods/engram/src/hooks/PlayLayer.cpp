@@ -126,6 +126,10 @@ class $modify(EngramPlayLayer, PlayLayer) {
     void resetLevel() {
         auto& fields = *m_fields.self();
         auto* tracker = fields.tracker.get();
+        // The attempt the pending ticks were for is over. A mod that
+        // respawns from inside a death gets here before the hook on
+        // destroyPlayer has taken them back.
+        fields.cues.silence();
         // A mod that respawns at once leaves no idle moment after the death:
         // this is the nearest thing to one.
         if (tracker && this->endOpenAttempt(*tracker)) this->refreshGuidanceWhileIdle(*tracker);

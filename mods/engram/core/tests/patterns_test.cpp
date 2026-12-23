@@ -188,9 +188,9 @@ TEST_CASE("a death past where a click ever survived, without the click, counts i
     CHECK(missed.clicks[1].deaths.total() == 0);
 }
 
-TEST_CASE("an early input is an extra one only when the click is made again where it belongs") {
-    // The third click, a press, survived from 200 to 208, and the pattern's
-    // next press from 300 to 308. Every death taps at 140, a whole tap early.
+TEST_CASE("an early input is an extra one only when the click is then made inside its range") {
+    // The third click, a press, survived from 200 to 208. Every death taps
+    // at 140, a whole tap early.
     const auto third = [](std::vector<Click> rest) {
         ClickScene scene = threeTaps();
         std::vector<Click> inputs = {press(104), release(134), press(140), release(150)};
@@ -205,30 +205,17 @@ TEST_CASE("an early input is an extra one only when the click is made again wher
     CHECK(once.deaths.extra == 0);
     CHECK(once.samples == 6);
 
-    // Pressed again at the click's place, a little late: the tap was one
-    // too many, and is no sample of where the player makes the click.
-    const ClickStat again = third({press(215)});
+    // The press made in its range after all: the tap was one too many, and
+    // is no sample of where the player makes the click.
+    const ClickStat again = third({press(204)});
     CHECK(again.deaths.extra == 1);
     CHECK(again.deaths.early == 0);
     CHECK(again.samples == 5);
 
-    // Pressed again where the pattern's next press belongs: that is the
-    // next press, and the tap is still the click early.
-    const ClickStat next = third({press(290)});
-    CHECK(next.deaths.early == 1);
-    CHECK(next.deaths.extra == 0);
-}
-
-TEST_CASE("the last click of its kind made twice has an extra input, wherever the second one is") {
-    // A press that is held to the end: no later press belongs to the pattern.
-    const auto held = [](std::vector<Click> inputs) {
-        ClickScene scene = onePress();
-        scene.death(400, std::move(inputs));
-        return analyzeScene(scene).sections[0].patterns[0].clicks[0];
-    };
-
-    CHECK(held({press(85)}).deaths.early == 1);
-    CHECK(held({press(85), release(90), press(350)}).deaths.extra == 1);
+    // A second press outside the range, as after a jump that went wrong,
+    // and a release inside it, show no such thing.
+    CHECK(third({press(215)}).deaths.early == 1);
+    CHECK(third({press(170), release(204)}).deaths.early == 1);
 }
 
 TEST_CASE("a late input nearer the next click of its kind means the click between was left out") {

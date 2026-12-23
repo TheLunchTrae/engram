@@ -146,20 +146,13 @@ Verdict judge(const ClickPattern& pattern, const Entry& death) {
             return deviation(i, i, skipped ? DeathCause::Missing : DeathCause::Extra);
         }
         if (input.x < due.lowX) {
-            // The click itself, early, unless the player makes the same kind
-            // of input again where this click belongs rather than where the
-            // pattern's next one of that kind does. Then the early input is
-            // one too many, as in an extra tap inside a hold.
-            const ClickStat* following = nullptr;
-            for (int later = i + 1; later < count && !following; ++later) {
-                const ClickStat& other = clicks[static_cast<std::size_t>(later)];
-                if (other.kind == due.kind) following = &other;
-            }
+            // The click itself, early, unless the player then makes the click
+            // inside its range all the same. Only then is the early input
+            // known to be one too many, as in an extra tap inside a hold.
             bool stray = false;
             for (std::size_t again = static_cast<std::size_t>(i) + 1; again < death.inputs.size() && !stray; ++again) {
                 const Click& repeat = death.inputs[again];
-                stray = repeat.kind == due.kind
-                    && (!following || nearer(repeat.x, due.centreX, following->centreX));
+                stray = repeat.kind == due.kind && repeat.x >= due.lowX && repeat.x <= due.highX;
             }
             return stray ? deviation(i, i, DeathCause::Extra) : deviation(i, i, DeathCause::Early, true);
         }

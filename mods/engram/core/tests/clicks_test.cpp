@@ -79,6 +79,19 @@ TEST_CASE("an attempt without inputs still has a track") {
     CHECK_FALSE(log.tracks[0].truncated);
 }
 
+TEST_CASE("a track's truncated mark is a boolean, and may be left out or null") {
+    const auto read = [](const std::string& mark) {
+        return readClickLog(R"({"type":"clicks","v":1,"attempt":"s1-1","clicks":[],"truncated":)" + mark + "}");
+    };
+
+    REQUIRE(read("true").tracks.size() == 1);
+    CHECK(read("true").tracks[0].truncated);
+    REQUIRE(read("null").tracks.size() == 1);
+    CHECK_FALSE(read("null").tracks[0].truncated);
+    CHECK(read(R"("yes")").tracks.empty());
+    CHECK(read(R"("yes")").malformedLines == 1);
+}
+
 TEST_CASE("a click with a value of the wrong type or out of range spoils its track") {
     const char* good = "[10,1,1,1,null,100.5,15,3.2,1200,311.6]";
     const char* bad[] = {
