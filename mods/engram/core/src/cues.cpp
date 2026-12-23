@@ -41,6 +41,13 @@ bool usable(const CueTag& tag) {
     return std::isfinite(tag.x) && usable(tag.kind);
 }
 
+// Whether the tag is one of the click's: of its kind, in its surviving
+// range. A tag stands at a centre, which is a place in the range itself, so
+// this has none of the slack that a timing's baseline is given.
+bool isTagOf(const CueTag& tag, const ClickStat& click) {
+    return tag.kind == click.kind && tag.x >= click.lowX && tag.x <= click.highX;
+}
+
 // The input a JSON object names with `push`, `button` and `player`.
 bool readKind(const Json& json, ClickKind& out) {
     const auto push = json.find("push");
@@ -182,12 +189,15 @@ bool LabNotes::add(const LabTiming& timing) {
     return true;
 }
 
-bool LabNotes::tag(const CueTag& tag) {
-    if (!usable(tag)) return false;
-    std::erase_if(m_cueTags, [&](const CueTag& old) {
-        return old.kind == tag.kind && std::abs(old.x - tag.x) <= kSameClickDistance;
-    });
-    if (tag.sense != CueSense::Unset) m_cueTags.push_back(tag);
+bool LabNotes::tag(const ClickStat& click, CueSense sense) {
+    const CueTag tag{click.kind, click.centreX, sense};
+    const bool known = sense == CueSense::Unset || cueSenseFromString(nameOf(sense)) == sense;
+    if (!usable(tag) || !known || !std::isfinite(click.lowX) || !std::isfinite(click.highX)
+        || !isTagOf(tag, click)) {
+        return false;
+    }
+    std::erase_if(m_cueTags, [&](const CueTag& old) { return isTagOf(old, click); });
+    if (sense != CueSense::Unset) m_cueTags.push_back(tag);
     return true;
 }
 
@@ -221,9 +231,7 @@ const LabTiming* timingFor(const ClickStat& click, std::span<const LabTiming> ti
 CueSense cueSenseOf(const ClickStat& click, std::span<const CueTag> tags) {
     const CueTag* nearest = nullptr;
     for (const CueTag& tag : tags) {
-        if (tag.kind != click.kind || tag.x < click.lowX - kBaselineSlack || tag.x > click.highX + kBaselineSlack) {
-            continue;
-        }
+        if (!isTagOf(tag, click)) continue;
         if (!nearest || std::abs(tag.x - click.centreX) < std::abs(nearest->x - click.centreX)) nearest = &tag;
     }
     return nearest ? nearest->sense : CueSense::Unset;

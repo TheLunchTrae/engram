@@ -13,8 +13,6 @@ constexpr double kShortestMs = 200.0;   // 300 beats a minute
 constexpr double kLongestMs = 1000.0;   // 60 beats a minute
 constexpr double kToleranceMs = 25.0;
 
-// Fewer presses than this fall on some beat too often by chance.
-constexpr std::size_t kFewestPresses = 12;
 // The most presses read. More add time and no certainty.
 constexpr std::size_t kMostPresses = 400;
 // How closely the presses keep a beat: the length of their mean direction
@@ -23,7 +21,8 @@ constexpr std::size_t kMostPresses = 400;
 constexpr double kFirmest = 0.8;
 // With `n` presses that fall anywhere, n times the square of that length
 // exceeds t with a chance of e^-t. The search tries a few hundred periods,
-// so 14 keeps a false beat under one search in a thousand.
+// so 14 keeps a false beat under one search in a thousand. It also takes at
+// least 14 presses to get there.
 constexpr double kLeastEvidence = 14.0;
 
 struct Fit {
@@ -60,12 +59,11 @@ std::vector<double> pressTimes(const ClickAnalysis& analysis) {
 }
 
 std::optional<Beat> findBeat(std::span<const double> songMs) {
-    if (songMs.size() < kFewestPresses) return std::nullopt;
+    if (songMs.empty()) return std::nullopt;
     std::vector<double> times;
     // Evenly spread over the level, when there are more than are read.
     const std::size_t stride = (songMs.size() + kMostPresses - 1) / kMostPresses;
     for (std::size_t i = 0; i < songMs.size(); i += stride) times.push_back(songMs[i]);
-    if (times.size() < kFewestPresses) return std::nullopt;
     const auto [first, last] = std::minmax_element(times.begin(), times.end());
     const double span = *last - *first;
     if (!(span > kLongestMs)) return std::nullopt;

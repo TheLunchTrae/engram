@@ -144,6 +144,16 @@ TEST_CASE("the reason names what the leader is ahead by, and what it gives up fo
     CHECK(reason(Basis::Estimate, Reason::Clicks, Concession::None) == "Fewer clicks to get right: 4 against 10.");
     CHECK(reason(Basis::Estimate, Reason::Strain, Concession::LessRoom)
         == "Less room, but easier on the hand: up to 3 presses a second against 9.");
+    // Where the two keep up the same rate, the fastest two presses are what
+    // the leader is easier by.
+    Duel burst = duelOf(Confidence::Leaning, Basis::Estimate, Reason::Strain, Concession::None);
+    burst.leader.sustainedCps = 9;
+    burst.leader.peakCps = 9;
+    burst.other.peakCps = 16;
+    CHECK(reasonText(burst) == "Easier on the hand: bursts of up to 9 presses a second against 16.");
+    burst.other.sustainedCps = 10;
+    burst.leader.sustainedCps = 1;
+    CHECK(reasonText(burst) == "Easier on the hand: up to 1 press a second against 10.");
     CHECK(reason(Basis::Results, Reason::PassRate, Concession::None)
         == "You pass it more often: 45 of the last 50 against 25 of the last 50.");
     CHECK(reason(Basis::Results, Reason::PassRate, Concession::Timing)
@@ -173,7 +183,8 @@ TEST_CASE("without a winner the reason says what is known of each pattern") {
     Duel split = duelOf(Confidence::TooEarly, Basis::Results, Reason::PassRate, Concession::None);
     split.split = true;
     CHECK(reasonText(split)
-        == "Pattern 1 is ahead of where pattern 2 was after as much practice, and behind where pattern 2 is now.");
+        == "Pattern 2 is ahead now. After as little practice as pattern 1 has had, it was not clearly ahead of where "
+           "pattern 1 is.");
 }
 
 TEST_CASE("what would settle a comparison is attempts, a sweep, or nothing") {
@@ -196,8 +207,7 @@ TEST_CASE("what would settle a comparison is attempts, a sweep, or nothing") {
         == "The latest attempts on each decide: keep playing both. A lab sweep of both patterns would measure the room "
            "of their clicks.");
 
-    Duel even = duelOf(Confidence::CloseCall, Basis::Results, Reason::PassRate, Concession::None);
-    even.even = true;
+    const Duel even = duelOf(Confidence::CloseCall, Basis::Results, Reason::PassRate, Concession::None);
     CHECK(settleText(even) == "More attempts are unlikely to part them: play the one you prefer.");
 
     // A leaning that no pass rate backs says so.
@@ -240,6 +250,10 @@ TEST_CASE("a pattern's side reads as its pass rate, its estimate and its tightes
     CHECK(text.parts
         == "2 clicks, up to 5 presses a second. Tightest click: release at 13.5%, 25 ms of room, spread 10 ms, cue "
            "visual.");
+
+    ClickPattern second = pattern;
+    second.clicks[1].kind.player = 2;
+    CHECK(describe(second, side).parts.find("Tightest click: P2 release at") != std::string::npos);
 
     ClickText click = describe(pattern, rating, true);
     CHECK(click.title == "Release at 13.5%: 25 ms of room (lab sweep), spread 10 ms");

@@ -105,7 +105,11 @@ struct ClickRating {
     double spreadX = 0;         // the spread the rating used
     int samples = 0;            // of the player's own, behind that spread
     CueSense cue = CueSense::Unset;
-    // The chance that the click's timing is right.
+    // A lab sweep would measure the click's room, and none has.
+    bool awaitsSweep = false;
+    // The chance that the click goes right: it is timed inside its room,
+    // and the run lives to the next click as often as the player's runs
+    // with the click in its surviving range did.
     double hit = 1;
 };
 
@@ -142,7 +146,8 @@ struct Side {
     double slips = 1;
     double strain = 1;
     double estimate = 1;
-    // How far the estimate rests on measurement, from 0 to 1.
+    // How far the estimate rests on measurement, from 0 to 1. In a
+    // comparison the two estimates count by the lower of the two.
     double quality = 0;
 
     // Runs that tell this pattern from the other: all of them, and the
@@ -192,21 +197,22 @@ struct Duel {
     Side other;
     Confidence confidence = Confidence::TooEarly;
     Basis basis = Basis::Estimate;
-    // How likely the leader is the easier one.
+    // How likely the leader is the easier one: by the latest attempts, and
+    // for a leader with more practice than the other also by its attempts
+    // when it had as little, whichever says less.
     double chance = 0.5;
     Reason reason = Reason::PassRate;
     Concession concession = Concession::None;
 
-    // What would settle it. The less practised pattern is ahead of where
-    // the other was after as much practice, and behind where the other is
-    // by now.
+    // What would settle it. There are enough attempts on both, and what the
+    // leader is ahead by may be its practice: it is clearly ahead by now and
+    // was not after as little practice as the other has had, or it was
+    // behind then.
     bool split = false;
     // Attempts to add on each pattern.
     int leaderAttempts = 0;
     int otherAttempts = 0;
-    // The pass rates are too close for more attempts to part them soon.
-    bool even = false;
-    // A sweep of the pattern's clicks would measure room that is assumed.
+    // A sweep of the pattern's clicks would measure room that is not known.
     bool sweepLeader = false;
     bool sweepOther = false;
 

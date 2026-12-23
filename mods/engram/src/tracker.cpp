@@ -175,9 +175,9 @@ bool Tracker::addLabTimings(const std::vector<LabTiming>& timings) {
     return kept && saved;
 }
 
-bool Tracker::tagCue(const CueTag& tag) {
+bool Tracker::tagCue(const ClickStat& click, CueSense sense) {
     if (!tracking()) return false;
-    const bool kept = m_lab.tag(tag);
+    const bool kept = m_lab.tag(click, sense);
     const bool saved = m_lab.save();
     if (!saved) log::error("Could not write the cue tags of level {}", m_level.key);
     return kept && saved;

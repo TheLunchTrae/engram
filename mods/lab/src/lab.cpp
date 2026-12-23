@@ -37,6 +37,31 @@ Weights readWeights() {
 constexpr const char* kVersionsDiffer =
     "Engram and Engram Lab are not from the same release. Update both with the installer.";
 
+// Compares the patterns of the board's analysis with these cue tags. The
+// comparison is the core's, and nothing of it may throw into the game.
+void compareBoard(PatternBoard& board, const std::vector<CueTag>& tags) {
+    board.comparisons.clear();
+    board.message.clear();
+    try {
+        const Weights weights = readWeights();
+        const std::vector<Habit> habits = habitsOf(board.analysis, weights);
+        const Evidence evidence{board.timings, tags, habits};
+        for (const SectionClicks& section : board.analysis.sections) {
+            auto comparison = compare(section, evidence, weights);
+            if (comparison) board.comparisons.push_back(std::move(*comparison));
+        }
+    } catch (const std::exception& error) {
+        log::error("The pattern comparison failed: {}", error.what());
+        board.comparisons.clear();
+        board.message = "The click patterns could not be compared.";
+        return;
+    }
+    if (board.comparisons.empty()) {
+        board.message =
+            "No section has two click patterns yet. Pass a section in another way, and the lab compares the two.";
+    }
+}
+
 } // namespace
 
 Lab* Lab::of(GJBaseGameLayer* layer) {
@@ -174,42 +199,31 @@ PatternBoard Lab::comparePatterns() const {
         board.message = "Engram has no click statistics for this level. Check that the level is tracked in Engram.";
         return board;
     }
-
-    // The comparison is the core's, and nothing of it may throw into the
-    // game.
+    board.analysis = std::move(clicks).unwrap();
+    board.timings = std::move(timings).unwrap();
+    // The search is the core's, and nothing of it may throw into the game.
     try {
-        board.analysis = std::move(clicks).unwrap();
-        const std::vector<LabTiming> found = std::move(timings).unwrap();
-        const std::vector<CueTag> tagged = std::move(tags).unwrap();
-        const Weights weights = readWeights();
-        const std::vector<Habit> habits = habitsOf(board.analysis, weights);
-        const Evidence evidence{found, tagged, habits};
-        for (const SectionClicks& section : board.analysis.sections) {
-            auto comparison = compare(section, evidence, weights);
-            if (comparison) board.comparisons.push_back(std::move(*comparison));
-        }
         board.beat = findBeat(pressTimes(board.analysis));
     } catch (const std::exception& error) {
-        log::error("The pattern comparison failed: {}", error.what());
-        board.comparisons.clear();
-        board.message = "The click patterns could not be compared.";
-        return board;
+        log::error("The search for a beat failed: {}", error.what());
     }
-    if (board.comparisons.empty()) {
-        board.message =
-            "No section has two click patterns yet. Pass a section in another way, and the lab compares the two.";
-    }
+    compareBoard(board, std::move(tags).unwrap());
     return board;
 }
 
-std::string Lab::tagCue(const CueTag& tag) const {
+std::string Lab::tagCue(PatternBoard& board, const ClickStat& click, CueSense sense) const {
     if (!this->inPractice()) return "The lab works in practice mode.";
     const auto version = engram::api::version();
     if (version.isErr() || version.unwrap() != engram::api::kVersion) return kVersionsDiffer;
-    if (const auto kept = engram::api::tagCue(tag); kept.isErr()) {
+    if (const auto kept = engram::api::tagCue(click, sense); kept.isErr()) {
         log::error("Engram did not keep the cue tag: {}", kept.unwrapErr());
         return "Engram could not save the cue tag.";
     }
+    // The tag changes the estimate. Nothing else of the board has changed
+    // while the game is paused under the panel.
+    auto tags = engram::api::cueTags();
+    if (tags.isErr()) return "Engram could not read the cue tags back.";
+    compareBoard(board, std::move(tags).unwrap());
     return "";
 }
 

@@ -67,9 +67,18 @@ std::string advantage(const Duel& duel) {
         case Reason::Clicks:
             return "fewer clicks to get right: " + std::to_string(duel.leader.totalClicks) + " against "
                 + std::to_string(duel.other.totalClicks);
-        case Reason::Strain:
-            return "easier on the hand: up to " + std::to_string(std::lround(duel.leader.sustainedCps))
-                + " presses a second against " + std::to_string(std::lround(duel.other.sustainedCps));
+        case Reason::Strain: {
+            // The rate kept up for a second where that is what the leader
+            // has less of, and the rate of the fastest two presses where it
+            // is those.
+            const bool kept = duel.leader.sustainedCps < duel.other.sustainedCps;
+            const auto rate = [&](const Side& side) {
+                return static_cast<int>(std::lround(kept ? side.sustainedCps : side.peakCps));
+            };
+            return std::string("easier on the hand: ") + (kept ? "up to " : "bursts of up to ")
+                + count(rate(duel.leader), "press", "presses") + " a second against "
+                + std::to_string(rate(duel.other));
+        }
     }
     return "";
 }
@@ -206,8 +215,8 @@ std::string reasonText(const Duel& duel) {
     const std::string other = patternName(duel.other.which);
     if (duel.confidence == Confidence::TooEarly) {
         if (duel.split) {
-            return capitalised(other) + " is ahead of where " + lowered(leader)
-                + " was after as much practice, and behind where " + lowered(leader) + " is now.";
+            return leader + " is ahead now. After as little practice as " + other
+                + " has had, it was not clearly ahead of where " + other + " is.";
         }
         return practiceOf(duel.leader) + ", and " + lowered(practiceOf(duel.other)) + ".";
     }
@@ -249,7 +258,7 @@ std::string settleText(const Duel& duel) {
     if (duel.confidence == Confidence::Leaning && duel.basis == Basis::Estimate) {
         text = "This rests on the estimate, and pass rates can overturn it. ";
     }
-    if (duel.even) {
+    if (duel.confidence == Confidence::CloseCall) {
         text += "More attempts are unlikely to part them: play the one you prefer.";
     } else if (duel.leaderAttempts > 0 && duel.otherAttempts > 0) {
         text += "About " + std::to_string(duel.leaderAttempts) + " more attempts on " + leader + " and "
@@ -301,7 +310,9 @@ SideText describe(const ClickPattern& pattern, const Side& side) {
         text.parts += " No click with a limit found yet.";
         return text;
     }
-    text.parts += " Tightest click: " + lowered(clickName(click.kind)) + " at " + formatPct(click.pct) + ", "
+    // The second player's click begins with "P2", which keeps its capital.
+    const std::string name = click.kind.player == 2 ? clickName(click.kind) : lowered(clickName(click.kind));
+    text.parts += " Tightest click: " + name + " at " + formatPct(click.pct) + ", "
         + formatSpan(rating.roomX, click.speed) + " of room, spread " + formatSpan(rating.spreadX, click.speed);
     if (rating.cue != CueSense::Unset) text.parts += ", cue " + std::string(cueName(rating.cue));
     text.parts += ".";

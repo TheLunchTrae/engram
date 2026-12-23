@@ -57,4 +57,5 @@ TEST_CASE("presses that keep no beat, or too few of them, give none") {
     // Eight presses on a beat would be a beat, were there more of them.
     CHECK_FALSE(findBeat(pressesOn(400, 8)).has_value());
     CHECK(findBeat(pressesOn(400, 16)).has_value());
+    CHECK_FALSE(findBeat({}).has_value());
 }

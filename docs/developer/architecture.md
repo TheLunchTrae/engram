@@ -257,7 +257,7 @@ At each spawn in practice mode the play layer asks `cuesForAttempt` (core) for t
 
 The types are the core's, passed by value, so both mods must be built from the same sources. The lab compares `version` with its own before it does anything else.
 
-A **cue tag** is the player's note on what a click is timed by: something seen, something heard, or neither. Engram only keeps it. It finds a tag's click the way it finds a timing's: the tag lies in the click's surviving range. The lab reads the tags for its comparison, and the cue helper does not use them.
+A **cue tag** is the player's note on what a click is timed by: something seen, something heard, or neither. Engram only keeps it. A tag stands at the centre its click had when it was tagged, and it is the tag of every click of its kind whose surviving range it lies in, so patterns that have the click in common have its tag in common. Tagging a click takes away every tag in the click's range first, which leaves the click with exactly the tag it was given. The lab reads the tags for its comparison, and the cue helper does not use them.
 
 Linking the lab against Engram's mod was the alternative. It needs an import library at build time and makes the lab fail to load, without a message of its own, when the two packages do not match.
 
@@ -270,7 +270,7 @@ Linking the lab against Engram's mod was the alternative. It needs an import lib
 - An attempt whose write fails is counted, the panel shows the count as "not saved", and the next attempt is written normally. One case is not exact: a write that fails after the whole record and before its newline leaves a record on disk that is counted as not saved until the log is read again.
 - `setTracking(false)` discards the attempt in progress and closes the file. `setTracking(true)` reads the log and opens the file; recording starts at the next spawn. If the log cannot be read or opened, tracking stays off and the panel says so instead of showing statistics, until the switch is turned off and on again.
 - An import whose write fails and that cannot be read back closes the file in the middle of a visit, because memory can no longer be made to match it. The effect is the same: nothing more is recorded, the attempts that follow are not counted as "not saved", and the panel says that the log could not be opened.
-- With tracking on it also holds the level's `ClickFile` and `LabTimings`. If the click log cannot be opened, attempts are logged without clicks for the visit.
+- With tracking on it also holds the level's `ClickFile` and `LabNotes`. If the click log cannot be opened, attempts are logged without clicks for the visit.
 - `guidance()` analyses the log and the click log for the panel, every time.
 - The practice label's guidance is refreshed when the log has changed since the last analysis and that analysis lies at least 200 times its cost back, which keeps analysis for the label at about half a percent of play time. The cost is the smaller of the last two measurements, so one analysis the system held up does not set the pace. Analysis is linear in the log.
 - The refresh runs right after a death or a completion is recorded in practice mode, when the player cannot act. A death that a mod turns into an instant respawn is recorded at that respawn, and the refresh runs there.

@@ -24,8 +24,7 @@ constexpr float kListTop = kHeight - 96.f;
 constexpr float kListBottom = 44.f;
 constexpr float kListHeight = kListTop - kListBottom;
 constexpr float kRowHeight = 27.f;
-// A row with a note below its two lines, which wraps onto a second line.
-constexpr float kNotedRowHeight = 47.f;
+constexpr float kNoteScale = 0.45f;
 constexpr float kButtonY = 22.f;
 
 constexpr const char* kHowToTag =
@@ -174,16 +173,32 @@ void LabPopup::list(const std::vector<Row>& rows, const std::string& empty) {
         return;
     }
 
-    const bool noted = std::any_of(rows.begin(), rows.end(), [](const Row& row) { return !row.note.empty(); });
-    const float rowHeight = noted ? kNotedRowHeight : kRowHeight;
+    // A row is as tall as its two lines and its note, which wraps over as
+    // many lines as it needs.
+    std::vector<CCLabelBMFont*> notes(rows.size(), nullptr);
+    std::vector<float> heights(rows.size(), kRowHeight);
+    float rowsHeight = 0.f;
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        if (!rows[i].note.empty()) {
+            notes[i] = CCLabelBMFont::create(
+                rows[i].note.c_str(), "chatFont.fnt", (kListWidth - 16.f) / kNoteScale, kCCTextAlignmentLeft
+            );
+            notes[i]->setScale(kNoteScale);
+            heights[i] += notes[i]->getContentSize().height * kNoteScale + 3.f;
+        }
+        rowsHeight += heights[i];
+    }
+
     auto* scroll = ScrollLayer::create({kListWidth, kListHeight});
     scroll->setID("lab-list"_spr);
-    const float contentHeight = std::max(kListHeight, static_cast<float>(rows.size()) * rowHeight);
+    const float contentHeight = std::max(kListHeight, rowsHeight);
     scroll->m_contentLayer->setContentSize({kListWidth, contentHeight});
     float selectedY = -1.f;
+    float y = contentHeight;
     for (std::size_t i = 0; i < rows.size(); ++i) {
         const Row& row = rows[i];
-        const float y = contentHeight - static_cast<float>(i + 1) * rowHeight;
+        const float rowHeight = heights[i];
+        y -= rowHeight;
         if (row.selected) selectedY = y;
         if (row.selected || i % 2 == 1) {
             auto* stripe = CCLayerColor::create(
@@ -201,12 +216,7 @@ void LabPopup::list(const std::vector<Row>& rows, const std::string& empty) {
         detail->setColor({190, 190, 190});
         detail->setPosition({8.f, y + rowHeight - 20.f});
         scroll->m_contentLayer->addChild(detail);
-        if (!row.note.empty()) {
-            constexpr float kNoteScale = 0.45f;
-            auto* note = CCLabelBMFont::create(
-                row.note.c_str(), "chatFont.fnt", (kListWidth - 16.f) / kNoteScale, kCCTextAlignmentLeft
-            );
-            note->setScale(kNoteScale);
+        if (auto* note = notes[i]) {
             note->setAnchorPoint({0.f, 1.f});
             note->setColor({150, 200, 255});
             note->setPosition({8.f, y + rowHeight - 26.f});
@@ -257,8 +267,7 @@ void LabPopup::refreshBoard() {
     Lab* lab = Lab::active();
     m_board = lab ? lab->comparePatterns() : PatternBoard{};
     if (m_comparison >= m_board.comparisons.size()) m_comparison = 0;
-    const std::size_t clicks = this->shownClicks().size();
-    if (m_click >= clicks) m_click = clicks > 0 ? clicks - 1 : 0;
+    m_click = 0;
 }
 
 void LabPopup::cycleCue() {
@@ -268,10 +277,19 @@ void LabPopup::cycleCue() {
     const ShownClick& chosen = clicks[m_click];
     const auto place = static_cast<std::size_t>(std::max(0, chosen.rating.click));
     if (place >= chosen.pattern->clicks.size()) return;
-    const ClickStat& click = chosen.pattern->clicks[place];
-    m_message = lab->tagCue({click.kind, click.centreX, nextSense(chosen.rating.cue)});
-    // The tag changes the estimate, so the patterns are compared again.
-    this->refreshBoard();
+    // The board is compared again with the tag. Its click statistics stay
+    // as they are, and its comparisons are replaced.
+    const ClickStat click = chosen.pattern->clicks[place];
+    const Which which = chosen.which;
+    const int tagged = chosen.rating.click;
+    m_message = lab->tagCue(m_board, click, nextSense(chosen.rating.cue));
+    // The tag can change the order of the patterns, and the tagged click
+    // stays the selected one.
+    const std::vector<ShownClick> after = this->shownClicks();
+    if (m_click >= after.size()) m_click = 0;
+    for (std::size_t i = 0; i < after.size(); ++i) {
+        if (after[i].which == which && after[i].rating.click == tagged) m_click = i;
+    }
 }
 
 void LabPopup::rebuild() {
@@ -426,23 +444,22 @@ void LabPopup::buildClicks() {
     }
     this->list(rows, "These patterns have no click that the others do not have.");
 
-    this->button("Back", "back-button"_spr, 60.f, [this] {
+    const std::size_t count = clicks.size();
+    this->button("Back", "back-button"_spr, count > 0 ? kWidth / 2.f - 70.f : kWidth / 2.f, [this] {
         m_message.clear();
         m_view = View::Patterns;
         this->rebuildLater();
     });
-    if (clicks.empty()) return;
-    const std::size_t count = clicks.size();
-    this->button("Previous click", "previous-click-button"_spr, 160.f, [this, count] {
-        m_click = (m_click + count - 1) % count;
+    if (count == 0) return;
+    const auto step = [this, count](std::size_t by) {
+        m_message.clear();
+        m_click = (m_click + by) % count;
         this->rebuildLater();
-    });
-    this->button("Next click", "next-click-button"_spr, 260.f, [this, count] {
-        m_click = (m_click + 1) % count;
-        this->rebuildLater();
-    });
+    };
+    this->arrow(false, "previous-click"_spr, 36.f, [step, count] { step(count - 1); });
+    this->arrow(true, "next-click"_spr, kWidth - 36.f, [step] { step(1); });
     const std::string caption = "Cue: " + std::string(cueName(clicks[std::min(m_click, count - 1)].rating.cue));
-    this->button(caption.c_str(), "cue-button"_spr, 360.f, [this] {
+    this->button(caption.c_str(), "cue-button"_spr, kWidth / 2.f + 70.f, [this] {
         this->cycleCue();
         this->rebuildLater();
     });

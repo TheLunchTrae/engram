@@ -268,23 +268,24 @@ Under it, each pattern has a row with what the verdict is made of:
 - **Presses a second**: fast clicking costs consistency even when each click has room. A pattern loses for every press a second above what you find comfortable.
 - **Tightest click**: its **room**, the stretch of time in which the click works, and your **spread**, how much your timing of it varies. A narrow click that you place within a few milliseconds beats a roomy click that you scatter.
 
-A pattern you have passed only once or twice is listed as a **new pattern**. It has no pass rate yet.
+A pattern you have passed only once or twice is listed as a **new pattern**. It has no pass rate yet, and the lab says nothing for or against it until it has your timings or a sweep for each of its clicks.
 
-Under each of the other patterns the lab says what would settle the comparison: about how many more attempts on which pattern, or a sweep. A click's room is only measured once the lab has swept it. Before that the lab goes by where your deaths show the room ends, and where no death shows that, it does not count the click against the pattern. To measure a new pattern, [record a run](#measure-a-click) on it and select **Sweep every click**.
+Under each of the other patterns the lab says what would settle the comparison: about how many more attempts on which pattern, or a sweep. A click's room is only measured once the lab has swept it. Before that the lab goes by where your deaths show the room ends. A click that no death is put down to has no known end, and the lab takes it as one you nearly always make. A click that you place where it has worked before and still die after counts as hard, whatever its room. To measure a new pattern, [record a run](#measure-a-click) on it and select **Sweep every click**.
 
-The comparison is fair to a pattern you have only just started. A pattern you have played 500 times has had practice that one with 40 attempts has not, so the lab also looks at how the older one did in its own first 40 attempts. A pattern has to be ahead both ways to be recommended. When the new one is ahead of where the old one was, and behind where the old one is now, the verdict is **Too early to tell** and the lab asks for more attempts on the new one.
+The comparison is fair to a pattern you have only just started. A pattern you have played 500 times has had practice that one with 40 attempts has not, so the lab also looks at how the older one did in its own first 40 attempts. The older pattern has to be ahead both ways to be recommended. When it is ahead now and was not clearly ahead after as little practice, the verdict is **Too early to tell** and the lab asks for more attempts on the newer one. A newer pattern that you already pass more often is recommended as it is.
 
 #### Cue tags
 
 What makes a click easy is often its cue: an object that lines up, or a beat in the song. The lab cannot see or hear the level, so it does not guess. A good cue shows in your spread, and your spread is what the lab measures.
 
-You can tell the lab what you time a click by. Select **Cue tags** in the Patterns view, move to a click with **Previous click** and **Next click**, and select **Cue** to change its tag: **visual** for something you see, **audio** for something you hear, **none** when you time it by feel. A tag changes what the lab assumes about a click while it has few of your timings: a click with a cue is assumed to be easier to place, one without a cue harder. Once the lab has around 20 of your own timings for the click, they count and the tag hardly matters.
+You can tell the lab what you time a click by. Select **Cue tags** in the Patterns view, move to a click with the arrows, and select **Cue** to change its tag: **visual** for something you see, **audio** for something you hear, **none** when you time it by feel. A tag changes what the lab assumes about a click while it has few of your timings: a click with a cue is assumed to be easier to place, one without a cue harder. Once the lab has around 20 of your own timings for the click, they count and the tag hardly matters.
 
 When a click falls on the beat that your own clicks keep through the level, the list says so and suggests an audio cue. This is the rhythm of your clicks, not the song itself: the lab cannot hear the song, but in a level built on its music the two are the same. The suggestion changes nothing until you tag the click.
 
 #### What the comparison does not know
 
 - It rates what you have played. It cannot say that a way you never tried would be better.
+- Two patterns differ in their clicks: how many, or which button. Two ways through a section that use the same clicks at other moments count as one pattern, with a wide room and a wide spread, and are not compared.
 - Where two patterns start with the same clicks, those clicks are left out, even if one pattern needs them placed more exactly.
 - The estimate assumes that you aim at the middle of a click's room. If you are early or late by habit, the cue helper is the tool for that.
 - The numbers the estimate is built from, such as how much a tag counts or what each press a second costs, are starting values that have not been tuned on real play.

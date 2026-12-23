@@ -15,6 +15,8 @@ namespace engram::lab::gd {
 // What the panel shows of the level's click patterns.
 struct PatternBoard {
     ClickAnalysis analysis;
+    // The lab's timings that Engram keeps for the level.
+    std::vector<LabTiming> timings;
     // One for each section the player has passed in more than one way, in
     // level order.
     std::vector<Comparison> comparisons;
@@ -58,11 +60,16 @@ public:
     void disarm();
 
     // The level's click patterns, compared afresh from what Engram keeps.
-    // It reads and plays nothing back, so it needs no armed lab.
+    // It reads and plays nothing back, so it needs no armed lab. The search
+    // for the beat takes time in proportion to the level's length, tens of
+    // milliseconds for two minutes of level, so the panel asks once for
+    // each time it shows the patterns.
     PatternBoard comparePatterns() const;
-    // Has Engram keep the player's cue tag for a click. Returns what to
-    // tell the player when it is not kept, and nothing when it is.
-    std::string tagCue(const CueTag& tag) const;
+    // Has Engram keep the player's cue tag for a click of the board, and
+    // compares the board's patterns again with the tags as they are then.
+    // Returns what to tell the player when the tag is not kept, and nothing
+    // when it is.
+    std::string tagCue(PatternBoard& board, const ClickStat& click, CueSense sense) const;
 
     // From the hooks.
     void beforeReset();

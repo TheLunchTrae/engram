@@ -42,6 +42,16 @@ ClickAnalysis oneKiller() {
     return analysis;
 }
 
+// A click from `low` to `high` that the player tags.
+ClickStat tagged(ClickKind kind, double low, double high) {
+    ClickStat click;
+    click.kind = kind;
+    click.lowX = low;
+    click.highX = high;
+    click.centreX = (low + high) / 2;
+    return click;
+}
+
 LabTiming timing(bool push, double baselineX, double x, std::int64_t timeMs) {
     LabTiming result;
     result.kind = {push, 1, 1};
@@ -298,8 +308,8 @@ TEST_CASE("cue tags survive a save and a reload beside the timings") {
     {
         LabNotes store = LabNotes::load(path);
         REQUIRE(store.add(timing(true, 105, 101, 1)));
-        REQUIRE(store.tag({{true, 1, 1}, 105, CueSense::Visual}));
-        REQUIRE(store.tag({{false, 2, 2}, 300, CueSense::None}));
+        REQUIRE(store.tag(tagged({true, 1, 1}, 100, 110), CueSense::Visual));
+        REQUIRE(store.tag(tagged({false, 2, 2}, 295, 305), CueSense::None));
         REQUIRE(store.save());
     }
 
@@ -316,27 +326,65 @@ TEST_CASE("cue tags survive a save and a reload beside the timings") {
 
 TEST_CASE("a new cue tag takes the place of the old one for the same click, and an unset one removes it") {
     LabNotes store = LabNotes::load(scratchFile("retag"));
-    REQUIRE(store.tag({{true, 1, 1}, 105, CueSense::Visual}));
-    REQUIRE(store.tag({{false, 1, 1}, 105, CueSense::Visual}));    // a release at the same place
-    REQUIRE(store.tag({{true, 1, 1}, 300, CueSense::Visual}));     // a press far away
+    const ClickStat press = tagged({true, 1, 1}, 100, 110);
+    const ClickStat release = tagged({false, 1, 1}, 100, 110);    // at the same place
+    const ClickStat later = tagged({true, 1, 1}, 295, 305);       // a press far away
+    REQUIRE(store.tag(press, CueSense::Visual));
+    REQUIRE(store.tag(release, CueSense::Visual));
+    REQUIRE(store.tag(later, CueSense::Visual));
 
-    REQUIRE(store.tag({{true, 1, 1}, 108, CueSense::Audio}));
+    REQUIRE(store.tag(press, CueSense::Audio));
 
-    REQUIRE(store.cueTags().size() == 3);
-    CHECK(store.cueTags()[2].x == 108);
-    CHECK(store.cueTags()[2].sense == CueSense::Audio);
+    CHECK(store.cueTags().size() == 3);
+    CHECK(cueSenseOf(press, store.cueTags()) == CueSense::Audio);
+    CHECK(cueSenseOf(release, store.cueTags()) == CueSense::Visual);
+    CHECK(cueSenseOf(later, store.cueTags()) == CueSense::Visual);
 
-    REQUIRE(store.tag({{true, 1, 1}, 104, CueSense::Unset}));
+    REQUIRE(store.tag(press, CueSense::Unset));
 
-    REQUIRE(store.cueTags().size() == 2);
-    CHECK(store.cueTags()[0].kind == ClickKind{false, 1, 1});
-    CHECK(store.cueTags()[1].x == 300);
+    CHECK(store.cueTags().size() == 2);
+    CHECK(cueSenseOf(press, store.cueTags()) == CueSense::Unset);
+    CHECK(cueSenseOf(release, store.cueTags()) == CueSense::Visual);
+    CHECK(cueSenseOf(later, store.cueTags()) == CueSense::Visual);
+}
+
+TEST_CASE("a click keeps its cue tag as its surviving range widens, and loses every tag when it is untagged") {
+    LabNotes store = LabNotes::load(scratchFile("widened"));
+    REQUIRE(store.tag(tagged({true, 1, 1}, 98, 102), CueSense::Visual));
+
+    // More passes: the range reaches further and its centre is 15 units on.
+    const ClickStat widened = tagged({true, 1, 1}, 98, 132);
+    CHECK(cueSenseOf(widened, store.cueTags()) == CueSense::Visual);
+
+    REQUIRE(store.tag(widened, CueSense::Audio));
+    CHECK(store.cueTags().size() == 1);
+    CHECK(cueSenseOf(widened, store.cueTags()) == CueSense::Audio);
+
+    REQUIRE(store.tag(widened, CueSense::Unset));
+    CHECK(store.cueTags().empty());
+}
+
+TEST_CASE("a cue tag outside a click's surviving range is not the click's") {
+    LabNotes store = LabNotes::load(scratchFile("neighbours"));
+    REQUIRE(store.tag(tagged({true, 1, 1}, 110, 114), CueSense::Audio));
+
+    // The press before it, four units away.
+    const ClickStat before = tagged({true, 1, 1}, 100, 106);
+    CHECK(cueSenseOf(before, store.cueTags()) == CueSense::Unset);
+
+    // Tagging that press leaves the neighbour's tag alone.
+    REQUIRE(store.tag(before, CueSense::None));
+    CHECK(cueSenseOf(tagged({true, 1, 1}, 110, 114), store.cueTags()) == CueSense::Audio);
 }
 
 TEST_CASE("a cue tag is kept only when a reload would keep it") {
     LabNotes store = LabNotes::load(scratchFile("bad-tags"));
-    CHECK_FALSE(store.tag({{true, 4, 1}, 105, CueSense::Visual}));
-    CHECK_FALSE(store.tag({{true, 1, 1}, std::nan(""), CueSense::Visual}));
+    CHECK_FALSE(store.tag(tagged({true, 4, 1}, 100, 110), CueSense::Visual));
+    CHECK_FALSE(store.tag(tagged({true, 1, 1}, std::nan(""), 110), CueSense::Visual));
+    ClickStat adrift = tagged({true, 1, 1}, 100, 110);
+    adrift.centreX = 120;
+    CHECK_FALSE(store.tag(adrift, CueSense::Visual));
+    CHECK_FALSE(store.tag(tagged({true, 1, 1}, 100, 110), static_cast<CueSense>(9)));
     CHECK(store.cueTags().empty());
 
     const auto path = scratchFile("read-tags");

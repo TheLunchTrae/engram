@@ -71,10 +71,12 @@ public:
     // number, a window the wrong way round, a button, player or number of
     // clicks that cannot be.
     bool add(const LabTiming& timing);
-    // Takes the place of an earlier tag for the same click, found the way an
-    // earlier timing is. A tag that is unset only removes the earlier one.
-    // False for a tag that a reload would not keep.
-    bool tag(const CueTag& tag);
+    // Tags the click, at its centre, in place of every tag cueSenseOf could
+    // find for it: afterwards the click has exactly this tag. Unset only
+    // takes its tags away. False for a click whose tag a reload would not
+    // keep or cueSenseOf would not find: a value that is not finite, a
+    // centre outside the range, or an input the game does not have.
+    bool tag(const ClickStat& click, CueSense sense);
     bool save() const;
 
 private:
@@ -89,6 +91,7 @@ const LabTiming* timingFor(const ClickStat& click, std::span<const LabTiming> ti
 
 // What the player tagged a click's cue as: the tag of the click's kind that
 // lies in its surviving range, and of several the one nearest its centre.
+// The range only widens as passes come in, so a tag stays its click's.
 // Unset when the player has not tagged the click.
 CueSense cueSenseOf(const ClickStat& click, std::span<const CueTag> tags);
 

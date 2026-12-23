@@ -28,8 +28,8 @@ private:
         Clicks,     // the clicks of those patterns, and their cue tags
     };
 
-    // One row of the list: two lines, and a note below them where any row
-    // of the list has one.
+    // One row of the list: two lines, and a note below them that makes the
+    // row as much taller as it needs.
     struct Row {
         std::string title;
         std::string detail;
@@ -70,7 +70,8 @@ private:
     const Comparison* shown() const;
     const SectionClicks* shownSection() const;
     std::vector<ShownClick> shownClicks() const;
-    // Reads the patterns again from Engram and keeps what is on show.
+    // Reads the patterns from Engram and compares them, for the Patterns
+    // view as it opens.
     void refreshBoard();
     // Gives the selected click the next cue tag: visual, audio, none, and
     // back to not set.
