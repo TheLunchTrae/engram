@@ -7,7 +7,7 @@
 #include <fstream>
 #include <istream>
 #include <system_error>
-#include <unordered_set>
+#include <unordered_map>
 #include <vector>
 
 namespace engram {
@@ -25,7 +25,6 @@ double pos(double value) { return rounded(value, 1e2); }
 // calendar days cannot overflow.
 constexpr std::int64_t kMaxTimeMs = 32'503'680'000'000;     // the year 3000
 constexpr std::int64_t kMaxTzOffsetMin = 24 * 60;
-constexpr std::int64_t kMaxCount = 1'000'000'000;
 constexpr double kMaxPosition = 1e12;
 
 // Reads the fields of one record. A field that is absent keeps its default; a
@@ -147,7 +146,7 @@ bool decodeAggregate(const Json& json, Aggregate& out) {
     Record record(json);
     record.number("start_pct", out.startPct, 0, 100, true);
     record.number("end_pct", out.endPct, 0, 100, true);
-    record.integer("count", out.count, 1, kMaxCount, true);
+    record.integer("count", out.count, 1, kMaxAggregateCount, true);
     record.named("outcome", out.outcome, outcomeFromString, true);
     record.named("mode", out.mode, modeFromString);
     record.named("source", out.source, sourceFromString);
@@ -283,13 +282,18 @@ LevelLog readLog(std::istream& in) {
 }
 
 std::optional<LevelLog> readLogFile(const std::filesystem::path& path) {
+    std::error_code error;
+    const auto status = std::filesystem::status(path, error);
+    if (status.type() == std::filesystem::file_type::not_found) return LevelLog{};
+    // A pipe or a device in the log's place could be read without end.
+    if (!std::filesystem::is_regular_file(status)) return std::nullopt;
+
     std::ifstream in(path, std::ios::binary);
-    if (!in) {
-        std::error_code error;
-        if (std::filesystem::exists(path, error) || error) return std::nullopt;
-        return LevelLog{};
-    }
-    return readLog(in);
+    if (!in) return std::nullopt;
+    LevelLog log = readLog(in);
+    // Stopping at an error is not the same as reaching the end.
+    if (in.bad()) return std::nullopt;
+    return log;
 }
 
 bool LogWriter::open(const std::filesystem::path& path) {
@@ -362,45 +366,80 @@ void LogFile::close() {
 }
 
 bool LogFile::append(const Attempt& attempt) {
+    if (!isOpen()) return false;
+
+    // Memory takes the record as the reader sees the line, and a line the
+    // reader would refuse is not written: the two hold the same records.
     const std::string line = encodeLine(attempt);
-    if (!m_writer.append(line)) {
+    LevelLog decoded;
+    decodeLine(line, decoded);
+    if (decoded.attempts.size() != 1 || !m_writer.append(line)) {
         ++m_lost;
         return false;
     }
-    decodeLine(line, m_log);
+    m_log.attempts.push_back(std::move(decoded.attempts.front()));
     return true;
 }
 
+namespace {
+
+// What makes an imported record the same record on a second try of an
+// import. The local offset is worked out again at every try and a count can
+// have grown in between, so neither takes part.
+std::string importKey(Attempt attempt) {
+    attempt.tzOffsetMin = 0;
+    return encodeLine(attempt);
+}
+
+std::string importKey(Aggregate aggregate) {
+    aggregate.count = 1;
+    return encodeLine(aggregate);
+}
+
+} // namespace
+
 bool LogFile::appendImport(const ImportResult& result, const ImportMarker& marker) {
     if (!isOpen()) return false;
+    // An interrupted import is finished from the source it began with.
+    if (const auto begun = m_log.importedSource(); begun && *begun != marker.source) return false;
 
-    std::unordered_set<std::string> present;
+    // Counted, not just noted: two runs in one second with the same percents
+    // are two records.
+    std::unordered_map<std::string, int> present;
     for (const auto& attempt : m_log.attempts) {
-        if (attempt.imported()) present.insert(encodeLine(attempt));
+        if (attempt.imported()) ++present[importKey(attempt)];
     }
-    for (const auto& aggregate : m_log.aggregates) present.insert(encodeLine(aggregate));
+    for (const auto& aggregate : m_log.aggregates) ++present[importKey(aggregate)];
 
-    std::vector<std::string> lines;
-    lines.reserve(result.attempts.size() + result.aggregates.size() + 1);
-    const auto add = [&](std::string line) {
-        if (!present.contains(line)) lines.push_back(std::move(line));
-    };
-    for (const auto& attempt : result.attempts) add(encodeLine(attempt));
-    for (const auto& aggregate : result.aggregates) add(encodeLine(aggregate));
-    lines.push_back(encodeLine(marker));
-
+    LevelLog added;
     std::string block;
-    for (const auto& line : lines) {
-        if (!block.empty()) block += '\n';
+    const auto add = [&](const std::string& key, const std::string& line) {
+        if (const auto held = present.find(key); held != present.end() && held->second > 0) {
+            --held->second;
+            return;
+        }
+        const int refused = added.malformedLines;
+        decodeLine(line, added);
+        if (added.malformedLines != refused) return;
         block += line;
-    }
+        block += '\n';
+    };
+    for (const auto& attempt : result.attempts) add(importKey(attempt), encodeLine(attempt));
+    for (const auto& aggregate : result.aggregates) add(importKey(aggregate), encodeLine(aggregate));
+    const std::string last = encodeLine(marker);
+    decodeLine(last, added);
+    block += last;
+
     if (!m_writer.append(block)) {
-        // Part of the block may have reached the file. Memory takes what the
-        // file holds, which is also what a second try must leave out.
+        // Part of the block may have reached the file, and even all of it but
+        // the final newline. Memory takes what the file holds, which is also
+        // what a second try must leave out.
         if (auto onDisk = readLogFile(m_path)) m_log = std::move(*onDisk);
-        return false;
+        return m_log.hasImport();
     }
-    for (const auto& line : lines) decodeLine(line, m_log);
+    m_log.attempts.insert(m_log.attempts.end(), added.attempts.begin(), added.attempts.end());
+    m_log.aggregates.insert(m_log.aggregates.end(), added.aggregates.begin(), added.aggregates.end());
+    m_log.imports.insert(m_log.imports.end(), added.imports.begin(), added.imports.end());
     return true;
 }
 

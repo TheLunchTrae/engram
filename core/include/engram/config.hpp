@@ -8,14 +8,14 @@ struct Config {
     // Anchors. Starts within the tolerance of a cluster's most used start are
     // one cluster, and a cluster is a candidate once this many attempts
     // started there. A candidate is an anchor for good when one exact start
-    // in it was used on anchorMinDays separate days; until then it is an
-    // anchor only while its last start is within anchorFreshDays of the
-    // newest attempt in the log. Practice checkpoints that are placed once
-    // and never come back therefore drop out by themselves.
+    // was used in anchorMinSessions separate sessions: a start position or a
+    // saved checkpoint outlives a visit, a practice checkpoint placed by hand
+    // does not. Any other candidate is an anchor until more than
+    // anchorFreshDays days with attempts have followed its last start.
     double anchorTolerancePct = 0.3;
     int anchorMinAttempts = 3;
-    int anchorMinDays = 2;
-    double anchorFreshDays = 3.0;
+    int anchorMinSessions = 2;
+    int anchorFreshDays = 3;
 
     // Attempts flagged for speedhack or noclip stay in the log and are left
     // out of every calculation unless this is set.

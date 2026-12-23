@@ -1,5 +1,7 @@
 #include "engram/prefs.hpp"
 
+#include "support.hpp"
+
 #include <doctest/doctest.h>
 
 #include <filesystem>
@@ -12,7 +14,7 @@ using namespace engram;
 namespace {
 
 std::filesystem::path scratchFile(const char* name) {
-    const auto dir = std::filesystem::temp_directory_path() / "engram-core-tests" / "prefs" / name;
+    const auto dir = test::scratchDirectory() / "prefs" / name;
     std::filesystem::remove_all(dir);
     return dir / "levels.json";
 }
@@ -113,4 +115,40 @@ TEST_CASE("a level name that is not UTF-8 does not fail the save") {
 
     REQUIRE(store.save());
     CHECK(PrefsStore::load(path).tracked("1"));
+}
+
+TEST_CASE("a file that cannot be opened is left where it is and never replaced") {
+    // A directory stands in for a file the game cannot open: no rights are
+    // involved, so the test does the same for every user.
+    const auto path = scratchFile("unopenable");
+    std::filesystem::create_directories(path);
+
+    PrefsStore store = PrefsStore::load(path);
+    store.setTracked("123", true);
+
+    CHECK_FALSE(store.save());
+    CHECK(std::filesystem::is_directory(path));
+    auto aside = path;
+    aside += ".corrupt";
+    CHECK_FALSE(std::filesystem::exists(aside));
+}
+
+TEST_CASE("a second file kept aside does not replace the first") {
+    const auto path = scratchFile("aside-twice");
+    std::filesystem::create_directories(path.parent_path());
+    auto first = path;
+    first += ".corrupt";
+    auto second = path;
+    second += ".corrupt.2";
+    for (const char* content : {"first", "second"}) {
+        std::ofstream(path, std::ios::binary) << content;
+        PrefsStore::load(path);
+    }
+
+    const auto read = [](const std::filesystem::path& file) {
+        std::ifstream in(file, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    };
+    CHECK(read(first) == "first");
+    CHECK(read(second) == "second");
 }

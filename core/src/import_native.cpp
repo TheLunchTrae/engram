@@ -42,7 +42,7 @@ void add(RunCounts& counts, int start, int end, int count, int& invalid) {
         return;
     }
     int& slot = counts[{start, end}];
-    slot = static_cast<int>(std::min<std::int64_t>(static_cast<std::int64_t>(slot) + count, 1'000'000'000));
+    slot = static_cast<int>(std::min<std::int64_t>(static_cast<std::int64_t>(slot) + count, kMaxAggregateCount));
 }
 
 // "12,3,57,1": deaths from 0% as percent and count.
@@ -125,7 +125,7 @@ ImportResult importNative(const NativeData& data, std::int64_t levelId) {
     // exists, describes the same runs.
     if (data.completions > 0) {
         int& slot = merged[{0, 100}];
-        slot = std::max(slot, data.completions);
+        slot = std::max(slot, std::min(data.completions, kMaxAggregateCount));
     }
 
     for (const auto& [key, count] : merged) {

@@ -32,6 +32,7 @@ target_link_libraries(engram_core PUBLIC nlohmann_json::nlohmann_json)
 set_target_properties(engram_core PROPERTIES
     CXX_STANDARD 20
     CXX_STANDARD_REQUIRED ON
+    CXX_EXTENSIONS OFF
     POSITION_INDEPENDENT_CODE ON
 )
 
@@ -65,6 +66,10 @@ if(ENGRAM_BUILD_TESTS)
         tests/text_test.cpp
     )
     target_link_libraries(engram_core_tests PRIVATE engram_core doctest::doctest)
-    set_target_properties(engram_core_tests PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+    set_target_properties(engram_core_tests PROPERTIES
+        CXX_STANDARD 20
+        CXX_STANDARD_REQUIRED ON
+        CXX_EXTENSIONS OFF
+    )
     add_test(NAME engram_core_tests COMMAND engram_core_tests)
 endif()

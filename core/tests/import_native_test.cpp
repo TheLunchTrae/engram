@@ -101,3 +101,13 @@ TEST_CASE("percents outside the level are skipped") {
     CHECK(count(result, 50, 63) == 2);
     CHECK(result.skippedInvalid == 4);
 }
+
+TEST_CASE("a count too large for the log is capped at what the log holds") {
+    NativeData data;
+    data.completions = 2'000'000'000;
+
+    const ImportResult result = importNative(data, 1);
+
+    REQUIRE(result.aggregates.size() == 1);
+    CHECK(result.aggregates[0].count == kMaxAggregateCount);
+}

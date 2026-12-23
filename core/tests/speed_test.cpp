@@ -92,3 +92,14 @@ TEST_CASE("a frame with no usable time does not blind the monitor") {
 
     CHECK(monitor.detected());
 }
+
+TEST_CASE("frames that took no real time decide nothing") {
+    // A clock that does not advance between two frames says nothing about
+    // speed; counted, each such frame would look infinitely fast.
+    SpeedMonitor monitor;
+    for (int i = 0; i < 120; ++i) monitor.sample(0.0, kFrame, 1.0);
+    for (int i = 0; i < 120; ++i) monitor.sample(-kFrame, kFrame, 1.0);
+    for (int i = 0; i < 120; ++i) monitor.sample(kFrame, kFrame, 1.0);
+
+    CHECK_FALSE(monitor.detected());
+}

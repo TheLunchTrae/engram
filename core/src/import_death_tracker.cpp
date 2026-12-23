@@ -15,7 +15,7 @@ using Json = nlohmann::json;
 
 constexpr double kUnitsPerPercent = 1'000'000.0;
 constexpr std::int64_t kMaxUnits = 100'000'000;
-constexpr std::int64_t kMaxCount = 1'000'000'000;
+constexpr std::int64_t kMaxCount = kMaxAggregateCount;
 constexpr std::int64_t kMaxUnixSeconds = 32'503'680'000;   // the year 3000
 
 bool wholePercent(std::int64_t units) {

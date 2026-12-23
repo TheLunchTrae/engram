@@ -19,7 +19,20 @@ A level key is the level's ID for an online level, `main-<id>` for a main level,
 
 The writer does not buffer: each record, or each block of import records, goes to the file in one write. If a write fails or the file ends in a line without a newline, the writer starts its next record on a new line, so a torn write costs one line and the records after it are read normally.
 
-A reader skips a line it cannot use, counts it, and never rewrites it. A line is skipped when it is not an object, when `type` or `v` is missing, when `v` is not the integer `1`, when the type is unknown, when a required field is missing, or when any field has the wrong JSON type or a value outside its range. The required fields are `start_pct`, `end_pct` and `outcome`, plus `t` for an attempt, `count` for an aggregate and `source` for an import. The ranges are 0 to 100 for percents and `pct_res`, 0 to the year 3000 for `t`, ±1440 for `tz`, 0 or more for `dur_ms` and `level_len`, and 1 to 1,000,000,000 for `count`. A log file that exists and cannot be opened is not treated as empty: the level is not tracked until it can be read.
+A reader skips a line it cannot use, counts it, and never rewrites it. A line is skipped when it is not an object, when `type` or `v` is missing, when `v` is not the integer `1`, when the type is unknown, when a required field is missing, or when a field that is present has the wrong JSON type or a value outside its range. A field set to `null` counts as absent. The required fields are `start_pct`, `end_pct` and `outcome`, plus `t` for an attempt, `count` for an aggregate and `source` for an import.
+
+| Field | Range |
+| --- | --- |
+| `start_pct`, `end_pct`, `pct_res` | 0 to 100 |
+| `t`, `dur_ms` | 0 to the year 3000, in milliseconds |
+| `tz` | −1440 to 1440 |
+| `start_x`, `end_x` | −10¹² to 10¹² |
+| `level_len` | 0 to 10¹² |
+| `count` | 1 to 1,000,000,000 |
+
+The writer writes only lines its own reader accepts. `imported` is written for other readers; Engram derives it from `source`.
+
+A log that exists and cannot be read, or something in its place that is not a file, is not treated as an empty log: nothing is recorded for the level until it can be read.
 
 Lines are in the order they were written. Imported attempts are older than the lines before them; analysis sorts by time.
 
@@ -69,7 +82,7 @@ Written once, as the last line of a history import. Its presence blocks another 
 
 The counts describe what the import produced and what it left out: cheated runs, runs Engram had already logged itself, and entries it could not read.
 
-An import is one write: its attempts, its aggregates and then the marker. If the write fails part way the marker is missing, so the import can be run again. The second run writes only the records the log does not already hold, compared as whole lines.
+An import is one write: its attempts, its aggregates and then the marker. If the write fails part way the marker is missing, so the import can be run again. The second run leaves out the records the log already holds, one for one: two identical runs are two records. An attempt is the same record whatever its `tz`, and an aggregate whatever its `count`, because the local offset is worked out at each run and a count can have grown. A second run reads the source the first one began with, so a log never holds imported records of both sources.
 
 ## The opt-in file
 
@@ -86,7 +99,7 @@ An import is one write: its attempts, its aggregates and then the marker. If the
 
 A level with no entry, or with `tracked` not `true`, is not tracked. `scheduler` is `blocked`, `interleaved`, `backward-chain` or `growing-windows`, and is absent until the player picks one.
 
-A file that is not an object with `v` equal to `1` and an object `levels` is renamed to `levels.json.corrupt` and read as empty: nothing is tracked, and nothing in the file is overwritten. If it cannot be renamed, Engram leaves it in place and saves no choices until the game is restarted.
+A file that is read and is not an object with `v` equal to `1` and an object `levels` is renamed to `levels.json.corrupt`, or `levels.json.corrupt.2` and so on when that name is taken, and read as empty: nothing is tracked, and nothing in the file is overwritten. A file that cannot be read or renamed is left in place, and Engram saves no choices until the game is restarted.
 
 ## The export schema
 

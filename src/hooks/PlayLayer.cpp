@@ -33,6 +33,7 @@ class $modify(EngramPlayLayer, PlayLayer) {
         std::optional<std::chrono::steady_clock::time_point> lastFrame;
         double expectedWarp = 1.0;
         float spawnX = 0.f;
+        double spawnPct = 0;
         bool speedArmed = false;
         bool timingDetection = true;
 
@@ -77,19 +78,30 @@ class $modify(EngramPlayLayer, PlayLayer) {
         return PlayLayer::init(level, dontCreateObjects);
     }
 
-    void resetLevel() {
-        auto* tracker = m_fields->tracker.get();
-        // The player is still where the last attempt got to: a restart or a
-        // checkpoint switch with an attempt in progress ends it there. A dead
-        // player here means a mod respawned from inside destroyPlayer, before
-        // the hook below could record the death.
-        if (tracker && tracker->attemptOpen()) {
-            if (m_player1 && m_player1->m_isDead) {
-                tracker->died(this->where());
-            } else {
-                tracker->aborted(this->where());
-            }
+    // Ends the attempt in progress where the player is: a restart, a
+    // checkpoint switch or leaving the level. A dead player here means the
+    // death has not been recorded: a mod reset or left the level from inside
+    // destroyPlayer, before the hook below got to look at the result.
+    void endOpenAttempt(Tracker& tracker) {
+        if (!tracker.attemptOpen()) return;
+        const bool dead = (m_player1 && m_player1->m_isDead)
+            || (m_gameState.m_isDualMode && m_player2 && m_player2->m_isDead);
+        if (dead) {
+            tracker.died(this->where());
+        } else {
+            tracker.aborted(this->where());
         }
+    }
+
+    bool labelWanted() {
+        auto* tracker = m_fields->tracker.get();
+        return tracker && tracker->tracking() && m_isPracticeMode && showPracticeLabel();
+    }
+
+    void resetLevel() {
+        auto& fields = *m_fields.self();
+        auto* tracker = fields.tracker.get();
+        if (tracker) this->endOpenAttempt(*tracker);
 
         PlayLayer::resetLevel();
 
@@ -97,19 +109,23 @@ class $modify(EngramPlayLayer, PlayLayer) {
         // whether it came from the level start, a start position or a
         // checkpoint. The mode is read here too, at every spawn: checkpoint
         // mods switch between normal and practice mode between attempts.
-        if (tracker && tracker->tracking() && m_player1) {
+        if (tracker && m_player1) {
             const Position at = this->where();
-            tracker->spawn(this->mode(), at, m_levelLength);
+            // Kept for the label also while tracking is off, so that the
+            // label is right if tracking is turned on before the next spawn.
+            fields.spawnPct = at.pct;
+            if (tracker->tracking()) {
+                tracker->spawn(this->mode(), at, m_levelLength);
 
-            auto& fields = *m_fields.self();
-            fields.spawns += 1;
-            fields.speed.reset();
-            fields.lastFrame.reset();
-            fields.speedArmed = false;
-            fields.spawnX = static_cast<float>(at.x);
-            fields.timingDetection = detectSpeedhackByTiming();
-            fields.firstHit = nullptr;
-            fields.sawHit = false;
+                fields.spawns += 1;
+                fields.speed.reset();
+                fields.lastFrame.reset();
+                fields.speedArmed = false;
+                fields.spawnX = static_cast<float>(at.x);
+                fields.timingDetection = detectSpeedhackByTiming();
+                fields.firstHit = nullptr;
+                fields.sawHit = false;
+            }
         }
         this->refreshLabel();
     }
@@ -132,6 +148,9 @@ class $modify(EngramPlayLayer, PlayLayer) {
         }
         if ((player && player->m_isDead) || (m_player1 && m_player1->m_isDead)) {
             tracker->died(before);
+            // The player cannot act until the respawn: the time to bring the
+            // label's guidance up to date, however long the log.
+            if (this->labelWanted()) tracker->refreshWhileIdle();
             return;
         }
         // The player was hit and lived. The game does that to itself once at
@@ -146,12 +165,15 @@ class $modify(EngramPlayLayer, PlayLayer) {
     void levelComplete() {
         // Recorded before the original: nothing of this layer is touched
         // after the game has started tearing the attempt down.
-        if (auto* tracker = m_fields->tracker.get()) tracker->completed(this->where());
+        if (auto* tracker = m_fields->tracker.get()) {
+            tracker->completed(this->where());
+            if (this->labelWanted()) tracker->refreshWhileIdle();
+        }
         PlayLayer::levelComplete();
     }
 
     void onQuit() {
-        if (auto* tracker = m_fields->tracker.get()) tracker->aborted(this->where());
+        if (auto* tracker = m_fields->tracker.get()) this->endOpenAttempt(*tracker);
         PlayLayer::onQuit();
     }
 
@@ -220,8 +242,7 @@ class $modify(EngramPlayLayer, PlayLayer) {
     void refreshLabel() {
         auto& fields = *m_fields.self();
         auto* tracker = fields.tracker.get();
-        const bool wanted = tracker && tracker->tracking() && m_isPracticeMode && showPracticeLabel();
-        if (!wanted) {
+        if (!this->labelWanted()) {
             if (fields.label) fields.label->setVisible(false);
             return;
         }
@@ -232,7 +253,7 @@ class $modify(EngramPlayLayer, PlayLayer) {
             return;
         }
         const auto text = practiceLabel(
-            guidance.analysis, guidance.recommendation, this->where().pct, guidance.config
+            guidance.analysis, guidance.recommendation, fields.spawnPct, guidance.config
         );
 
         if (!fields.label) {

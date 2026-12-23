@@ -58,7 +58,14 @@ Tracker* trackerFor(const LevelRef& ref) {
 const LevelLog* currentLog(const LevelRef& ref, std::optional<LevelLog>& storage) {
     if (auto* tracker = trackerFor(ref)) return tracker->tracking() ? &tracker->log() : nullptr;
     storage = readLogFile(logPath(ref));
+    if (!storage) log::error("Could not read the attempt log of level {}", ref.key);
     return storage ? &*storage : nullptr;
+}
+
+void warnNotSaved() {
+    Notification::create(
+        "This choice could not be saved and lasts until the game closes", NotificationIcon::Warning
+    )->show();
 }
 
 CCLabelBMFont* label(const std::string& text, const char* font, float scale, float maxWidth = 0.f) {
@@ -158,14 +165,12 @@ void EngramPopup::rebuild() {
     toggleLabel->setAnchorPoint({0.f, 0.5f});
     this->place(toggleLabel, {kMargin + 34.f, rowY});
 
+    std::optional<LevelLog> storage;
     if (!tracked) {
         this->buildNote(
             "Tracking is off for this level.\nEngram logs nothing and shows nothing while you play it."
         );
-        return;
-    }
-    std::optional<LevelLog> storage;
-    if (const LevelLog* log = currentLog(m_ref, storage)) {
+    } else if (const LevelLog* log = currentLog(m_ref, storage)) {
         this->buildOn(*log, trackerFor(m_ref));
     } else {
         this->buildNote(
@@ -173,6 +178,9 @@ void EngramPopup::rebuild() {
             "Turn tracking off and on to try again. The Geode log has the details."
         );
     }
+    // The panel is up to date now; the label, which no spawn refreshes while
+    // the game is paused, follows it.
+    refreshPracticeLabel();
 }
 
 void EngramPopup::buildNote(const char* text) {
@@ -361,14 +369,9 @@ void EngramPopup::buildOn(const LevelLog& log, Tracker* tracker) {
 }
 
 void EngramPopup::onToggleTracking(bool on) {
-    if (!setTracked(m_ref, on)) {
-        Notification::create(
-            "This choice could not be saved and lasts until the game closes", NotificationIcon::Warning
-        )->show();
-    }
+    if (!setTracked(m_ref, on)) warnNotSaved();
     // If the tracker cannot open the log, the rebuilt panel says so.
     if (auto* tracker = trackerFor(m_ref)) tracker->setTracking(on);
-    refreshPracticeLabel();
     if (m_onTrackingChanged) m_onTrackingChanged();
     this->rebuildLater();
 }
@@ -380,9 +383,7 @@ void EngramPopup::onCycleSchedule(int step) {
     for (int i = 0; i < count; ++i) {
         if (kSchedules[i] == current) index = i;
     }
-    setSchedule(m_ref, kSchedules[(index + step + count) % count]);
-    if (auto* tracker = trackerFor(m_ref)) tracker->invalidate();
-    refreshPracticeLabel();
+    if (!setSchedule(m_ref, kSchedules[(index + step + count) % count])) warnNotSaved();
     this->rebuildLater();
 }
 
@@ -399,8 +400,8 @@ void EngramPopup::onImport() {
         "Import history", body, "Cancel", "Import",
         [self = Ref(this)](FLAlertLayer*, bool confirmed) {
             if (!confirmed) return;
-            const ImportReport report = importHistory(self->m_level, self->m_ref);
-            FLAlertLayer::create("Import history", report.message, "OK")->show();
+            const std::string message = importHistory(self->m_level, self->m_ref);
+            FLAlertLayer::create("Import history", message, "OK")->show();
             self->rebuildLater();
         }
     );

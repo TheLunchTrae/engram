@@ -3,10 +3,29 @@
 #include "engram/types.hpp"
 
 #include <cstdint>
-#include <initializer_list>
+#include <filesystem>
+#include <random>
+#include <string>
+#include <system_error>
+#include <utility>
 #include <vector>
 
 namespace engram::test {
+
+// A directory of this test run's own, removed when the run ends, so that two
+// runs on one machine do not write over each other.
+inline const std::filesystem::path& scratchDirectory() {
+    struct Scratch {
+        std::filesystem::path path = std::filesystem::temp_directory_path()
+            / ("engram-core-tests-" + std::to_string(std::random_device{}()));
+        ~Scratch() {
+            std::error_code error;
+            std::filesystem::remove_all(path, error);
+        }
+    };
+    static const Scratch scratch;
+    return scratch.path;
+}
 
 inline constexpr std::int64_t kMinute = 60'000;
 inline constexpr std::int64_t kDay = 86'400'000;
@@ -44,6 +63,11 @@ public:
         m_time = (m_time / kDay + 1) * kDay;
         return *this;
     }
+    // The session of the attempts added from here on.
+    LogBuilder& session(std::string id) {
+        m_session = std::move(id);
+        return *this;
+    }
     Attempt& last() { return log.attempts.back(); }
 
     LevelLog log;
@@ -52,12 +76,14 @@ private:
     LogBuilder& add(double start, double end, Outcome outcome, int times) {
         for (int i = 0; i < times; ++i) {
             log.attempts.push_back(run(start, end, outcome, m_time));
+            log.attempts.back().session = m_session;
             m_time += kMinute;
         }
         return *this;
     }
 
     std::int64_t m_time;
+    std::string m_session = "s1";
 };
 
 } // namespace engram::test

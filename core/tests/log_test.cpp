@@ -4,9 +4,11 @@
 
 #include <doctest/doctest.h>
 
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <string>
 
 #if defined(__linux__)
 #include <csignal>
@@ -19,9 +21,19 @@ using namespace engram;
 namespace {
 
 std::filesystem::path scratchFile(const char* name) {
-    const auto dir = std::filesystem::temp_directory_path() / "engram-core-tests";
+    const auto dir = test::scratchDirectory() / "log";
     std::filesystem::remove_all(dir / name);
     return dir / name / "nested" / "attempts.jsonl";
+}
+
+std::string lastLine(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    std::string line;
+    std::string last;
+    while (std::getline(in, line)) {
+        if (!line.empty()) last = line;
+    }
+    return last;
 }
 
 } // namespace
@@ -130,12 +142,30 @@ TEST_CASE("a value of the wrong type or out of range spoils its line") {
     CHECK_FALSE(reads("\"t\":5,\"start_pct\":0,\"end_pct\":100.5,\"outcome\":\"died\""));
     CHECK_FALSE(reads("\"t\":9223372036854775807,\"start_pct\":0,\"end_pct\":1,\"outcome\":\"died\""));
 
+    const std::string valid = "\"t\":5,\"start_pct\":0,\"end_pct\":1,\"outcome\":\"died\",";
+    CHECK(reads((valid + "\"tz\":-720,\"dur_ms\":0,\"pct_res\":1,\"level_id\":-3").c_str()));
+    CHECK_FALSE(reads((valid + "\"tz\":2000").c_str()));
+    CHECK_FALSE(reads((valid + "\"dur_ms\":-1").c_str()));
+    CHECK_FALSE(reads((valid + "\"pct_res\":101").c_str()));
+    // Too large for a signed number: read as one, it would come out negative.
+    CHECK_FALSE(reads((valid + "\"level_id\":18446744073709551615").c_str()));
+    // A position is absent for an imported attempt, which is not a wrong type.
+    CHECK(reads((valid + "\"start_x\":null").c_str()));
+
     LevelLog log;
     decodeLine("{\"type\":\"attempt\",\"v\":1.9,\"t\":5,\"start_pct\":0,\"end_pct\":1,\"outcome\":\"died\"}", log);
     decodeLine("{\"type\":\"aggregate\",\"v\":1,\"start_pct\":0,\"end_pct\":1,\"outcome\":\"died\",\"count\":0}", log);
+    decodeLine(
+        "{\"type\":\"aggregate\",\"v\":1,\"start_pct\":0,\"end_pct\":1,\"outcome\":\"died\",\"count\":1000000001}", log
+    );
     CHECK(log.attempts.empty());
     CHECK(log.aggregates.empty());
-    CHECK(log.malformedLines == 2);
+    CHECK(log.malformedLines == 3);
+
+    decodeLine(
+        "{\"type\":\"aggregate\",\"v\":1,\"start_pct\":0,\"end_pct\":1,\"outcome\":\"died\",\"count\":1000000000}", log
+    );
+    CHECK(log.aggregates.size() == 1);
 }
 
 TEST_CASE("text that is not UTF-8 does not stop a record from being written") {
@@ -165,6 +195,15 @@ TEST_CASE("the writer closes a torn last line before appending") {
     REQUIRE(log.attempts.size() == 2);
     CHECK(log.attempts[1].endPct == doctest::Approx(20));
     CHECK(log.malformedLines == 1);
+}
+
+TEST_CASE("something that is not a file in the log's place is not an empty log") {
+    const auto path = scratchFile("directory");
+    std::filesystem::create_directories(path);
+
+    CHECK_FALSE(readLogFile(path).has_value());
+    LogFile file;
+    CHECK_FALSE(file.open(path));
 }
 
 TEST_CASE("a missing log reads as empty") {
@@ -234,9 +273,10 @@ ImportResult smallImport() {
 
 } // namespace
 
-TEST_CASE("an import is written with its marker and reads back whole") {
+TEST_CASE("an import is written with its marker last and reads back whole") {
     const auto path = scratchFile("import");
-    const ImportResult result = smallImport();
+    ImportResult result = smallImport();
+    result.skippedInvalid = 4;
 
     LogFile file;
     REQUIRE(file.open(path));
@@ -248,7 +288,10 @@ TEST_CASE("an import is written with its marker and reads back whole") {
     CHECK(reloaded.aggregates.size() == 1);
     REQUIRE(reloaded.imports.size() == 1);
     CHECK(reloaded.imports[0].attempts == 3);
+    CHECK(reloaded.imports[0].skippedInvalid == 4);
     CHECK(reloaded.malformedLines == 0);
+    // The marker says the import is whole, so nothing may follow it.
+    CHECK(lastLine(path).find("\"type\":\"import\"") != std::string::npos);
 }
 
 TEST_CASE("what the importers produce is what the log reads back") {
@@ -282,19 +325,25 @@ TEST_CASE("what the importers produce is what the log reads back") {
     }
 }
 
-TEST_CASE("an import that was cut short can be run again without doubling records") {
+TEST_CASE("a second try of an import leaves out what the first one wrote") {
     const auto path = scratchFile("resume");
-    const ImportResult result = smallImport();
+    ImportResult result = smallImport();
+    result.attempts.push_back(result.attempts[0]);      // two runs in one second, same percents
     {
-        // The first try wrote one attempt and part of the next line.
+        // The first try wrote one attempt, the aggregate and part of a line.
         LogWriter writer;
         REQUIRE(writer.open(path));
         REQUIRE(writer.append(encodeLine(result.attempts[0])));
+        REQUIRE(writer.append(encodeLine(result.aggregates[0])));
     }
     {
         std::ofstream out(path, std::ios::binary | std::ios::app);
         out << encodeLine(result.attempts[1]).substr(0, 30);
     }
+    // By the second try the computer's time zone has changed and the source
+    // counts three more runs.
+    for (auto& attempt : result.attempts) attempt.tzOffsetMin = 120;
+    result.aggregates[0].count = 215;
 
     LogFile file;
     REQUIRE(file.open(path));
@@ -302,44 +351,163 @@ TEST_CASE("an import that was cut short can be run again without doubling record
     REQUIRE(file.appendImport(result, makeImportMarker(result, Source::DeathTracker, 5000)));
 
     const LevelLog reloaded = readLogFile(path).value();
-    CHECK(reloaded.attempts.size() == 3);
-    CHECK(reloaded.aggregates.size() == 1);
+    CHECK(reloaded.attempts.size() == 4);
+    REQUIRE(reloaded.aggregates.size() == 1);
+    CHECK(reloaded.aggregates[0].count == 212);
     CHECK(reloaded.imports.size() == 1);
     CHECK(reloaded.malformedLines == 1);            // the fragment
-    CHECK(file.log().attempts.size() == 3);
+    CHECK(file.log().attempts.size() == 4);
+    CHECK(file.log().aggregates.size() == 1);
+}
+
+TEST_CASE("an import begun from one source is not finished from another") {
+    const auto path = scratchFile("resume-other-source");
+    const ImportResult begun = smallImport();
+    {
+        LogWriter writer;
+        REQUIRE(writer.open(path));
+        REQUIRE(writer.append(encodeLine(begun.attempts[0])));
+    }
+    NativeData native;
+    native.deathsPerPercent = "12,3";
+    const ImportResult other = importNative(native, 1);
+
+    LogFile file;
+    REQUIRE(file.open(path));
+    CHECK_FALSE(file.appendImport(other, makeImportMarker(other, Source::GdNative, 5000)));
+    CHECK(readLogFile(path).value().aggregates.empty());
+    CHECK_FALSE(file.log().hasImport());
+
+    CHECK(file.appendImport(begun, makeImportMarker(begun, Source::DeathTracker, 5000)));
+    CHECK(readLogFile(path).value().attempts.size() == 3);
+}
+
+TEST_CASE("a record the reader would refuse is not written") {
+    const auto path = scratchFile("refused");
+    LogFile file;
+    CHECK_FALSE(file.append(test::run(0, 10, Outcome::Died, 1)));       // not open: nothing was lost
+    CHECK(file.lostAttempts() == 0);
+
+    REQUIRE(file.open(path));
+    Attempt offTheMap = test::run(0, 10, Outcome::Died, 1);
+    offTheMap.startX = 5e12;
+
+    CHECK_FALSE(file.append(offTheMap));
+    CHECK(file.lostAttempts() == 1);
+    CHECK(file.log().attempts.empty());
+    CHECK(std::filesystem::file_size(path) == 0);
 }
 
 #if defined(__linux__)
 
+namespace {
+
+// While it lives, no file may grow past `bytes`: a write that would is cut
+// short there, the way a full disk cuts it.
+class FileSizeLimit {
+public:
+    explicit FileSizeLimit(std::uintmax_t bytes) {
+        m_handler = std::signal(SIGXFSZ, SIG_IGN);
+        REQUIRE(getrlimit(RLIMIT_FSIZE, &m_saved) == 0);
+        rlimit tight = m_saved;
+        tight.rlim_cur = bytes;
+        REQUIRE(setrlimit(RLIMIT_FSIZE, &tight) == 0);
+    }
+    ~FileSizeLimit() {
+        setrlimit(RLIMIT_FSIZE, &m_saved);
+        std::signal(SIGXFSZ, m_handler);
+    }
+    FileSizeLimit(const FileSizeLimit&) = delete;
+    FileSizeLimit& operator=(const FileSizeLimit&) = delete;
+
+private:
+    rlimit m_saved{};
+    void (*m_handler)(int) = SIG_DFL;
+};
+
+} // namespace
+
 TEST_CASE("the log keeps recording after a write that failed") {
-    const auto path = scratchFile("full-disk");
+    // The failed write gets nothing into the file, or its first 20 bytes.
+    for (const std::uintmax_t room : {0u, 20u}) {
+        CAPTURE(room);
+        const auto path = scratchFile("full-disk");
+        LogFile file;
+        REQUIRE(file.open(path));
+        REQUIRE(file.append(test::run(0, 10, Outcome::Died, 1)));
+
+        bool written = true;
+        {
+            const FileSizeLimit limit(std::filesystem::file_size(path) + room);
+            written = file.append(test::run(0, 20, Outcome::Died, 2));
+        }
+        CHECK_FALSE(written);
+        CHECK(file.lostAttempts() == 1);
+        CHECK(file.log().attempts.size() == 1);
+
+        REQUIRE(file.append(test::run(0, 30, Outcome::Died, 3)));
+        CHECK(file.log().attempts.size() == 2);
+        file.close();
+
+        // The lost attempt is not on disk either: nothing the failed write
+        // kept back is written behind it later.
+        const LevelLog onDisk = readLogFile(path).value();
+        REQUIRE(onDisk.attempts.size() == 2);
+        CHECK(onDisk.attempts[1].endPct == doctest::Approx(30));
+        CHECK(onDisk.malformedLines == (room > 0 ? 1 : 0));
+    }
+}
+
+TEST_CASE("an import that fails part way leaves memory equal to the file and can be finished") {
+    const auto path = scratchFile("import-full-disk");
+    const ImportResult result = smallImport();
+    const ImportMarker marker = makeImportMarker(result, Source::DeathTracker, 5000);
     LogFile file;
     REQUIRE(file.open(path));
-    REQUIRE(file.append(test::run(0, 10, Outcome::Died, 1)));
+    REQUIRE(file.append(test::run(0, 10, Outcome::Died, 9000)));
 
-    // A size limit a few bytes past the end of the file cuts the next write
-    // short, the way a full disk does.
-    std::signal(SIGXFSZ, SIG_IGN);
-    rlimit saved{};
-    REQUIRE(getrlimit(RLIMIT_FSIZE, &saved) == 0);
-    rlimit tight = saved;
-    tight.rlim_cur = std::filesystem::file_size(path) + 20;
-    REQUIRE(setrlimit(RLIMIT_FSIZE, &tight) == 0);
-    const bool written = file.append(test::run(0, 20, Outcome::Died, 2));
-    REQUIRE(setrlimit(RLIMIT_FSIZE, &saved) == 0);
-
+    bool written = true;
+    {
+        // Room for the first imported attempt and part of the second.
+        const FileSizeLimit limit(
+            std::filesystem::file_size(path) + encodeLine(result.attempts[0]).size() + 40
+        );
+        written = file.appendImport(result, marker);
+    }
     CHECK_FALSE(written);
-    CHECK(file.lostAttempts() == 1);
-    CHECK(file.log().attempts.size() == 1);
-
-    REQUIRE(file.append(test::run(0, 30, Outcome::Died, 3)));
+    CHECK_FALSE(file.log().hasImport());
+    CHECK(file.log().attempts.size() == readLogFile(path).value().attempts.size());
     CHECK(file.log().attempts.size() == 2);
-    file.close();
 
+    REQUIRE(file.appendImport(result, marker));
     const LevelLog onDisk = readLogFile(path).value();
-    REQUIRE(onDisk.attempts.size() == 2);
-    CHECK(onDisk.attempts[1].endPct == doctest::Approx(30));
-    CHECK(onDisk.malformedLines == 1);              // what the failed write left
+    CHECK(onDisk.attempts.size() == 4);
+    CHECK(onDisk.aggregates.size() == 1);
+    CHECK(onDisk.imports.size() == 1);
+    CHECK(file.log().attempts.size() == 4);
+    CHECK(file.log().aggregates.size() == 1);
+}
+
+TEST_CASE("an import whose last newline did not fit is whole") {
+    const auto path = scratchFile("import-one-byte-short");
+    const ImportResult result = smallImport();
+    const ImportMarker marker = makeImportMarker(result, Source::DeathTracker, 5000);
+    std::uintmax_t bytes = encodeLine(marker).size();
+    for (const auto& attempt : result.attempts) bytes += encodeLine(attempt).size() + 1;
+    for (const auto& aggregate : result.aggregates) bytes += encodeLine(aggregate).size() + 1;
+
+    LogFile file;
+    REQUIRE(file.open(path));
+    bool written = false;
+    {
+        const FileSizeLimit limit(bytes);
+        written = file.appendImport(result, marker);
+    }
+
+    // The marker is in the file, so the import is done and must say so.
+    CHECK(written);
+    CHECK(file.log().hasImport());
+    CHECK(readLogFile(path).value().imports.size() == 1);
 }
 
 TEST_CASE("a log that exists and cannot be read is not taken for an empty one") {
@@ -352,7 +520,8 @@ TEST_CASE("a log that exists and cannot be read is not taken for an empty one") 
         REQUIRE(file.open(path));
         REQUIRE(file.append(test::run(0, 10, Outcome::Died, 1)));
     }
-    std::filesystem::permissions(path, std::filesystem::perms::none);
+    // Writable, so that only the reading can be what refuses the file.
+    std::filesystem::permissions(path, std::filesystem::perms::owner_write);
 
     CHECK_FALSE(readLogFile(path).has_value());
     LogFile file;

@@ -21,14 +21,8 @@ struct HistorySource {
 
 HistorySource findHistory(GJGameLevel* level);
 
-struct ImportReport {
-    enum class Status { Imported, NothingFound, AlreadyImported, Failed };
-    Status status = Status::Failed;
-    std::string message;    // one sentence for the player
-};
-
-// Imports the level's history into its log, once. Needs tracking to be on for
-// the level; the caller checks that.
-ImportReport importHistory(GJGameLevel* level, const LevelRef& ref);
+// Imports the level's history into its log, once, and returns what to tell
+// the player. Needs tracking to be on for the level; the caller checks that.
+std::string importHistory(GJGameLevel* level, const LevelRef& ref);
 
 } // namespace engram::gd

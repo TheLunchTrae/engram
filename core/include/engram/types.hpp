@@ -54,6 +54,10 @@ struct Attempt {
     bool imported() const { return source != Source::Live; }
 };
 
+// The most runs one aggregate stands for. The importers cap at it and the log
+// reader refuses more.
+inline constexpr int kMaxAggregateCount = 1'000'000'000;
+
 // Imported runs that carry a count but no timestamps. They count towards
 // anchor support and a tally of their own, and never towards pass rates, cold
 // rates or mastery.
@@ -89,6 +93,9 @@ struct LevelLog {
     int malformedLines = 0;
 
     bool hasImport() const { return !imports.empty(); }
+    // The source of the imported records the log holds, if it holds any.
+    // Without an import marker they are what an interrupted import left.
+    std::optional<Source> importedSource() const;
     // Start of the earliest attempt the mod recorded itself.
     std::optional<std::int64_t> firstLiveMs() const;
 };

@@ -9,8 +9,9 @@ The words Engram uses, in the code, the files it writes and the docs.
 - **Percent**: the game's own progress measure for a position. Every calculation uses percent; world x is logged next to it.
 - **Session**: one visit to a level, from entering it to leaving it. Every attempt carries its session's ID.
 - **Anchor**: a place attempts start from, found by clustering the start positions of logged attempts. A start position, a practice checkpoint and a saved checkpoint all become anchors the same way. The level start is always an anchor.
-- **Lasting anchor**: an anchor with one exact start used on enough separate days. It stays for good. Start positions and saved checkpoints become lasting; a practice checkpoint placed by hand does not.
+- **Lasting anchor**: an anchor with one exact start used in enough separate sessions. It stays for good. Start positions and saved checkpoints become lasting; a practice checkpoint placed by hand does not.
 - **Fresh anchor**: an anchor that is not lasting and was started from recently. It goes away a few days of play after its last start.
+- **Day of play**: a calendar day with at least one counted attempt on the level.
 - **Merge distance**: how close two starts must be to count as one anchor. Set in blocks; the core calls its percent form the **tolerance**.
 - **Support**: the number of attempts that started on an anchor. A cluster of starts needs a minimum support to become an anchor.
 - **Section**: the span from one anchor to the next, or from the last anchor to the level end.

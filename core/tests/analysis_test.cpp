@@ -4,6 +4,8 @@
 
 #include <doctest/doctest.h>
 
+#include <cstdint>
+
 using namespace engram;
 using test::kDay;
 using test::LogBuilder;
@@ -291,6 +293,21 @@ TEST_CASE("count-only history fills the imported tally and nothing else") {
     CHECK(section.all.total == 0);
     CHECK(section.cold.total == 0);
     CHECK(section.mastery == Mastery::New);
+}
+
+TEST_CASE("imported counts too large to add up stop at the largest number") {
+    Aggregate completions;
+    completions.startPct = 0;
+    completions.endPct = 100;
+    completions.outcome = Outcome::Completed;
+    completions.count = kMaxAggregateCount;
+
+    LevelLog log;
+    log.aggregates = {completions, completions, completions};
+    const SpanStats section = analyze(log, {}).sections[0];
+
+    CHECK(section.imported.total == INT32_MAX);
+    CHECK(section.imported.passes == INT32_MAX);
 }
 
 TEST_CASE("attempts are judged in time order, whatever order the log holds them in") {

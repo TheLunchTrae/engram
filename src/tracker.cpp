@@ -6,7 +6,6 @@
 
 #include <Geode/Geode.hpp>
 
-#include <algorithm>
 #include <exception>
 #include <random>
 
@@ -56,32 +55,36 @@ Tracker* Tracker::active() {
 Tracker::Tracker(LevelRef level)
     : m_level(std::move(level)), m_session(newSessionId()), m_recorder(m_level.id, m_session) {
     s_active = this;
-    // If the log cannot be opened the level stays untracked for this visit,
-    // and the panel says so.
+    // If the log cannot be opened nothing is recorded, and the panel says so
+    // until switching tracking off and on opens it.
     if (isTracked(m_level)) setTracking(true);
 }
 
 Tracker::~Tracker() {
     // The layer is going away without having said how the attempt ended, as
-    // when the player leaves for the editor.
-    if (m_recorder.isOpen()) aborted(m_lastSeen);
+    // when the player leaves for the editor. An exception leaving a
+    // destructor ends the game, so none does.
+    try {
+        if (m_recorder.isOpen()) aborted(m_lastSeen);
+    } catch (...) {
+    }
     if (s_active == this) s_active = nullptr;
 }
 
-bool Tracker::setTracking(bool on) {
-    if (on == tracking()) return on;
+void Tracker::setTracking(bool on) {
+    if (on == tracking()) return;
 
     m_recorder.discard();
     m_guidance.reset();
     m_stale = true;
     if (!on) {
         m_file.close();
-        return false;
+        return;
     }
 
     if (!m_file.open(logPath(m_level))) {
         log::error("Could not open the attempt log for level {}", m_level.key);
-        return false;
+        return;
     }
     if (m_file.log().malformedLines > 0) {
         log::warn(
@@ -89,7 +92,6 @@ bool Tracker::setTracking(bool on) {
         );
     }
     if (!m_levelLength) m_levelLength = loggedLevelLength(m_file.log());
-    return true;
 }
 
 void Tracker::spawn(Mode mode, Position at, double levelLength) {
@@ -152,8 +154,19 @@ const Guidance& Tracker::guidance() {
 }
 
 const Guidance& Tracker::guidanceForLabel() {
-    if (!m_guidance || (m_stale && std::chrono::steady_clock::now() >= m_nextRefresh)) refresh();
+    // A respawn is when the player acts next, so only an analysis too short
+    // to notice runs here.
+    constexpr auto kUnnoticed = std::chrono::milliseconds(1);
+    if (!m_guidance) {
+        refresh();
+    } else if (m_cost <= kUnnoticed) {
+        refreshWhileIdle();
+    }
     return *m_guidance;
+}
+
+void Tracker::refreshWhileIdle() {
+    if (m_stale && std::chrono::steady_clock::now() >= m_nextRefresh) refresh();
 }
 
 void Tracker::refresh() {
@@ -162,9 +175,8 @@ void Tracker::refresh() {
     m_stale = false;
     const auto finished = std::chrono::steady_clock::now();
     // Spend at most half a percent of play time on analysis for the label.
-    // An analysis of a millisecond is repeated at every respawn; one that
-    // takes long enough to feel waits in proportion.
-    m_nextRefresh = finished + (finished - began) * 200;
+    m_cost = finished - began;
+    m_nextRefresh = finished + m_cost * 200;
 }
 
 } // namespace engram::gd

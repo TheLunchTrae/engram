@@ -41,8 +41,8 @@ Two starts count as the same place when they are within three blocks of each oth
 
 Some anchors stay and some go away:
 
-- An anchor stays for good once you have started from exactly the same spot on two different days. A start position does that, and so does a checkpoint saved by a checkpoint mod.
-- A practice checkpoint you place by hand lands in a slightly different spot each time. Its anchor is there while you practise from it and goes away three days of play after you last used it.
+- An anchor stays for good once you have started from exactly the same spot in two separate visits to the level. A start position does that, and so does a checkpoint saved by a checkpoint mod.
+- A practice checkpoint you place by hand lands in a slightly different spot each time, and the game forgets it when you leave the level. Its anchor is there while you practise from it and goes away once you have played the level on more than three days since you last used it. Days you do not play the level do not count.
 
 This keeps a level from filling up with every checkpoint you ever placed. When an anchor goes away, the two sections next to it become one, and their numbers are worked out again from the same attempts. Nothing is deleted.
 
@@ -105,6 +105,8 @@ When a schedule has nothing left to ask for, it recommends full runs.
 
 In practice mode on a tracked level, a small label in the bottom-left corner names the anchor to go to next, or tells you to stay where you are. It is never shown in normal mode. You can turn it off in the settings.
 
+On a level with tens of thousands of recorded attempts the label can take a few attempts to follow what you just did. The panel is always up to date.
+
 ## Import earlier history
 
 **Import history** brings in what you did on the level before Engram. It works once per level. If an import fails part way, you can run it again and nothing is imported twice.
@@ -136,7 +138,7 @@ Engram's settings are in Geode's mod list.
 
 - **Interface**: show or hide the practice label.
 - **Recommendations**: the schedule new levels start with, and each schedule's numbers.
-- **Anchors**: how close two starts must be to be one anchor, how many attempts make an anchor, how many days keep an anchor for good, and how long other anchors stay.
+- **Anchors**: how close two starts must be to be one anchor, how many attempts make an anchor, how many visits keep an anchor for good, and how many days of play other anchors stay.
 - **Mastery**: the numbers behind acquired and maintenance.
 - **Flagged attempts**: whether flagged attempts count, and whether frame timing is used to detect speedhacks.
 

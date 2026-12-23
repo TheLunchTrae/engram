@@ -38,7 +38,7 @@ Json thresholds(const Config& config) {
     return Json{
         {"anchor_tolerance_pct", config.anchorTolerancePct},
         {"anchor_min_attempts", config.anchorMinAttempts},
-        {"anchor_min_days", config.anchorMinDays},
+        {"anchor_min_sessions", config.anchorMinSessions},
         {"anchor_fresh_days", config.anchorFreshDays},
         {"count_flagged", config.countFlagged},
         {"acquire_passes", config.acquirePasses},

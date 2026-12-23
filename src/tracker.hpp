@@ -49,10 +49,9 @@ public:
 
     // Follows the level's opt-in. Turning tracking on reads the log and opens
     // it for appending; the first attempt recorded is the next spawn. Turning
-    // it off drops the attempt in progress and closes the log. Returns
-    // whether tracking is on afterwards: it stays off when the log cannot be
-    // read or opened.
-    bool setTracking(bool on);
+    // it off drops the attempt in progress and closes the log. Tracking stays
+    // off when the log cannot be read or opened: ask tracking() afterwards.
+    void setTracking(bool on);
     bool tracking() const { return m_file.isOpen(); }
 
     bool attemptOpen() const { return m_recorder.isOpen(); }
@@ -70,18 +69,22 @@ public:
     const LevelLog& log() const { return m_file.log(); }
     // Appends the records of a history import to the log.
     bool appendImport(const ImportResult& result, const ImportMarker& marker);
-    // Attempts of this visit that could not be written to the log.
+    // Attempts that could not be written since the log was opened.
     int lostAttempts() const { return m_file.lostAttempts(); }
 
-    // Analysed afresh on every call: for the panel.
+    // Analysed afresh on every call, with the settings and the schedule as
+    // they are now: for the panel.
     const Guidance& guidance();
-    // For the practice label at every respawn: refreshed when the log or the
-    // schedule changed, and only as often as its own cost allows, so a long
-    // log cannot slow respawns down. With a log long enough to be throttled,
-    // the label can be one respawn behind.
+    // For the practice label at every respawn. A log short enough to analyse
+    // unnoticed is analysed here whenever it has changed. A longer one is
+    // analysed here once, when there is nothing to show yet; after that
+    // refreshWhileIdle keeps it current and the label can be a few attempts
+    // behind.
     const Guidance& guidanceForLabel();
-    // The level's schedule changed.
-    void invalidate() { m_stale = true; }
+    // Brings the label's guidance up to date, as often as its own cost
+    // allows. For the moment after a death or a completion, when the player
+    // cannot act and a stall goes unnoticed.
+    void refreshWhileIdle();
 
 private:
     void write(const Attempt& attempt);
@@ -99,6 +102,7 @@ private:
 
     std::optional<Guidance> m_guidance;
     bool m_stale = true;
+    std::chrono::steady_clock::duration m_cost{};       // of the last analysis
     std::chrono::steady_clock::time_point m_nextRefresh{};
 };
 

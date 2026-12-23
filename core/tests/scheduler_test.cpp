@@ -10,10 +10,12 @@ using test::LogBuilder;
 
 namespace {
 
-// Anchors at 0, 40 and 70 with no results recorded for any section.
+// Anchors at 0, 40 and 70 with no results recorded for any section. Each was
+// started from in two sessions, so it stays whatever the test adds later.
 LogBuilder threeSections() {
     LogBuilder builder;
-    builder.aborted(40, 40, 3).aborted(70, 70, 3);
+    builder.aborted(40, 40, 2).aborted(70, 70, 2);
+    builder.session("s2").aborted(40, 40, 1).aborted(70, 70, 1).session("s1");
     return builder;
 }
 
@@ -125,6 +127,18 @@ TEST_CASE("interleaved review treats a section never practised as overdue and un
 
     CHECK(pick(1, 0) == 0);
     CHECK(pick(0, 1) == 0);
+}
+
+TEST_CASE("a negative weight counts as none") {
+    // Without results every section weighs the same and the last one wins.
+    // A weight below zero must not turn "near the end" into "near the start".
+    Config config;
+    config.interleaveRun = 0;
+    config.weightCold = 0;
+    config.weightRecency = 0;
+    config.weightEnd = -5;
+
+    CHECK(next(threeSections(), SchedulerMode::Interleaved, config).startAnchor == 2);
 }
 
 TEST_CASE("interleaved review breaks ties toward the end of the level") {

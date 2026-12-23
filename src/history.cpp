@@ -124,9 +124,8 @@ HistorySource findHistory(GJGameLevel* level) {
     return found;
 }
 
-ImportReport importHistory(GJGameLevel* level, const LevelRef& ref) {
-    using Status = ImportReport::Status;
-    if (!level || !ref.valid()) return {Status::Failed, "There is no level to import history for."};
+std::string importHistory(GJGameLevel* level, const LevelRef& ref) {
+    if (!level || !ref.valid()) return "There is no level to import history for.";
 
     // While the level is being played the log is the tracker's. Otherwise
     // the file is opened for this import alone.
@@ -139,16 +138,25 @@ ImportReport importHistory(GJGameLevel* level, const LevelRef& ref) {
     } else if (file.open(logPath(ref))) {
         log = &file.log();
     }
-    if (!log) return {Status::Failed, "Engram's log for this level could not be opened."};
-    if (log->hasImport()) return {Status::AlreadyImported, "History was already imported for this level."};
+    if (!log) return "Engram's log for this level could not be opened.";
+    if (log->hasImport()) return "History was already imported for this level.";
 
     const auto now = nowMs();
-    const HistorySource history = findHistory(level);
+    HistorySource history = findHistory(level);
+    // An import that failed part way is finished from the source it began
+    // with, so that the two sources never end up in one log.
+    if (const auto begun = log->importedSource(); begun && *begun != history.source) {
+        if (*begun == Source::DeathTracker) {
+            return "An earlier import from Death Tracker did not finish, and its file for this level is gone.";
+        }
+        history = {};
+    }
+
     ImportResult result;
     try {
         if (history.source == Source::DeathTracker) {
             const auto text = readFile(history.file);
-            if (!text) return {Status::Failed, "Could not read Death Tracker's file for this level."};
+            if (!text) return "Could not read Death Tracker's file for this level.";
             result = importDeathTracker(*text, ref.id, 0, log->firstLiveMs());
             // Each run gets the local offset of its own date, so daylight
             // saving changes since then do not move it to another day.
@@ -158,14 +166,14 @@ ImportReport importHistory(GJGameLevel* level, const LevelRef& ref) {
         }
     } catch (const std::exception& error) {
         log::error("History import failed: {}", error.what());
-        return {Status::Failed, "The history could not be read."};
+        return "The history could not be read.";
     }
 
     if (!result.ok()) {
         log::error("History import failed: {}", result.error);
-        return {Status::Failed, "Death Tracker's file for this level could not be read."};
+        return "Death Tracker's file for this level could not be read.";
     }
-    if (result.empty()) return {Status::NothingFound, "There is no earlier history to import for this level."};
+    if (result.empty()) return "There is no earlier history to import for this level.";
 
     ImportMarker marker = makeImportMarker(result, history.source, now);
     marker.note = history.source == Source::DeathTracker ? "general.dt" : "GJGameLevel";
@@ -173,10 +181,8 @@ ImportReport importHistory(GJGameLevel* level, const LevelRef& ref) {
     // An import that fails part way leaves no marker, so it can be run again:
     // the log skips the records it already holds.
     const bool written = tracker ? tracker->appendImport(result, marker) : file.appendImport(result, marker);
-    if (!written) {
-        return {Status::Failed, "The history could not be written to Engram's log. You can try again."};
-    }
-    return {Status::Imported, summary(result, history.source)};
+    if (!written) return "The history could not be written to Engram's log. You can try again.";
+    return summary(result, history.source);
 }
 
 } // namespace engram::gd

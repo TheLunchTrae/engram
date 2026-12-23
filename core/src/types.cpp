@@ -52,6 +52,14 @@ std::optional<Source> sourceFromString(std::string_view text) {
     return std::nullopt;
 }
 
+std::optional<Source> LevelLog::importedSource() const {
+    for (const auto& attempt : attempts) {
+        if (attempt.imported()) return attempt.source;
+    }
+    if (!aggregates.empty()) return aggregates.front().source;
+    return std::nullopt;
+}
+
 std::optional<std::int64_t> LevelLog::firstLiveMs() const {
     std::optional<std::int64_t> first;
     for (const auto& attempt : attempts) {

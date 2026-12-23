@@ -5,6 +5,7 @@
 #include <doctest/doctest.h>
 
 #include <cstdint>
+#include <string>
 
 using namespace engram;
 using test::kDay;
@@ -17,6 +18,20 @@ Config config(double tolerance = 0.3, int minAttempts = 3) {
     result.anchorTolerancePct = tolerance;
     result.anchorMinAttempts = minAttempts;
     return result;
+}
+
+// One run from the level start on each of `days` later days: play that uses
+// none of the anchors under test.
+void playOn(LogBuilder& builder, int firstDay, int days) {
+    for (int day = firstDay; day < firstDay + days; ++day) builder.at(day * kDay).died(0, 10);
+}
+
+Attempt imported(double start, std::int64_t timeMs, int tzOffsetMin = 0) {
+    Attempt attempt = test::run(start, start + 5, Outcome::Died, timeMs);
+    attempt.session = "imported";
+    attempt.source = Source::DeathTracker;
+    attempt.tzOffsetMin = tzOffsetMin;
+    return attempt;
 }
 
 } // namespace
@@ -133,43 +148,110 @@ TEST_CASE("too few imported runs from one place are not an anchor") {
     CHECK(discoverAnchors(builder.log, config()).size() == 1);
 }
 
-TEST_CASE("a start used on one day only is an anchor while it is recent") {
+TEST_CASE("a start used in one session is an anchor until enough days of play have followed") {
     LogBuilder builder;
     builder.died(40, 45, 5);
     CHECK(discoverAnchors(builder.log, config()).size() == 2);
 
-    builder.at(2 * kDay).died(0, 10);            // two days on: still recent
+    // A week away changes nothing; three days of play elsewhere do not either.
+    playOn(builder, 7, 3);
     CHECK(discoverAnchors(builder.log, config()).size() == 2);
 
-    builder.at(5 * kDay).died(0, 10);            // the player moved on
+    playOn(builder, 10, 1);                     // the fourth: the player moved on
     CHECK(discoverAnchors(builder.log, config()).size() == 1);
 }
 
-TEST_CASE("a start the player came back to on another day stays an anchor") {
-    LogBuilder builder;
-    builder.died(40, 45, 2).nextDay().died(40, 45, 1);
-    builder.at(60 * kDay).died(0, 10);
+TEST_CASE("a start used in two sessions stays an anchor, whatever the date") {
+    // A session that runs past midnight is still one visit: a practice
+    // checkpoint placed by hand cannot outlive it. The cases differ only in
+    // whether the last start belongs to a second session.
+    for (const bool secondSession : {false, true}) {
+        CAPTURE(secondSession);
+        LogBuilder builder(kDay - 10 * test::kMinute);
+        builder.died(40, 45, 2);
+        if (secondSession) builder.session("s2");
+        builder.at(kDay + 5 * test::kMinute).died(40, 45, 1);
+        playOn(builder, 30, 4);
 
-    const auto anchors = discoverAnchors(builder.log, config());
+        const auto anchors = discoverAnchors(builder.log, config());
 
-    REQUIRE(anchors.size() == 2);
-    CHECK(anchors[1].pct == doctest::Approx(40));
+        CHECK(anchors.size() == (secondSession ? 2u : 1u));
+    }
 }
 
-TEST_CASE("starts that only land near each other on different days do not last") {
+TEST_CASE("starts that only land near each other in different sessions do not last") {
     // Practice checkpoints: within the tolerance of each other, never in the
     // same place twice.
     LogBuilder builder;
-    builder.died(40.0, 45, 3).nextDay().died(40.1, 45, 3).nextDay().died(40.2, 45, 3);
+    builder.died(40.0, 45, 3);
+    builder.session("s2").nextDay().died(40.1, 45, 3);
+    builder.session("s3").nextDay().died(40.2, 45, 3);
     CHECK(discoverAnchors(builder.log, config()).size() == 2);
 
-    builder.at(30 * kDay).died(0, 10);
+    playOn(builder, 30, 4);
     CHECK(discoverAnchors(builder.log, config()).size() == 1);
 }
 
+TEST_CASE("imported attempts have no sessions, so their days stand in") {
+    // The same exact start twice: on one local day, on two local days, and on
+    // one local day that spans midnight in UTC.
+    const std::int64_t beforeMidnight = kDay - 30 * test::kMinute;
+    const std::int64_t afterMidnight = kDay + 30 * test::kMinute;
+    const auto anchorsFor = [&](std::int64_t second, int tzOffsetMin) {
+        LogBuilder builder;
+        builder.log.attempts.push_back(imported(40, beforeMidnight - test::kMinute, tzOffsetMin));
+        builder.log.attempts.push_back(imported(40, beforeMidnight, tzOffsetMin));
+        builder.log.attempts.push_back(imported(40, second, tzOffsetMin));
+        playOn(builder, 30, 4);
+        return discoverAnchors(builder.log, config()).size();
+    };
+
+    CHECK(anchorsFor(beforeMidnight + test::kMinute, 0) == 1);
+    CHECK(anchorsFor(afterMidnight, 0) == 2);
+    CHECK(anchorsFor(afterMidnight, -60) == 1);
+}
+
+TEST_CASE("flagged attempts are not days of play unless they are counted") {
+    LogBuilder builder;
+    builder.died(40, 45, 5);
+    playOn(builder, 1, 4);
+    for (auto& attempt : builder.log.attempts) {
+        if (attempt.startPct == 0) attempt.noclip = true;
+    }
+    Config counting = config();
+    counting.countFlagged = true;
+
+    CHECK(discoverAnchors(builder.log, config()).size() == 2);
+    CHECK(discoverAnchors(builder.log, counting).size() == 1);
+}
+
+TEST_CASE("one attempt with a wrong clock does not expire the anchors in use") {
+    LogBuilder builder;
+    builder.at(400 * kDay).died(0, 10);         // logged with the clock a year ahead
+    builder.at(kDay).died(40, 45, 5);
+
+    CHECK(discoverAnchors(builder.log, config()).size() == 2);
+}
+
+TEST_CASE("a start keeps the anchor it counts for alive") {
+    // 40.28 lies within the tolerance of both anchors and snaps to the one at
+    // 40.5, whose own starts are four days of play old by the end.
+    LogBuilder builder;
+    builder.died(40.0, 45, 3).session("s2").died(40.0, 45, 2).session("s1");
+    builder.died(40.5, 45, 3);
+    for (int day = 1; day <= 4; ++day) builder.at(day * kDay).died(40.28, 45, 1);
+
+    const auto anchors = discoverAnchors(builder.log, config());
+
+    REQUIRE(anchors.size() == 3);
+    CHECK(anchors[2].pct == doctest::Approx(40.5));
+    CHECK(anchors[2].support == 7);
+}
+
 TEST_CASE("practice checkpoints scattered over many days do not pile up as anchors") {
-    // Two months of practice: every day a dozen checkpoints in new places,
-    // four deaths from each, and a few runs from one start position.
+    // Two months of practice: every day a visit with a dozen checkpoints in
+    // new places, four deaths from each, and a few runs from one start
+    // position.
     LogBuilder builder;
     std::uint32_t state = 12345;
     const auto scattered = [&state] {
@@ -177,7 +259,7 @@ TEST_CASE("practice checkpoints scattered over many days do not pile up as ancho
         return 1.0 + static_cast<double>(state >> 8) / static_cast<double>(1u << 24) * 97.0;
     };
     for (int day = 0; day < 60; ++day) {
-        builder.at(day * kDay);
+        builder.at(day * kDay).session("visit " + std::to_string(day));
         builder.died(50, 55, 3);
         for (int checkpoint = 0; checkpoint < 12; ++checkpoint) {
             const double start = scattered();
@@ -189,7 +271,7 @@ TEST_CASE("practice checkpoints scattered over many days do not pile up as ancho
     const auto during = discoverAnchors(builder.log, config());
     CHECK(during.size() <= 2 + 4 * 12);
 
-    builder.at(70 * kDay).died(0, 10);
+    playOn(builder, 70, 4);
     const auto after = discoverAnchors(builder.log, config());
     REQUIRE(after.size() == 2);
     CHECK(after[1].pct == doctest::Approx(50));

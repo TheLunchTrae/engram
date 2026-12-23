@@ -4,6 +4,9 @@
 
 #include <cstdint>
 #include <fstream>
+#include <iterator>
+#include <optional>
+#include <string>
 #include <system_error>
 
 namespace engram {
@@ -42,12 +45,29 @@ std::map<std::string, LevelPrefs, std::less<>> parse(const Json& root) {
     return levels;
 }
 
+// Moves a file that was read and not understood out of the way, next to
+// itself, under a name no earlier one holds.
 bool setAside(const std::filesystem::path& path) {
+    for (int attempt = 1; attempt <= 100; ++attempt) {
+        auto aside = path;
+        aside += attempt == 1 ? ".corrupt" : ".corrupt." + std::to_string(attempt);
+        std::error_code error;
+        if (std::filesystem::exists(aside, error) || error) continue;
+        std::filesystem::rename(path, aside, error);
+        return !error;
+    }
+    return false;
+}
+
+// The file's content, or nothing when it cannot be read.
+std::optional<std::string> readAll(const std::filesystem::path& path) {
     std::error_code error;
-    auto aside = path;
-    aside += ".corrupt";
-    std::filesystem::rename(path, aside, error);
-    return !error;
+    if (!std::filesystem::is_regular_file(path, error)) return std::nullopt;
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return std::nullopt;
+    std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (in.bad()) return std::nullopt;
+    return content;
 }
 
 } // namespace
@@ -57,18 +77,20 @@ PrefsStore PrefsStore::load(const std::filesystem::path& path) {
     store.m_path = path;
 
     std::error_code error;
-    if (!std::filesystem::exists(path, error) && !error) return store;
+    const auto status = std::filesystem::status(path, error);
+    if (status.type() == std::filesystem::file_type::not_found) return store;
 
-    Json root;
-    {
-        std::ifstream in(path, std::ios::binary);
-        if (in) root = Json::parse(in, nullptr, false);
+    // Saving replaces the file, so a store that could not take the file's
+    // choices in, or move it out of the way, never saves.
+    const auto content = readAll(path);
+    if (!content) {
+        store.m_path.clear();
+        return store;
     }
+    const Json root = Json::parse(*content, nullptr, false);
     if (understood(root)) {
         store.m_levels = parse(root);
     } else if (!setAside(path)) {
-        // The file is neither readable nor movable. Saving would replace it,
-        // so this store never saves.
         store.m_path.clear();
     }
     return store;
