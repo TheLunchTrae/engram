@@ -64,11 +64,21 @@ Engram is not on the Geode index. It is installed from a package file: the one a
 
 1. In a pull request, set `version` in `mod.json` and add a section for it at the top of `changelog.md`, under a heading that is `# ` and the version exactly as `mod.json` has it. Merge the pull request.
 2. Install the `geode-build-win` artifact of the CI run on the merged commit, and make the [in-game checks](in-game-checks.md) with it. CI cannot make them.
-3. Tag that commit with the version and push the tag:
+3. Fetch that commit, tag it with the version, and push the tag:
 
    ```sh
+   git fetch origin
    git tag v0.1.0 <commit>
    git push origin v0.1.0
    ```
 
-The tag starts both gates again. When they pass, the `Release` job publishes a GitHub release with the package and the version's changelog section. It fails and publishes nothing when the tag differs from the version in `mod.json`, or when `changelog.md` has no text for that version. To correct a tag that failed, delete it, fix the files, and tag the new commit.
+The tag starts both gates again. When they pass, the `Release` job publishes a GitHub release with the package and the version's changelog section. A version with a hyphen, such as `v0.2.0-beta.1`, is published as a prerelease, which the latest-release link skips.
+
+The job fails and publishes nothing when the tagged commit is not on `main`, when the tag differs from the version in `mod.json`, or when `changelog.md` has no text for that version. To correct such a tag, delete it in both places, fix the files in a pull request, and tag the merged commit:
+
+```sh
+git push --delete origin v0.1.0
+git tag -d v0.1.0
+```
+
+When a job fails for a reason outside the repository, such as a download that did not finish, re-run the failed jobs instead.

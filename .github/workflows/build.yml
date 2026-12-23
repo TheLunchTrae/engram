@@ -53,14 +53,21 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Check the version and take its changelog section
+        with:
+          # The whole history, to see whether the tagged commit is on main.
+          fetch-depth: 0
+      - name: Check the commit and the version, and take the changelog section
         run: |
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::The tagged commit is not on main."
+            exit 1
+          fi
           version=$(jq -r .version mod.json)
           if [ "$GITHUB_REF_NAME" != "$version" ]; then
             echo "::error file=mod.json::The tag is $GITHUB_REF_NAME, but the version in mod.json is $version."
             exit 1
           fi
-          awk -v heading="# $version" '/^# / { wanted = ($0 == heading); next } wanted' changelog.md > "$RUNNER_TEMP/notes.md"
+          awk -v heading="# $version" '/^# v[0-9]/ { wanted = ($0 == heading); next } wanted' changelog.md > "$RUNNER_TEMP/notes.md"
           if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
             echo "::error file=changelog.md::changelog.md has no text under the heading \"# $version\"."
             exit 1
@@ -75,5 +82,6 @@ jobs:
         run: >-
           gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/package/thelunchtrae.engram.geode"
           --verify-tag
+          --prerelease=${{ contains(github.ref_name, '-') }}
           --title "Engram $GITHUB_REF_NAME"
           --notes-file "$RUNNER_TEMP/notes.md"
