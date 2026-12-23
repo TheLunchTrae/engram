@@ -204,16 +204,20 @@ void Installer::onDownloaded(std::size_t mod, const Release& release, const web:
     m_downloadRequest.reset();
 
     std::optional<std::string> error;
+    bool withdrawn = false;
     try {
         // The player may have uninstalled the mod in Geode since asking for
         // it. The session then takes the download as withdrawn.
         this->readGeode();
-        if (!m_session.downloadWithdrawn()) error = this->installPackage(mod, release, response);
+        withdrawn = m_session.downloadWithdrawn();
+        if (!withdrawn) error = this->installPackage(mod, release, response);
     } catch (const std::exception& thrown) {
         error = "The package could not be installed.";
         log::error("Installing {} failed: {}", release.tag, thrown.what());
     }
-    if (error) {
+    if (withdrawn) {
+        log::info("{} was not installed: the mod was uninstalled while it downloaded", release.tag);
+    } else if (error) {
         log::warn("{} was not installed: {}", release.tag, *error);
     } else {
         log::info("Installed {}", release.tag);
@@ -239,9 +243,14 @@ std::optional<std::string> Installer::installPackage(
 
     // The package replaces the one Geode loaded the mod from, whatever its
     // file name, so that the folder never holds two packages of one mod.
-    asp::fs::Path package = dirs::getModsDir() / fmt::format("{}.geode", managed.id);
+    // Only a package in the mods folder is replaced: for a mod that Geode
+    // installed from a file since the game started, Geode reports that file,
+    // which is elsewhere, and not its copy in the folder.
+    const asp::fs::Path mods = dirs::getModsDir();
+    asp::fs::Path package = mods / fmt::format("{}.geode", managed.id);
     if (auto* loaded = Loader::get()->getInstalledMod(managed.id)) {
-        if (const asp::fs::Path from = loaded->getPackagePath(); !from.empty()) package = from;
+        const asp::fs::Path from = loaded->getPackagePath();
+        if (const auto folder = from.parent(); folder && folder->equivalent(mods)) package = from;
     }
     // Written next to its final place, under a name the game does not load,
     // so that the package in use is replaced only by one that passed every

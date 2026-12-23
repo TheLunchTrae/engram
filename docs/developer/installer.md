@@ -57,7 +57,7 @@ A version with a suffix comes before the same numbers without one, so `v1.2.0` r
 - **Declined version**: **Not now** declines the version of each startup offer. A declined version stays in the list and can be installed from there.
 - **Unfit version**: a package that does not fit the running game. Its version is not brought up either, until Geode or the game is another version.
 - **Presence**: what the installer remembers of a mod from one run of the game to the next: never seen installed, installed, or removed. A mod that was installed and whose package is gone was removed by the player. A removed mod is not a startup offer, whatever its version. Installing it again, from the list or by hand, makes it installed. A package that Geode cannot read is not a removal: the mod counts as not installed and is offered.
-- **Withdrawn download**: a mod that is uninstalled after its download was asked for is not installed. A download that is waiting is dropped, and one that is running ends as failed.
+- **Withdrawn download**: a mod that Geode had a package of, readable or not, and that is uninstalled after its download was asked for, is not installed. A download that is waiting is dropped, and one that is running ends as failed.
 - **Disabled**: Geode reports the mod as disabled. Its updates are offered like any other, and installing one leaves it disabled.
 - **Check**: not run, running, done or failed. A failed check keeps the offers that the check before it found.
 - **Downloads**: one at a time, in the order they were asked for. A mod is idle, queued, downloading or failed, and a failed one can be asked for again. A new check forgets a failure once it offers a different release.
@@ -66,8 +66,6 @@ A version with a suffix comes before the same numbers without one, so `v1.2.0` r
 
 ## Installing a package
 
-`Installer::installPackage` has the whole package in memory when it starts. It takes these steps in order, and a package that fails one of the first three is deleted and reported in the list:
-
 `Installer::installPackage` has the whole package in memory when it starts. Before it, the installer reads Geode's state again, and a withdrawn download ends there. The function takes these steps in order, and a package that fails one is deleted and reported in the list:
 
 1. The size and the SHA-256 of the download match what the list of releases gave (`downloadProblem` in the core).
@@ -75,7 +73,7 @@ A version with a suffix comes before the same numbers without one, so `v1.2.0` r
 3. Geode reads the package (`ModMetadata::createFromGeodeFile`) without errors, its `mod.json` holds the ID of the mod that was asked for and the version of the release (`packageProblem` in the core), and its Geometry Dash and Geode versions fit the running game (`checkTargetVersions`).
 4. The file is renamed to its final name, which replaces the package that is there.
 
-The final place is the package Geode loaded the mod from (`Mod::getPackagePath`), whatever its file name, and `<id>.geode` in Geode's mods folder for a mod Geode does not have. Geode loads every file in the folder whose name ends in `.geode`, and of two packages with one ID it loads the first and reports the second as a problem (`Loader::Impl::queueMods`), so an update must not leave a second file.
+The final place is the package Geode loaded the mod from (`Mod::getPackagePath`), whatever its file name, when that package is in Geode's mods folder. Otherwise it is `<id>.geode` in that folder. That covers a mod Geode does not have, and a mod that Geode installed from a file since the game started: Geode copies such a file into the folder, under that name when no file has it, and reports the file it copied from (`Loader::Impl::installModManuallyFromFile`). The installer writes nowhere outside the mods folder. Geode loads every file in the folder whose name ends in `.geode`, and of two packages with one ID it loads the first and reports the second as a problem (`Loader::Impl::queueMods`), so an update must not leave a second file.
 
 The package in use is replaced only by one that passed every step.
 

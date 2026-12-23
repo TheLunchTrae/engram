@@ -178,6 +178,9 @@ private:
     std::vector<std::optional<Version>> m_declined;
     std::vector<std::optional<Version>> m_unfit;
     std::vector<Presence> m_presence;
+    // Whether Geode had a package of the mod, readable or not, at its last
+    // report.
+    std::vector<bool> m_hasPackage;
     std::vector<Release> m_releases;
     std::deque<std::size_t> m_queue;
     std::optional<std::size_t> m_downloading;

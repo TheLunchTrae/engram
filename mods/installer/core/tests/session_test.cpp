@@ -413,6 +413,57 @@ TEST_CASE("uninstalling a mod withdraws the download that was asked for before")
     }
 }
 
+TEST_CASE("a download is withdrawn only for a mod that Geode had a package of") {
+    Session session(kMods);
+
+    SUBCASE("a mod that was never there keeps downloading while Geode reports nothing") {
+        session.setInstalled(kMain, std::nullopt);
+        check(session, {release(kMain, "v1.0.0")});
+        REQUIRE(session.request(kMain));
+        REQUIRE(session.startNext() == kMain);
+
+        session.setInstalled(kMain, std::nullopt);
+        CHECK_FALSE(session.downloadWithdrawn());
+    }
+    SUBCASE("an unreadable package that is uninstalled withdraws the download") {
+        session.setUnreadable(kMain);
+        check(session, {release(kMain, "v1.0.0")});
+        REQUIRE(session.request(kMain));
+        REQUIRE(session.startNext() == kMain);
+
+        session.setInstalled(kMain, std::nullopt);
+        CHECK(session.downloadWithdrawn());
+    }
+}
+
+TEST_CASE("a second update of a mod is withdrawn when the mod is uninstalled") {
+    Session session(kMods);
+    session.setInstalled(kMain, Installed{version("v1.0.0")});
+    check(session, {release(kMain, "v1.1.0")});
+    REQUIRE(session.request(kMain));
+    REQUIRE(session.startNext() == kMain);
+    session.finishDownload(std::nullopt);
+    check(session, {release(kMain, "v1.2.0")});
+    REQUIRE(session.request(kMain));
+
+    SUBCASE("while it waits") {
+        const unsigned before = session.revision();
+        session.setInstalled(kMain, std::nullopt);
+        CHECK(session.entries()[kMain].activity == Session::Activity::None);
+        CHECK_FALSE(session.startNext().has_value());
+        CHECK(session.revision() != before);
+    }
+    SUBCASE("while it downloads") {
+        REQUIRE(session.startNext() == kMain);
+        session.setInstalled(kMain, std::nullopt);
+        CHECK(session.downloadWithdrawn());
+
+        session.finishDownload(std::nullopt);
+        CHECK(session.entries()[kMain].activity == Session::Activity::Failed);
+        CHECK(session.entries()[kMain].installed == version("v1.1.0"));
+    }
+}
+
 TEST_CASE("a mod that is taken out while it is up to date is offered in the list at once") {
     Session session(kMods);
     session.setInstalled(kMain, Installed{version("v1.0.0")});

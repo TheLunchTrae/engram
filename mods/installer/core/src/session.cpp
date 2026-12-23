@@ -18,7 +18,7 @@ Presence parsePresence(std::string_view name) {
 }
 
 Session::Session(std::span<const ManagedMod> mods)
-    : m_declined(mods.size()), m_unfit(mods.size()), m_presence(mods.size(), Presence::Unknown) {
+    : m_declined(mods.size()), m_unfit(mods.size()), m_presence(mods.size(), Presence::Unknown), m_hasPackage(mods.size(), false) {
     m_entries.reserve(mods.size());
     for (const ManagedMod& mod : mods) {
         Entry entry;
@@ -51,6 +51,20 @@ void Session::report(std::size_t mod, std::optional<Installed> installed, bool g
     Entry& entry = m_entries[mod];
     const bool disabled = installed && !installed->enabled;
 
+    // The player took the mod out: a download of it that was asked for
+    // before must not put it back.
+    const bool had = m_hasPackage[mod];
+    m_hasPackage[mod] = !gone;
+    if (had && gone) {
+        if (entry.activity == Activity::Queued) {
+            std::erase(m_queue, mod);
+            entry.activity = Activity::None;
+            ++m_revision;
+        } else if (entry.activity == Activity::Downloading) {
+            m_withdrawn = true;
+        }
+    }
+
     if (entry.restartPending) {
         if (!installed || entry.disabled == disabled) return;
         entry.disabled = disabled;
@@ -67,17 +81,6 @@ void Session::report(std::size_t mod, std::optional<Installed> installed, bool g
         presence = Presence::Removed;
     }
     if (entry.installed == version && entry.disabled == disabled && presence == before) return;
-
-    // The player took the mod out: a download of it that was asked for
-    // before must not put it back.
-    if (gone && entry.installed) {
-        if (entry.activity == Activity::Queued) {
-            std::erase(m_queue, mod);
-            entry.activity = Activity::None;
-        } else if (entry.activity == Activity::Downloading) {
-            m_withdrawn = true;
-        }
-    }
 
     entry.installed = version;
     entry.disabled = disabled;
