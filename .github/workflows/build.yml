@@ -3,8 +3,15 @@ name: Build
 on:
   workflow_dispatch:
     inputs:
+      mod:
+        description: Mod to release. A run builds every mod whichever is chosen
+        type: choice
+        options:
+          - engram
+          - installer
+        default: engram
       release:
-        description: Tag this commit with the version in mod.json and publish a release
+        description: Tag this commit with the mod's version and publish a release
         type: boolean
         default: false
   push:
@@ -23,12 +30,14 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  mod:
-    name: Windows mod
+  mods:
+    name: Windows mods
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # One configure in the repository root builds every mod in mods/, and
+      # the artifact holds each mod's package.
       - uses: geode-sdk/build-geode-mod-docker@c408640f78711808b73a006dde93ecde6b9e207b # v1.2.2
         with:
           target: win
@@ -39,7 +48,7 @@ jobs:
   release:
     name: Release
     if: github.event_name == 'workflow_dispatch' && inputs.release
-    needs: mod
+    needs: mods
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -53,33 +62,55 @@ jobs:
       - name: Check the branch, the version and the changelog, then publish
         env:
           GH_TOKEN: ${{ github.token }}
+          MOD: ${{ inputs.mod }}
         run: |
           if [ "$GITHUB_REF" != refs/heads/main ]; then
             echo "::error::A release is made from main. This run is on $GITHUB_REF_NAME."
             exit 1
           fi
-          version=$(jq -r .version mods/engram/mod.json)
+          manifest="mods/$MOD/mod.json"
+          changelog="mods/$MOD/changelog.md"
+          if ! [[ $MOD =~ ^[a-z0-9-]+$ ]] || [ ! -f "$manifest" ]; then
+            echo "::error::There is no mod named \"$MOD\" in mods/."
+            exit 1
+          fi
+          version=$(jq -r .version "$manifest")
           # The suffixes are the ones Geode's version parser reads.
           if ! [[ $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|prerelease|pr)(\.[0-9]+)?)?$ ]]; then
-            echo "::error file=mods/engram/mod.json::The version in mod.json is \"$version\". A release needs one such as v1.2.3 or v1.2.3-beta.1."
+            echo "::error file=$manifest::The version in $manifest is \"$version\". A release needs one such as v1.2.3 or v1.2.3-beta.1."
             exit 1
           fi
-          tag=$(git ls-remote --tags origin "refs/tags/$version")
-          if [ -n "$tag" ]; then
-            echo "::error file=mods/engram/mod.json::The tag $version exists already. Set the next version in mod.json."
+          package="$RUNNER_TEMP/package/$(jq -r .id "$manifest").geode"
+          if [ ! -f "$package" ]; then
+            echo "::error::The build has no package named $(basename "$package")."
             exit 1
           fi
-          awk -v heading="# $version" '/^# v[0-9]/ { wanted = ($0 == heading); next } wanted' mods/engram/changelog.md > "$RUNNER_TEMP/notes.md"
+          # Each mod has its own tags, so two mods can be at the same version.
+          tag="$MOD-$version"
+          existing=$(git ls-remote --tags origin "refs/tags/$tag")
+          if [ -n "$existing" ]; then
+            echo "::error file=$manifest::The tag $tag exists already. Set the next version in $manifest."
+            exit 1
+          fi
+          awk -v heading="# $version" '/^# v[0-9]/ { wanted = ($0 == heading); next } wanted' "$changelog" > "$RUNNER_TEMP/notes.md"
           if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
-            echo "::error file=mods/engram/changelog.md::changelog.md has no text under the heading \"# $version\"."
+            echo "::error file=$changelog::$changelog has no text under the heading \"# $version\"."
             exit 1
           fi
           case "$version" in
             *-*) prerelease=true ;;
             *) prerelease=false ;;
           esac
-          gh release create "$version" "$RUNNER_TEMP/package/thelunchtrae.engram.geode" \
+          # The installer is the package a player downloads by hand, so the
+          # repository's latest release is always one of the installer's.
+          if [ "$MOD" = installer ] && [ "$prerelease" = false ]; then
+            latest=true
+          else
+            latest=false
+          fi
+          gh release create "$tag" "$package" \
             --target "$GITHUB_SHA" \
             --prerelease="$prerelease" \
-            --title "Engram $version" \
+            --latest="$latest" \
+            --title "$(jq -r .name "$manifest") $version" \
             --notes-file "$RUNNER_TEMP/notes.md"
