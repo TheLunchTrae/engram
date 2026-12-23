@@ -1,0 +1,100 @@
+#pragma once
+
+#include "level.hpp"
+
+#include <engram/analysis.hpp>
+#include <engram/config.hpp>
+#include <engram/import.hpp>
+#include <engram/log.hpp>
+#include <engram/recorder.hpp>
+#include <engram/scheduler.hpp>
+
+#include <chrono>
+#include <optional>
+#include <string>
+
+namespace engram::gd {
+
+// What the panel and the practice label show for a level.
+struct Guidance {
+    Config config;
+    SchedulerMode mode = SchedulerMode::Blocked;
+    Analysis analysis;
+    Recommendation recommendation;
+};
+
+// Analyses a log with the current settings and the level's own schedule.
+// `levelLength` is the level's length in world units when known.
+Guidance computeGuidance(const LevelLog& log, const LevelRef& level, std::optional<double> levelLength);
+
+// The newest level length an attempt in the log recorded.
+std::optional<double> loggedLevelLength(const LevelLog& log);
+
+// One visit to a level: the session, its log and the attempt in progress.
+// The play layer owns it and tells it what happened; it draws nothing and
+// never touches the game.
+class Tracker {
+public:
+    // The tracker of the level being played, if there is one.
+    static Tracker* active();
+
+    explicit Tracker(LevelRef level);
+    ~Tracker();
+    Tracker(const Tracker&) = delete;
+    Tracker& operator=(const Tracker&) = delete;
+
+    const LevelRef& level() const { return m_level; }
+    const std::string& session() const { return m_session; }
+    std::optional<double> levelLength() const { return m_levelLength; }
+
+    // Follows the level's opt-in. Turning tracking on reads the log and opens
+    // it for appending; the first attempt recorded is the next spawn. Turning
+    // it off drops the attempt in progress and closes the log. Returns
+    // whether tracking is on afterwards: it stays off when the log cannot be
+    // opened.
+    bool setTracking(bool on);
+    bool tracking() const { return m_tracking; }
+
+    bool attemptOpen() const { return m_recorder.isOpen(); }
+    void spawn(Mode mode, Position at, double levelLength);
+    void died(Position at);
+    void completed(Position at);
+    void aborted(Position at);
+    void flagSpeedhack();
+    void flagNoclip();
+    bool speedhackFlagged() const { return m_speedhack; }
+
+    const LevelLog& log() const { return m_log; }
+    // Appends the records of a history import to the log.
+    bool appendImport(const ImportResult& result, const ImportMarker& marker);
+
+    // Analysed afresh on every call: for the panel.
+    const Guidance& guidance();
+    // For the practice label at every respawn: refreshed when the log or the
+    // schedule changed, and only as often as its own cost allows, so a long
+    // log cannot slow respawns down.
+    const Guidance& guidanceForLabel();
+    // The level's schedule changed.
+    void invalidate() { m_stale = true; }
+
+private:
+    void write(const Attempt& attempt);
+    void refresh();
+
+    LevelRef m_level;
+    std::string m_session;
+    std::optional<double> m_levelLength;
+    bool m_tracking = false;
+    bool m_speedhack = false;
+    bool m_writeFailed = false;
+
+    LevelLog m_log;
+    LogWriter m_writer;
+    AttemptRecorder m_recorder;
+
+    std::optional<Guidance> m_guidance;
+    bool m_stale = true;
+    std::chrono::steady_clock::time_point m_nextRefresh{};
+};
+
+} // namespace engram::gd

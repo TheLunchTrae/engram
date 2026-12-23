@@ -1,0 +1,192 @@
+{
+	"geode": "6.1.0",
+	"gd": {
+		"win": "2.2091"
+	},
+	"id": "thelunchtrae.engram",
+	"name": "Engram",
+	"version": "v0.1.0",
+	"developer": "TheLunchTrae",
+	"description": "Learns a level by sections and recommends what to practise next",
+	"tags": ["gameplay", "utility", "offline"],
+	"links": {
+		"source": "https://github.com/TheLunchTrae/engram"
+	},
+	"dependencies": {
+		"geode.node-ids": ">=v1.23.0"
+	},
+	"settings": {
+		"interface-title": {
+			"type": "title",
+			"name": "Interface"
+		},
+		"show-practice-label": {
+			"type": "bool",
+			"name": "Show next anchor in practice mode",
+			"description": "Shows a small label naming the anchor to practise from next. It appears in practice mode on tracked levels only, never in normal mode.",
+			"default": true
+		},
+		"scheduler-title": {
+			"type": "title",
+			"name": "Recommendations"
+		},
+		"scheduler-mode": {
+			"type": "string",
+			"name": "Default schedule",
+			"description": "The schedule a level uses until you pick one for it in the Engram panel.\n<cy>Blocked</c>: one section at a time, in level order.\n<cy>Interleaved review</c>: mixes learned sections, favouring weak, stale and late ones.\n<cy>Backward chain</c>: runs to the end whose start moves back one anchor when stable.\n<cy>Growing windows</c>: every window of one section, then two, and so on.",
+			"default": "Blocked",
+			"one-of": ["Blocked", "Interleaved review", "Backward chain", "Growing windows"]
+		},
+		"stable-passes": {
+			"type": "int",
+			"name": "Backward chain: passes to move back",
+			"description": "A run to the end is stable after this many passes in its recent attempts.",
+			"default": 3,
+			"min": 1,
+			"max": 20
+		},
+		"stable-window": {
+			"type": "int",
+			"name": "Backward chain: recent attempts",
+			"description": "How many recent attempts of a run to the end are looked at.",
+			"default": 5,
+			"min": 1,
+			"max": 50
+		},
+		"window-passes": {
+			"type": "int",
+			"name": "Growing windows: passes per window",
+			"description": "Passes that finish one window.",
+			"default": 1,
+			"min": 1,
+			"max": 20
+		},
+		"interleave-run": {
+			"type": "int",
+			"name": "Interleaved review: attempts before moving on",
+			"description": "After this many attempts in a row from one anchor, interleaved review picks a different section.",
+			"default": 3,
+			"min": 1,
+			"max": 20
+		},
+		"weight-cold": {
+			"type": "float",
+			"name": "Interleaved review: weight of low cold rate",
+			"default": 0.5,
+			"min": 0,
+			"max": 1
+		},
+		"weight-recency": {
+			"type": "float",
+			"name": "Interleaved review: weight of time since practice",
+			"default": 0.3,
+			"min": 0,
+			"max": 1
+		},
+		"weight-end": {
+			"type": "float",
+			"name": "Interleaved review: weight of closeness to the end",
+			"default": 0.2,
+			"min": 0,
+			"max": 1
+		},
+		"recency-half-life-days": {
+			"type": "float",
+			"name": "Interleaved review: days until a section counts as half stale",
+			"default": 2,
+			"min": 0.1,
+			"max": 60
+		},
+		"anchors-title": {
+			"type": "title",
+			"name": "Anchors"
+		},
+		"anchor-merge-distance": {
+			"type": "float",
+			"name": "Anchor merge distance (blocks)",
+			"description": "Attempts that start within this many blocks of each other belong to one anchor. A checkpoint placed again a little earlier or later stays the same anchor.",
+			"default": 3,
+			"min": 0.5,
+			"max": 30
+		},
+		"anchor-min-attempts": {
+			"type": "int",
+			"name": "Attempts that make an anchor",
+			"description": "A start position becomes an anchor once this many attempts have started there.",
+			"default": 3,
+			"min": 1,
+			"max": 50
+		},
+		"mastery-title": {
+			"type": "title",
+			"name": "Mastery"
+		},
+		"acquire-passes": {
+			"type": "int",
+			"name": "Acquired: passes",
+			"description": "A section is acquired after this many passes in its recent attempts.",
+			"default": 5,
+			"min": 1,
+			"max": 100
+		},
+		"acquire-window": {
+			"type": "int",
+			"name": "Acquired: recent attempts",
+			"default": 10,
+			"min": 1,
+			"max": 100
+		},
+		"cold-attempts-per-day": {
+			"type": "int",
+			"name": "Cold attempts per day",
+			"description": "The first attempts at a section on each calendar day are its cold attempts.",
+			"default": 3,
+			"min": 1,
+			"max": 20
+		},
+		"cold-passes-per-day": {
+			"type": "int",
+			"name": "Maintenance: cold passes per day",
+			"default": 2,
+			"min": 1,
+			"max": 20
+		},
+		"cold-days": {
+			"type": "int",
+			"name": "Maintenance: days with enough cold passes",
+			"default": 2,
+			"min": 1,
+			"max": 14
+		},
+		"warm-passes": {
+			"type": "int",
+			"name": "Maintenance: warm passes",
+			"default": 8,
+			"min": 1,
+			"max": 100
+		},
+		"warm-window": {
+			"type": "int",
+			"name": "Maintenance: recent attempts",
+			"default": 10,
+			"min": 1,
+			"max": 100
+		},
+		"integrity-title": {
+			"type": "title",
+			"name": "Flagged attempts"
+		},
+		"count-flagged": {
+			"type": "bool",
+			"name": "Count speedhack and noclip attempts",
+			"description": "Attempts made with a speedhack or noclip are always logged with a flag. Turn this on to let them count towards statistics and mastery too.",
+			"default": false
+		},
+		"detect-speedhack-timing": {
+			"type": "bool",
+			"name": "Detect speedhacks from frame timing",
+			"description": "Compares game time with real time to spot speedhacks that do not announce themselves. Turn it off if clean attempts are being flagged.",
+			"default": true
+		}
+	}
+}
