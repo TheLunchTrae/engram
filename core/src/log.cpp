@@ -3,8 +3,12 @@
 #include "records.hpp"
 
 #include <cmath>
+#include <cstdint>
 #include <fstream>
 #include <istream>
+#include <system_error>
+#include <unordered_set>
+#include <vector>
 
 namespace engram {
 
@@ -17,94 +21,153 @@ double rounded(double value, double scale) {
 double pct(double value) { return rounded(value, 1e4); }
 double pos(double value) { return rounded(value, 1e2); }
 
-template <class T>
-bool read(const Json& json, const char* key, T& out) {
-    const auto it = json.find(key);
-    if (it == json.end() || it->is_null()) return false;
-    try {
-        out = it->get<T>();
-        return true;
-    } catch (const Json::exception&) {
-        return false;
-    }
-}
+// Later than any real attempt, and small enough that arithmetic on times and
+// calendar days cannot overflow.
+constexpr std::int64_t kMaxTimeMs = 32'503'680'000'000;     // the year 3000
+constexpr std::int64_t kMaxTzOffsetMin = 24 * 60;
+constexpr std::int64_t kMaxCount = 1'000'000'000;
+constexpr double kMaxPosition = 1e12;
 
-bool readOptional(const Json& json, const char* key, std::optional<double>& out) {
-    double value = 0;
-    if (!read(json, key, value)) return false;
-    out = value;
-    return true;
-}
+// Reads the fields of one record. A field that is absent keeps its default; a
+// field of the wrong type or outside its range spoils the record, and so does
+// a required field that is absent.
+class Record {
+public:
+    explicit Record(const Json& json) : m_json(json) {}
+    bool ok() const { return m_ok; }
+
+    template <class Int>
+    void integer(const char* key, Int& out, std::int64_t low, std::int64_t high, bool required = false) {
+        const Json* value = find(key, required);
+        if (!value) return;
+        // Unsigned values past the signed range would wrap.
+        if (!value->is_number_integer()
+            || (value->is_number_unsigned() && value->get<std::uint64_t>() > static_cast<std::uint64_t>(high))) {
+            m_ok = false;
+            return;
+        }
+        const auto number = value->get<std::int64_t>();
+        if (number < low || number > high) {
+            m_ok = false;
+            return;
+        }
+        out = static_cast<Int>(number);
+    }
+
+    void number(const char* key, double& out, double low, double high, bool required = false) {
+        const Json* value = find(key, required);
+        if (!value) return;
+        if (!value->is_number()) {
+            m_ok = false;
+            return;
+        }
+        const double number = value->get<double>();
+        // Written this way round so that NaN fails too.
+        if (!(number >= low && number <= high)) {
+            m_ok = false;
+            return;
+        }
+        out = number;
+    }
+
+    void number(const char* key, std::optional<double>& out, double low, double high) {
+        if (!find(key, false)) return;
+        double value = 0;
+        const bool wasOk = m_ok;
+        number(key, value, low, high);
+        if (wasOk && m_ok) out = value;
+    }
+
+    void flag(const char* key, bool& out) {
+        const Json* value = find(key, false);
+        if (!value) return;
+        if (!value->is_boolean()) {
+            m_ok = false;
+            return;
+        }
+        out = value->get<bool>();
+    }
+
+    void text(const char* key, std::string& out, bool required = false) {
+        const Json* value = find(key, required);
+        if (!value) return;
+        if (!value->is_string()) {
+            m_ok = false;
+            return;
+        }
+        out = value->get<std::string>();
+    }
+
+    template <class Enum>
+    void named(const char* key, Enum& out, std::optional<Enum> (*parse)(std::string_view), bool required = false) {
+        std::string name;
+        if (!find(key, required)) return;
+        text(key, name);
+        if (!m_ok) return;
+        if (const auto parsed = parse(name)) out = *parsed;
+        else m_ok = false;
+    }
+
+private:
+    const Json* find(const char* key, bool required) {
+        const auto it = m_json.find(key);
+        if (it == m_json.end() || it->is_null()) {
+            if (required) m_ok = false;
+            return nullptr;
+        }
+        return &*it;
+    }
+
+    const Json& m_json;
+    bool m_ok = true;
+};
 
 bool decodeAttempt(const Json& json, Attempt& out) {
-    std::string mode, outcome, source;
-    if (!read(json, "start_pct", out.startPct) || !read(json, "end_pct", out.endPct)) return false;
-    if (!read(json, "outcome", outcome)) return false;
-    const auto parsedOutcome = outcomeFromString(outcome);
-    if (!parsedOutcome) return false;
-    out.outcome = *parsedOutcome;
-
-    if (read(json, "mode", mode)) {
-        const auto parsed = modeFromString(mode);
-        if (!parsed) return false;
-        out.mode = *parsed;
-    }
-    if (read(json, "source", source)) {
-        const auto parsed = sourceFromString(source);
-        if (!parsed) return false;
-        out.source = *parsed;
-    }
-    read(json, "level_id", out.levelId);
-    read(json, "session", out.session);
-    read(json, "t", out.timeMs);
-    read(json, "tz", out.tzOffsetMin);
-    read(json, "dur_ms", out.durationMs);
-    readOptional(json, "start_x", out.startX);
-    readOptional(json, "end_x", out.endX);
-    readOptional(json, "level_len", out.levelLength);
-    read(json, "pct_res", out.pctResolution);
-    read(json, "speedhack", out.speedhack);
-    read(json, "noclip", out.noclip);
-    return true;
+    Record record(json);
+    record.number("start_pct", out.startPct, 0, 100, true);
+    record.number("end_pct", out.endPct, 0, 100, true);
+    record.named("outcome", out.outcome, outcomeFromString, true);
+    record.integer("t", out.timeMs, 0, kMaxTimeMs, true);
+    record.named("mode", out.mode, modeFromString);
+    record.named("source", out.source, sourceFromString);
+    record.integer("level_id", out.levelId, INT64_MIN, INT64_MAX);
+    record.text("session", out.session);
+    record.integer("tz", out.tzOffsetMin, -kMaxTzOffsetMin, kMaxTzOffsetMin);
+    record.integer("dur_ms", out.durationMs, 0, kMaxTimeMs);
+    record.number("start_x", out.startX, -kMaxPosition, kMaxPosition);
+    record.number("end_x", out.endX, -kMaxPosition, kMaxPosition);
+    record.number("level_len", out.levelLength, 0, kMaxPosition);
+    record.number("pct_res", out.pctResolution, 0, 100);
+    record.flag("speedhack", out.speedhack);
+    record.flag("noclip", out.noclip);
+    return record.ok();
 }
 
 bool decodeAggregate(const Json& json, Aggregate& out) {
-    std::string mode, outcome, source;
-    if (!read(json, "start_pct", out.startPct) || !read(json, "end_pct", out.endPct)) return false;
-    if (!read(json, "count", out.count) || out.count <= 0) return false;
-    if (!read(json, "outcome", outcome)) return false;
-    const auto parsedOutcome = outcomeFromString(outcome);
-    if (!parsedOutcome) return false;
-    out.outcome = *parsedOutcome;
-    if (read(json, "mode", mode)) {
-        const auto parsed = modeFromString(mode);
-        if (!parsed) return false;
-        out.mode = *parsed;
-    }
-    if (read(json, "source", source)) {
-        const auto parsed = sourceFromString(source);
-        if (!parsed) return false;
-        out.source = *parsed;
-    }
-    read(json, "level_id", out.levelId);
-    read(json, "pct_res", out.pctResolution);
-    return true;
+    Record record(json);
+    record.number("start_pct", out.startPct, 0, 100, true);
+    record.number("end_pct", out.endPct, 0, 100, true);
+    record.integer("count", out.count, 1, kMaxCount, true);
+    record.named("outcome", out.outcome, outcomeFromString, true);
+    record.named("mode", out.mode, modeFromString);
+    record.named("source", out.source, sourceFromString);
+    record.integer("level_id", out.levelId, INT64_MIN, INT64_MAX);
+    record.number("pct_res", out.pctResolution, 0, 100);
+    return record.ok();
 }
 
 bool decodeImport(const Json& json, ImportMarker& out) {
-    std::string source;
-    if (!read(json, "source", source)) return false;
-    const auto parsed = sourceFromString(source);
-    if (!parsed) return false;
-    out.source = *parsed;
-    read(json, "t", out.timeMs);
-    read(json, "attempts", out.attempts);
-    read(json, "aggregates", out.aggregates);
-    read(json, "aggregate_runs", out.aggregateRuns);
-    read(json, "skipped_cheated", out.skippedCheated);
-    read(json, "skipped_overlap", out.skippedOverlap);
-    read(json, "note", out.note);
-    return true;
+    Record record(json);
+    record.named("source", out.source, sourceFromString, true);
+    record.integer("t", out.timeMs, 0, kMaxTimeMs);
+    record.integer("attempts", out.attempts, 0, INT32_MAX);
+    record.integer("aggregates", out.aggregates, 0, INT32_MAX);
+    record.integer("aggregate_runs", out.aggregateRuns, 0, INT32_MAX);
+    record.integer("skipped_cheated", out.skippedCheated, 0, INT32_MAX);
+    record.integer("skipped_overlap", out.skippedOverlap, 0, INT32_MAX);
+    record.integer("skipped_invalid", out.skippedInvalid, 0, INT32_MAX);
+    record.text("note", out.note);
+    return record.ok();
 }
 
 } // namespace
@@ -160,6 +223,7 @@ Json toJson(const ImportMarker& marker) {
     json["aggregate_runs"] = marker.aggregateRuns;
     json["skipped_cheated"] = marker.skippedCheated;
     json["skipped_overlap"] = marker.skippedOverlap;
+    json["skipped_invalid"] = marker.skippedInvalid;
     json["note"] = marker.note;
     return json;
 }
@@ -183,8 +247,13 @@ void decodeLine(std::string_view line, LevelLog& log) {
     const Json json = Json::parse(line, nullptr, false);
     std::string type;
     int version = 0;
-    if (!json.is_object() || !read(json, "type", type) || !read(json, "v", version)
-        || version != kLogVersion) {
+    if (json.is_object()) {
+        Record header(json);
+        header.text("type", type, true);
+        header.integer("v", version, kLogVersion, kLogVersion, true);
+        if (!header.ok()) type.clear();
+    }
+    if (type.empty()) {
         ++log.malformedLines;
         return;
     }
@@ -213,9 +282,13 @@ LevelLog readLog(std::istream& in) {
     return log;
 }
 
-LevelLog readLogFile(const std::filesystem::path& path) {
+std::optional<LevelLog> readLogFile(const std::filesystem::path& path) {
     std::ifstream in(path, std::ios::binary);
-    if (!in) return {};
+    if (!in) {
+        std::error_code error;
+        if (std::filesystem::exists(path, error) || error) return std::nullopt;
+        return LevelLog{};
+    }
     return readLog(in);
 }
 
@@ -225,42 +298,110 @@ bool LogWriter::open(const std::filesystem::path& path) {
     std::error_code ec;
     if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path(), ec);
 
-    bool tornLine = false;
+    bool torn = false;
     {
         std::ifstream in(path, std::ios::binary | std::ios::ate);
         if (in && in.tellg() > 0) {
             in.seekg(-1, std::ios::end);
             char last = '\n';
             in.get(last);
-            tornLine = last != '\n';
+            torn = last != '\n';
         }
     }
 
+    // Unbuffered: a failed write then leaves nothing in the stream that a
+    // later flush could write behind the fragment. Standard libraries differ
+    // on when they accept the request, before the file is open or after, and
+    // ignore it at the other time, so it is made at both.
+    m_out.rdbuf()->pubsetbuf(nullptr, 0);
     m_out.open(path, std::ios::binary | std::ios::app);
-    if (!m_out) return false;
-    if (tornLine) m_out << '\n';
-    return m_out.good();
+    if (!m_out) {
+        m_out.clear();
+        return false;
+    }
+    m_out.rdbuf()->pubsetbuf(nullptr, 0);
+    m_torn = torn;
+    return true;
 }
 
-bool LogWriter::append(std::string_view line) {
+bool LogWriter::append(std::string_view text) {
     if (!m_out.is_open()) return false;
-    m_out << line << '\n';
+
+    m_pending.clear();
+    if (m_torn) m_pending += '\n';
+    m_pending += text;
+    m_pending += '\n';
+
+    m_out.clear();
+    m_out.write(m_pending.data(), static_cast<std::streamsize>(m_pending.size()));
     m_out.flush();
-    return m_out.good();
+    m_torn = !m_out.good();
+    return !m_torn;
 }
 
 void LogWriter::close() {
     if (m_out.is_open()) m_out.close();
     m_out.clear();
+    m_torn = false;
 }
 
-bool appendLines(const std::filesystem::path& path, const std::vector<std::string>& lines) {
-    if (lines.empty()) return true;
-    LogWriter writer;
-    if (!writer.open(path)) return false;
-    bool ok = true;
-    for (const auto& line : lines) ok = writer.append(line) && ok;
-    return ok;
+bool LogFile::open(const std::filesystem::path& path) {
+    close();
+    auto log = readLogFile(path);
+    if (!log || !m_writer.open(path)) return false;
+    m_log = std::move(*log);
+    m_path = path;
+    return true;
+}
+
+void LogFile::close() {
+    m_writer.close();
+    m_log = {};
+    m_path.clear();
+    m_lost = 0;
+}
+
+bool LogFile::append(const Attempt& attempt) {
+    const std::string line = encodeLine(attempt);
+    if (!m_writer.append(line)) {
+        ++m_lost;
+        return false;
+    }
+    decodeLine(line, m_log);
+    return true;
+}
+
+bool LogFile::appendImport(const ImportResult& result, const ImportMarker& marker) {
+    if (!isOpen()) return false;
+
+    std::unordered_set<std::string> present;
+    for (const auto& attempt : m_log.attempts) {
+        if (attempt.imported()) present.insert(encodeLine(attempt));
+    }
+    for (const auto& aggregate : m_log.aggregates) present.insert(encodeLine(aggregate));
+
+    std::vector<std::string> lines;
+    lines.reserve(result.attempts.size() + result.aggregates.size() + 1);
+    const auto add = [&](std::string line) {
+        if (!present.contains(line)) lines.push_back(std::move(line));
+    };
+    for (const auto& attempt : result.attempts) add(encodeLine(attempt));
+    for (const auto& aggregate : result.aggregates) add(encodeLine(aggregate));
+    lines.push_back(encodeLine(marker));
+
+    std::string block;
+    for (const auto& line : lines) {
+        if (!block.empty()) block += '\n';
+        block += line;
+    }
+    if (!m_writer.append(block)) {
+        // Part of the block may have reached the file. Memory takes what the
+        // file holds, which is also what a second try must leave out.
+        if (auto onDisk = readLogFile(m_path)) m_log = std::move(*onDisk);
+        return false;
+    }
+    for (const auto& line : lines) decodeLine(line, m_log);
+    return true;
 }
 
 } // namespace engram

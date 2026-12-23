@@ -49,6 +49,20 @@ TEST_CASE("blocked practice stays on the first section that is not acquired") {
     CHECK_FALSE(moved.complete);
 }
 
+TEST_CASE("blocked practice returns to an acquired section that is not in maintenance") {
+    // Section 1 is acquired on one day only; section 2 reaches maintenance.
+    LogBuilder builder;
+    builder.aborted(50, 50, 3);
+    builder.completed(50, 10).died(0, 55, 5);
+    builder.nextDay().completed(50, 10);
+
+    const Recommendation next = ::next(builder, SchedulerMode::Blocked);
+
+    CHECK(next.startAnchor == 0);
+    CHECK(next.endBoundary == 1);
+    CHECK_FALSE(next.complete);
+}
+
 TEST_CASE("blocked practice turns to full runs once every section is in maintenance") {
     LogBuilder builder;
     builder.completed(0, 10).nextDay().completed(0, 10);
@@ -92,6 +106,25 @@ TEST_CASE("interleaved review prefers the section left longest") {
 
     // Section 1 was last practised on day 0, section 2 on day 20.
     CHECK(next(builder, SchedulerMode::Interleaved, config, 21 * kDay).startAnchor == 0);
+}
+
+TEST_CASE("interleaved review treats a section never practised as overdue and unproven") {
+    // Section 2 was practised a moment ago and passes cold; section 1 has no
+    // results. Ties go to the later section, so each weight on its own has to
+    // be what picks section 1.
+    LogBuilder builder;
+    builder.completed(50, 3);
+    const auto pick = [&](double weightCold, double weightRecency) {
+        Config config;
+        config.interleaveRun = 0;
+        config.weightEnd = 0;
+        config.weightCold = weightCold;
+        config.weightRecency = weightRecency;
+        return ::next(builder, SchedulerMode::Interleaved, config, 10 * test::kMinute).startAnchor;
+    };
+
+    CHECK(pick(1, 0) == 0);
+    CHECK(pick(0, 1) == 0);
 }
 
 TEST_CASE("interleaved review breaks ties toward the end of the level") {

@@ -6,7 +6,6 @@ namespace engram {
 
 namespace {
 
-constexpr std::size_t kMaxSamples = 30;
 constexpr std::size_t kMinSamples = 12;
 constexpr double kLongFrame = 0.2;      // a stall, not a measurement
 constexpr double kSoftTolerance = 0.05;
@@ -21,33 +20,33 @@ void SpeedMonitor::reset() {
 }
 
 void SpeedMonitor::clearSamples() {
-    m_real.clear();
-    m_game.clear();
-    m_realSum = 0;
-    m_gameSum = 0;
+    m_next = 0;
+    m_count = 0;
     m_violations = 0;
 }
 
 void SpeedMonitor::sample(double realDelta, double gameDelta, double expectedWarp) {
-    if (m_detected || realDelta <= 0) return;
+    // Written so that a NaN is dropped too. A bad game time needs no guard:
+    // it leaves the window with its frame and decides nothing while there.
+    if (m_detected || !(realDelta > 0)) return;
     if (realDelta > kLongFrame) {
         clearSamples();
         return;
     }
 
-    m_real.push_back(realDelta);
-    m_game.push_back(gameDelta);
-    m_realSum += realDelta;
-    m_gameSum += gameDelta;
-    if (m_real.size() > kMaxSamples) {
-        m_realSum -= m_real.front();
-        m_gameSum -= m_game.front();
-        m_real.pop_front();
-        m_game.pop_front();
-    }
-    if (m_real.size() < kMinSamples || m_realSum <= 0) return;
+    m_frames[m_next] = {realDelta, gameDelta};
+    m_next = (m_next + 1) % kWindow;
+    if (m_count < kWindow) ++m_count;
+    if (m_count < kMinSamples) return;
 
-    const double difference = std::abs(m_gameSum / m_realSum - expectedWarp);
+    double real = 0;
+    double game = 0;
+    for (std::size_t i = 0; i < m_count; ++i) {
+        real += m_frames[i].real;
+        game += m_frames[i].game;
+    }
+
+    const double difference = std::abs(game / real - expectedWarp);
     if (difference > kHardTolerance) {
         m_violations += 2;
     } else if (difference > kSoftTolerance) {

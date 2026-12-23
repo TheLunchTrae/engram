@@ -1,3 +1,5 @@
+#include "PlayLayer.hpp"
+
 #include "../level.hpp"
 #include "../settings.hpp"
 #include "../tracker.hpp"
@@ -37,6 +39,10 @@ class $modify(EngramPlayLayer, PlayLayer) {
         // Noclip watch. The object is compared by address only.
         GameObject* firstHit = nullptr;
         bool sawHit = false;
+
+        // Counts spawns, so that code on either side of an original call can
+        // tell whether the attempt it was watching is still the open one.
+        unsigned spawns = 0;
     };
 
     static void onModify(auto& self) {
@@ -74,8 +80,16 @@ class $modify(EngramPlayLayer, PlayLayer) {
     void resetLevel() {
         auto* tracker = m_fields->tracker.get();
         // The player is still where the last attempt got to: a restart or a
-        // checkpoint switch with an attempt in progress ends it there.
-        if (tracker && tracker->attemptOpen()) tracker->aborted(this->where());
+        // checkpoint switch with an attempt in progress ends it there. A dead
+        // player here means a mod respawned from inside destroyPlayer, before
+        // the hook below could record the death.
+        if (tracker && tracker->attemptOpen()) {
+            if (m_player1 && m_player1->m_isDead) {
+                tracker->died(this->where());
+            } else {
+                tracker->aborted(this->where());
+            }
+        }
 
         PlayLayer::resetLevel();
 
@@ -88,6 +102,7 @@ class $modify(EngramPlayLayer, PlayLayer) {
             tracker->spawn(this->mode(), at, m_levelLength);
 
             auto& fields = *m_fields.self();
+            fields.spawns += 1;
             fields.speed.reset();
             fields.lastFrame.reset();
             fields.speedArmed = false;
@@ -100,14 +115,17 @@ class $modify(EngramPlayLayer, PlayLayer) {
     }
 
     void destroyPlayer(PlayerObject* player, GameObject* object) {
-        auto* tracker = m_fields->tracker.get();
+        auto& fields = *m_fields.self();
+        auto* tracker = fields.tracker.get();
         const bool watching = tracker && tracker->attemptOpen();
         const Position before = watching ? this->where() : Position{};
+        const unsigned spawn = fields.spawns;
 
         PlayLayer::destroyPlayer(player, object);
 
-        if (!watching) return;
-        auto& fields = *m_fields.self();
+        // A respawn inside the call has already ended the attempt that was
+        // watched; the one open now has not been hit by anything.
+        if (!watching || fields.spawns != spawn) return;
         if (!fields.sawHit) {
             fields.sawHit = true;
             fields.firstHit = object;
@@ -157,6 +175,9 @@ class $modify(EngramPlayLayer, PlayLayer) {
         }
         if (!tracker || !tracker->attemptOpen()) return;
 
+        // Kept for the ways out of a level that end the layer without a call
+        // this file hooks.
+        tracker->seen(this->where());
         if (m_ignoreDamage) tracker->flagNoclip();
         if (!tracker->speedhackFlagged()) this->watchSpeed(fields, *tracker, dt);
     }
@@ -231,3 +252,7 @@ class $modify(EngramPlayLayer, PlayLayer) {
         fields.label->setVisible(true);
     }
 };
+
+void engram::gd::refreshPracticeLabel() {
+    if (auto* layer = PlayLayer::get()) static_cast<EngramPlayLayer*>(layer)->refreshLabel();
+}

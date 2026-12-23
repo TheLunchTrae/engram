@@ -2,6 +2,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <cstdint>
 #include <fstream>
 #include <system_error>
 
@@ -13,11 +14,18 @@ using Json = nlohmann::ordered_json;
 
 constexpr int kPrefsVersion = 1;
 
+// The file as this version writes it: anything else is not understood.
+bool understood(const Json& root) {
+    if (!root.is_object()) return false;
+    const auto version = root.find("v");
+    const auto levels = root.find("levels");
+    return version != root.end() && version->is_number_integer() && version->get<std::int64_t>() == kPrefsVersion
+        && levels != root.end() && levels->is_object();
+}
+
 std::map<std::string, LevelPrefs, std::less<>> parse(const Json& root) {
     std::map<std::string, LevelPrefs, std::less<>> levels;
-    const auto found = root.find("levels");
-    if (found == root.end() || !found->is_object()) return levels;
-    for (const auto& [key, value] : found->items()) {
+    for (const auto& [key, value] : root["levels"].items()) {
         if (!value.is_object()) continue;
         LevelPrefs prefs;
         if (const auto it = value.find("tracked"); it != value.end() && it->is_boolean()) {
@@ -34,24 +42,35 @@ std::map<std::string, LevelPrefs, std::less<>> parse(const Json& root) {
     return levels;
 }
 
+bool setAside(const std::filesystem::path& path) {
+    std::error_code error;
+    auto aside = path;
+    aside += ".corrupt";
+    std::filesystem::rename(path, aside, error);
+    return !error;
+}
+
 } // namespace
 
 PrefsStore PrefsStore::load(const std::filesystem::path& path) {
     PrefsStore store;
     store.m_path = path;
 
-    std::ifstream in(path, std::ios::binary);
-    if (!in) return store;
-    const Json root = Json::parse(in, nullptr, false);
-    in.close();
-    if (!root.is_object()) {
-        std::error_code ignored;
-        auto aside = path;
-        aside += ".corrupt";
-        std::filesystem::rename(path, aside, ignored);
-        return store;
+    std::error_code error;
+    if (!std::filesystem::exists(path, error) && !error) return store;
+
+    Json root;
+    {
+        std::ifstream in(path, std::ios::binary);
+        if (in) root = Json::parse(in, nullptr, false);
     }
-    store.m_levels = parse(root);
+    if (understood(root)) {
+        store.m_levels = parse(root);
+    } else if (!setAside(path)) {
+        // The file is neither readable nor movable. Saving would replace it,
+        // so this store never saves.
+        store.m_path.clear();
+    }
     return store;
 }
 

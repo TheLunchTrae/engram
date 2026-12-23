@@ -22,6 +22,7 @@ TEST_CASE("percents drop a zero decimal") {
     CHECK(formatPct(62.44) == "62.4%");
     CHECK(formatPct(62.96) == "63%");
     CHECK(formatPct(100) == "100%");
+    CHECK(formatPct(-0.04) == "0%");
 }
 
 TEST_CASE("the headline names the anchor to start from and where to play to") {

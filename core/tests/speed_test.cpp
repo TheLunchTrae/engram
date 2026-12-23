@@ -2,6 +2,9 @@
 
 #include <doctest/doctest.h>
 
+#include <cmath>
+#include <initializer_list>
+
 using namespace engram;
 
 namespace {
@@ -52,4 +55,40 @@ TEST_CASE("a detection lasts until the next attempt") {
     CHECK(monitor.detected());
     monitor.reset();
     CHECK_FALSE(monitor.detected());
+}
+
+TEST_CASE("only the last frames are compared, so a speedhack turned on mid-attempt shows") {
+    SpeedMonitor monitor;
+    for (int i = 0; i < 600; ++i) monitor.sample(kFrame, kFrame, 1.0);
+    for (int i = 0; i < 120; ++i) monitor.sample(kFrame, kFrame * 1.1, 1.0);
+
+    CHECK(monitor.detected());
+}
+
+TEST_CASE("a small steady difference is detected, a smaller one is tolerated") {
+    CHECK(detectedAfter(120, 1.1, 1.0));
+    CHECK_FALSE(detectedAfter(600, 1.04, 1.0));
+}
+
+TEST_CASE("a frame in step clears the count of frames out of step") {
+    // Game time keeps pace throughout; the expected warp is what moves, so
+    // each frame can be put out of step or back in step at will.
+    const auto run = [](std::initializer_list<double> expectedWarps) {
+        SpeedMonitor monitor;
+        for (int i = 0; i < 12; ++i) monitor.sample(kFrame, kFrame, 1.0);
+        for (const double warp : expectedWarps) monitor.sample(kFrame, kFrame, warp);
+        return monitor.detected();
+    };
+
+    CHECK(run({1.1, 1.1, 1.1, 1.1}));
+    CHECK_FALSE(run({1.1, 1.1, 1.1, 1.0, 1.1, 1.1, 1.1}));
+}
+
+TEST_CASE("a frame with no usable time does not blind the monitor") {
+    SpeedMonitor monitor;
+    monitor.sample(kFrame, std::nan(""), 1.0);
+    monitor.sample(std::nan(""), kFrame, 1.0);
+    for (int i = 0; i < 60; ++i) monitor.sample(kFrame, kFrame * 2, 1.0);
+
+    CHECK(monitor.detected());
 }

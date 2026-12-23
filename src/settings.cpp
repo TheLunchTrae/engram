@@ -34,6 +34,8 @@ Config readConfig(std::optional<double> levelLength) {
         config.anchorTolerancePct = real("anchor-merge-distance") * kBlock / *levelLength * 100.0;
     }
     config.anchorMinAttempts = integer("anchor-min-attempts");
+    config.anchorMinDays = integer("anchor-min-days");
+    config.anchorFreshDays = real("anchor-fresh-days");
     config.countFlagged = Mod::get()->getSettingValue<bool>("count-flagged");
 
     // Each pair is "passes out of a window": a window smaller than its passes

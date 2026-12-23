@@ -3,6 +3,8 @@
 #include "engram/analysis.hpp"
 #include "records.hpp"
 
+#include <algorithm>
+
 namespace engram {
 
 namespace {
@@ -36,6 +38,8 @@ Json thresholds(const Config& config) {
     return Json{
         {"anchor_tolerance_pct", config.anchorTolerancePct},
         {"anchor_min_attempts", config.anchorMinAttempts},
+        {"anchor_min_days", config.anchorMinDays},
+        {"anchor_fresh_days", config.anchorFreshDays},
         {"count_flagged", config.countFlagged},
         {"acquire_passes", config.acquirePasses},
         {"acquire_window", config.acquireWindow},
@@ -143,6 +147,15 @@ std::string exportSession(
     const LevelLog& log, const Config& config, const ExportInfo& info, std::string_view session
 ) {
     return build(log, config, info, &session);
+}
+
+std::string sessionExportName(std::string_view session, std::string_view fallback) {
+    const auto plain = [](char c) {
+        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '-';
+    };
+    const bool safe = !session.empty() && session.size() <= 64
+        && std::all_of(session.begin(), session.end(), plain);
+    return "session-" + std::string(safe ? session : fallback) + ".json";
 }
 
 } // namespace engram

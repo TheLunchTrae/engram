@@ -95,8 +95,9 @@ Recommendation interleaved(const Analysis& analysis, const Config& config, std::
                 : 1.0;
         }
         const double nearEnd = section.toPct / 100.0;
-        const double weight = config.weightCold * coldGap + config.weightRecency * recency
-            + config.weightEnd * nearEnd;
+        // A negative weight would reward the opposite of what it is named for.
+        const double weight = std::max(0.0, config.weightCold) * coldGap
+            + std::max(0.0, config.weightRecency) * recency + std::max(0.0, config.weightEnd) * nearEnd;
         // Later sections win ties: they are the ones a full run reaches last.
         if (weight >= bestWeight) {
             best = i;

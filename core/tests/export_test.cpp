@@ -91,3 +91,22 @@ TEST_CASE("a session export holds only that session's attempts") {
     CHECK_FALSE(json.contains("aggregates"));
     CHECK_FALSE(json.contains("recommendation"));
 }
+
+TEST_CASE("a level name that is not UTF-8 does not stop an export") {
+    const LogBuilder builder = sampleLog();
+    ExportInfo named = info();
+    named.levelName = "caf\xe9";
+
+    const Json root = Json::parse(exportLevel(builder.log, {}, named));
+
+    CHECK(root["level"]["key"] == "4284013");
+}
+
+TEST_CASE("a session export is named after its session only when the ID is plain") {
+    CHECK(sessionExportName("1766473200123-a3f9", "stamp") == "session-1766473200123-a3f9.json");
+    CHECK(sessionExportName("imported", "stamp") == "session-imported.json");
+    // An ID from an edited log must not walk out of the export folder.
+    CHECK(sessionExportName("x/../../../y", "stamp") == "session-stamp.json");
+    CHECK(sessionExportName("a\\b", "stamp") == "session-stamp.json");
+    CHECK(sessionExportName("", "stamp") == "session-stamp.json");
+}

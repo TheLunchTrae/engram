@@ -5,10 +5,17 @@ namespace engram {
 // Every threshold the analysis and the scheduler use. The mod fills this from
 // its settings; the defaults here are the shipped defaults.
 struct Config {
-    // Anchors. Starts within the tolerance of each other are one anchor, and a
-    // cluster becomes an anchor once this many attempts started there.
+    // Anchors. Starts within the tolerance of a cluster's most used start are
+    // one cluster, and a cluster is a candidate once this many attempts
+    // started there. A candidate is an anchor for good when one exact start
+    // in it was used on anchorMinDays separate days; until then it is an
+    // anchor only while its last start is within anchorFreshDays of the
+    // newest attempt in the log. Practice checkpoints that are placed once
+    // and never come back therefore drop out by themselves.
     double anchorTolerancePct = 0.3;
     int anchorMinAttempts = 3;
+    int anchorMinDays = 2;
+    double anchorFreshDays = 3.0;
 
     // Attempts flagged for speedhack or noclip stay in the log and are left
     // out of every calculation unless this is set.

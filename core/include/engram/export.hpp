@@ -33,4 +33,10 @@ std::string exportSession(
     const LevelLog& log, const Config& config, const ExportInfo& info, std::string_view session
 );
 
+// The file name of a session export. The session ID is read from the log,
+// which a person may have edited or been given: anything but letters, digits
+// and dashes in it could name a file outside the export folder, so such an ID
+// is replaced by `fallback`.
+std::string sessionExportName(std::string_view session, std::string_view fallback);
+
 } // namespace engram

@@ -54,8 +54,9 @@ struct Attempt {
     bool imported() const { return source != Source::Live; }
 };
 
-// Imported runs that carry a count but no timestamps. They add to all-time
-// tallies and anchor support, and never to cold rates or mastery gates.
+// Imported runs that carry a count but no timestamps. They count towards
+// anchor support and a tally of their own, and never towards pass rates, cold
+// rates or mastery.
 struct Aggregate {
     std::int64_t levelId = 0;
     Mode mode = Mode::Normal;
@@ -77,6 +78,7 @@ struct ImportMarker {
     int aggregateRuns = 0;
     int skippedCheated = 0;
     int skippedOverlap = 0;
+    int skippedInvalid = 0;
     std::string note;
 };
 

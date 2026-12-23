@@ -21,7 +21,7 @@ Read `CONTEXT.md` first. Then read the docs that own the change before changing 
 These hold for every change.
 
 - The mod never changes input, physics, speed or hitboxes. A hook calls the original with the arguments it received and returns what the original returned.
-- In normal mode the mod logs and draws nothing. The only in-level node is the practice-mode label.
+- In normal mode the mod draws nothing. It logs, and only on a tracked level. The only in-level node is the practice-mode label.
 - A level with tracking off is not logged, and tracking is off until the player turns it on.
 - Anchor clustering, statistics, mastery, scheduling, importers and export live in `core/`, which has no Geode or Cocos types. `src/` holds hooks and UI and stays thin: logic that can be tested goes in the core.
 - Nothing throws into the game's call stack. The core returns results instead of throwing on bad input, and the mod layer catches at the boundary.

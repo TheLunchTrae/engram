@@ -179,6 +179,49 @@ TEST_CASE("runs dated after the mod started logging are skipped as already logge
     CHECK(makeImportMarker(result, Source::DeathTracker, 1).skippedOverlap == 2);
 }
 
+TEST_CASE("the run that began in the cutoff's own second is the mod's first attempt") {
+    // Death Tracker keeps whole seconds; the mod logged this run at 100.5 s.
+    const char* file = R"({"runs": {"entries": [
+        {"endUnits": 63000000, "deaths": 2, "startUnits": 50000000, "occurrences": [
+          {"runStartTimestamp": 1766400099, "runEndTimestamp": 1766400105, "cheated": false},
+          {"runStartTimestamp": 1766400100, "runEndTimestamp": 1766400112, "cheated": false}]}]}})";
+
+    const ImportResult result = importDeathTracker(file, 77, 0, 1766400100500);
+
+    REQUIRE(result.attempts.size() == 1);
+    CHECK(result.attempts[0].timeMs == 1766400099000);
+    CHECK(result.skippedOverlap == 1);
+}
+
+TEST_CASE("occurrences that cannot be dated stay in the count") {
+    // Five runs: one replayable, one with a time no file can hold, one that is
+    // not an occurrence at all, and two never listed.
+    const char* file = R"({"runs": {"entries": [
+        {"endUnits": 63000000, "deaths": 5, "startUnits": 50000000, "occurrences": [
+          {"runStartTimestamp": 1766400100, "runEndTimestamp": 1766400112, "cheated": false},
+          {"runStartTimestamp": 9223372036854775807, "cheated": false},
+          "broken"]}]}})";
+
+    const ImportResult result = importDeathTracker(file, 77, 0);
+
+    CHECK(result.attempts.size() == 1);
+    const Aggregate* rest = find(result, 50, 63);
+    REQUIRE(rest);
+    CHECK(rest->count == 4);
+}
+
+TEST_CASE("the older maps skip keys and counts that are not real numbers") {
+    const char* file = R"({"deaths": {"57": 3, "nan": 2, "inf": 2, "12": 1e300},
+                           "runs": {"50-63": 4, "nan-nan": 1}})";
+
+    const ImportResult result = importDeathTracker(file, 77, 0);
+
+    CHECK(result.aggregates.size() == 2);
+    CHECK(find(result, 0, 57));
+    CHECK(find(result, 50, 63));
+    CHECK(result.skippedInvalid == 4);
+}
+
 TEST_CASE("the cutoff is the first attempt the mod recorded itself") {
     LevelLog log;
     CHECK_FALSE(log.firstLiveMs());

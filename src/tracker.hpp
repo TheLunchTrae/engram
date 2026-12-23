@@ -51,28 +51,34 @@ public:
     // it for appending; the first attempt recorded is the next spawn. Turning
     // it off drops the attempt in progress and closes the log. Returns
     // whether tracking is on afterwards: it stays off when the log cannot be
-    // opened.
+    // read or opened.
     bool setTracking(bool on);
-    bool tracking() const { return m_tracking; }
+    bool tracking() const { return m_file.isOpen(); }
 
     bool attemptOpen() const { return m_recorder.isOpen(); }
     void spawn(Mode mode, Position at, double levelLength);
     void died(Position at);
     void completed(Position at);
     void aborted(Position at);
+    // Where the player is, told every frame of an open attempt. An attempt
+    // still open when the visit ends is recorded as aborted there.
+    void seen(Position at) { m_lastSeen = at; }
     void flagSpeedhack();
     void flagNoclip();
     bool speedhackFlagged() const { return m_speedhack; }
 
-    const LevelLog& log() const { return m_log; }
+    const LevelLog& log() const { return m_file.log(); }
     // Appends the records of a history import to the log.
     bool appendImport(const ImportResult& result, const ImportMarker& marker);
+    // Attempts of this visit that could not be written to the log.
+    int lostAttempts() const { return m_file.lostAttempts(); }
 
     // Analysed afresh on every call: for the panel.
     const Guidance& guidance();
     // For the practice label at every respawn: refreshed when the log or the
     // schedule changed, and only as often as its own cost allows, so a long
-    // log cannot slow respawns down.
+    // log cannot slow respawns down. With a log long enough to be throttled,
+    // the label can be one respawn behind.
     const Guidance& guidanceForLabel();
     // The level's schedule changed.
     void invalidate() { m_stale = true; }
@@ -84,12 +90,11 @@ private:
     LevelRef m_level;
     std::string m_session;
     std::optional<double> m_levelLength;
-    bool m_tracking = false;
+    Position m_lastSeen;
     bool m_speedhack = false;
-    bool m_writeFailed = false;
 
-    LevelLog m_log;
-    LogWriter m_writer;
+    // Open exactly while the level is tracked.
+    LogFile m_file;
     AttemptRecorder m_recorder;
 
     std::optional<Guidance> m_guidance;

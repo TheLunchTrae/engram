@@ -22,9 +22,11 @@ struct LevelPrefs {
 // on every change.
 class PrefsStore {
 public:
-    // A missing file is an empty store. A file that cannot be read is moved
-    // aside as `<name>.corrupt` and also gives an empty store: tracking is
-    // opt-in, so the safe reading of a broken file is "nothing is tracked".
+    // A missing file is an empty store. A file that is not what this version
+    // writes is moved aside as `<name>.corrupt` and also gives an empty
+    // store: tracking is opt-in, so the safe reading of a broken file is
+    // "nothing is tracked". If it cannot be moved either, the store never
+    // saves, so that it cannot replace a file it did not read.
     static PrefsStore load(const std::filesystem::path& path);
 
     LevelPrefs get(std::string_view levelKey) const;
@@ -32,7 +34,8 @@ public:
     void setTracked(std::string_view levelKey, bool tracked, std::string_view levelName = {});
     void setScheduler(std::string_view levelKey, SchedulerMode mode);
 
-    // Writes to a temporary file and renames it over the old one.
+    // Writes to a temporary file and renames it over the old one. False when
+    // the choices could not be saved: they then last until the game closes.
     bool save() const;
 
 private:

@@ -3,6 +3,7 @@
 #include "engram/config.hpp"
 #include "engram/types.hpp"
 
+#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -13,11 +14,14 @@ namespace engram {
 struct Anchor {
     double pct = 0;
     std::optional<double> x;
-    int support = 0;        // attempts that started here
+    // Attempts and imported runs that started here: the starts snapToAnchor
+    // gives to this anchor.
+    std::int64_t support = 0;
     bool levelStart = false;
 };
 
-// Anchors in level order. The first is always the level start at 0%.
+// Anchors in level order. The first is always the level start at 0%. Which
+// clusters of starts count is described on Config.
 std::vector<Anchor> discoverAnchors(const LevelLog& log, const Config& config);
 
 // The anchor a start position belongs to, or nothing for a start in the middle

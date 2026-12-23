@@ -13,12 +13,18 @@ To watch what is recorded, open `levels/<level key>/attempts.jsonl` in the mod's
 
 - The level page shows the **E** button in the left column, and the pause menu shows it in the left menu, without overlapping other buttons. With other mods that add buttons there, the menus still lay out.
 - The button is grey on an untracked level and green on a tracked one. It is absent on platformer levels.
-- With tracking off, the panel shows the title, the **Track this level** check box, and one sentence. Nothing else.
+- The button changes colour as soon as tracking is switched in the panel, on the level page and in the pause menu. After turning tracking on in the pause menu and leaving the level, the level page's button is green.
+- On the level page, after the game has updated the level to a newer version (**Update** on a level you have an old copy of), the button still opens the panel for that level and an import reads its counts.
+- With tracking off, the panel shows the title, the **Track this level** check box, and a two-line note. Nothing else.
 - With tracking on, the panel shows the schedule selector, the recommendation, the totals line, the section table and four buttons. No text overlaps or leaves the panel, including with long reasons and with twenty or more sections.
 - The section list scrolls with the mouse wheel and by dragging, and starts at the top.
 - The schedule arrows change the schedule, the recommendation changes with it, and the choice is still there after restarting the game.
 - Closing the panel with Esc in the pause menu closes the panel only, not the pause menu.
 - Buttons respond after the panel has rebuilt itself (toggle tracking twice, then use the arrows).
+- The four button captions fit their buttons, including **History imported** and **Export session**.
+- The **State** column reads New, Acquiring, Review or Maintenance.
+- **A log that cannot be opened**: make `attempts.jsonl` of a tracked level unreadable (open it in a program that locks it, or deny read access), then enter the level. The panel shows a note that the log could not be opened, in place of the table, and nothing is recorded. After the lock is released, turning tracking off and on brings the table back.
+- **A write that fails**: lock the file against writing while a tracked level is being played and die a few times. Nothing stalls, the totals line shows the deaths as **not saved** in red, and attempts made after the lock is released are recorded.
 
 ## Recording
 
@@ -33,6 +39,8 @@ For each case, check the last line of `attempts.jsonl`.
 - **Restart** (the restart key or button) after moving: one line with `outcome` `aborted`, ending where the player was.
 - **Switching checkpoints** several times in a row, in the pause menu and while playing, with PCP and with a start position switcher: no line for a switch during which the player did not move.
 - **Leaving the level** mid-attempt: one `aborted` line. Leaving while dead adds no line.
+- **Leaving for the editor**: on a tracked level made in the editor, pause mid-attempt and select the edit button. The log gains one `aborted` line, ending where the player was.
+- **A mod that respawns at once** (an instant-respawn or fast-reset mod): each death is still one line with `outcome` `died`, not `aborted`, and the attempt after it has `noclip` `false`.
 - **Dual mode**: one line per death, not two.
 - **Enabling practice mode mid-attempt**: the attempt in progress keeps `mode` `normal`; the next one is `practice`.
 - **Time-based percent**: on a level whose percentage follows time, `start_pct` and `end_pct` match the percent the game shows.
@@ -49,19 +57,23 @@ For each case, check the last line of `attempts.jsonl`.
 
 - In practice mode on a tracked level, the label is in the bottom-left corner, readable, and clear of the practice buttons and other mods' labels.
 - It says **go to** an anchor, and **stay at** it once the attempt starts from that anchor.
-- It disappears on leaving practice mode, on switching to normal mode through PCP, and on turning tracking off, without waiting for a respawn.
+- It disappears on leaving practice mode and on switching to normal mode through PCP, without waiting for a respawn.
+- Turning tracking off in the pause menu removes it at once: it is gone behind the pause menu, before resuming. Turning tracking on, or changing the schedule, shows or rewrites it the same way.
 - It is absent with **Show next anchor in practice mode** off.
 
 ## Anchors and statistics
 
 - Three attempts from one start position or checkpoint create an anchor at its percent; the panel's section table gains a row.
 - A practice checkpoint placed again within three blocks of an earlier one joins the same anchor. One placed ten blocks away becomes its own anchor after three attempts.
+- **Anchors that go away**: an anchor made from a hand-placed practice checkpoint is gone from the table once the level has been played on a day more than three days after the checkpoint's last use. An anchor from a start position, or from a PCP checkpoint used on two different days, is still there.
+- **Saved checkpoints repeat exactly across days**: for a PCP checkpoint loaded on a later day, `start_pct` equals the value from the earlier day to all four decimals. The lasting-anchor rule depends on this.
 - Passing a section raises its **Last 10** count; dying in it adds an attempt without a pass.
 - Five passes in ten attempts move a section from acquiring to review.
 
 ## Flags
 
 - **Clean play** on several levels, including one with a time warp trigger, one at high FPS or with a physics or TPS bypass mod if you use one, and after alt-tabbing: no line has `speedhack` or `noclip` set, and the totals line shows no flagged attempts.
+- **Time warp at a checkpoint**: place a practice checkpoint inside a part slowed or sped up by a time warp trigger and play several attempts from it. None has `speedhack` set. The speed monitor expects the game to announce the restored time warp through `PlayLayer::updateTimeWarp`.
 - **Speedhack** from a mod menu: attempts are recorded with `speedhack` `true`.
 - **Noclip** from a mod menu: attempts that pass through an obstacle are recorded with `noclip` `true`.
 - **The game's ignore-damage option**: attempts are recorded with `noclip` `true`.
@@ -74,6 +86,7 @@ For each case, check the last line of `attempts.jsonl`.
 - On a level without Death Tracker data: the import names Geometry Dash and writes `aggregate` lines with `source` `gd-native`.
 - **Completions in the game's own data**: on a level you have completed, compare the imported `0` to `100` aggregate's `count` with the number of completions you know of. This settles how the game stores completed runs; see [Formats](formats.md).
 - After an import the button reads **History imported** and does nothing. It stays that way after restarting the game.
+- The result message's **OK** button responds, and afterwards the panel behind it has rebuilt: the section list scrolls and the buttons respond.
 - On a level with no history, the import says so and the button stays available.
 - Importing a level that Engram has already recorded for a while skips Death Tracker runs dated after Engram's first attempt, and the message says how many.
 
@@ -86,4 +99,4 @@ For each case, check the last line of `attempts.jsonl`.
 ## Settings
 
 - Every setting appears in Geode's settings page with a readable name.
-- Changing **Anchor merge distance** or **Attempts that make an anchor** changes the anchors the panel shows the next time it opens.
+- Changing **Anchor merge distance**, **Attempts that make an anchor**, **Days that keep an anchor** or **Days a new anchor stays** changes the anchors the panel shows the next time it opens.

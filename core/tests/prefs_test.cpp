@@ -4,6 +4,8 @@
 
 #include <filesystem>
 #include <fstream>
+#include <iterator>
+#include <string>
 
 using namespace engram;
 
@@ -66,6 +68,25 @@ TEST_CASE("a file that cannot be read tracks nothing and is kept aside") {
     store.setTracked("9", true);
     REQUIRE(store.save());
     CHECK(PrefsStore::load(path).tracked("9"));
+}
+
+TEST_CASE("a file this version did not write is kept aside, not overwritten") {
+    const auto path = scratchFile("foreign");
+    std::filesystem::create_directories(path.parent_path());
+    const std::string foreign = R"({"v": 2, "levels": {"123": {"tracked": true}}})";
+    {
+        std::ofstream out(path, std::ios::binary);
+        out << foreign;
+    }
+
+    PrefsStore store = PrefsStore::load(path);
+    CHECK_FALSE(store.tracked("123"));
+    store.setTracked("9", true);
+    REQUIRE(store.save());
+
+    std::ifstream aside(path.string() + ".corrupt", std::ios::binary);
+    const std::string kept((std::istreambuf_iterator<char>(aside)), std::istreambuf_iterator<char>());
+    CHECK(kept == foreign);
 }
 
 TEST_CASE("entries of the wrong shape are ignored") {

@@ -18,7 +18,7 @@ Engram is a Geode mod in two layers: a core library that does every calculation,
 | `core/src/` | The core: log, anchors, analysis, scheduler, importers, export, recorder, prefs, speed monitor, text. |
 | `core/tests/` | The core's tests ([doctest](https://github.com/doctest/doctest)). |
 | `src/hooks/` | The hooks into `PlayLayer`, `PauseLayer` and `LevelInfoLayer`. |
-| `src/ui/` | The panel. |
+| `src/ui/` | The panel and the button that opens it. |
 | `src/` | The glue between the game and the core: the tracker, level keys, settings, storage and the history import. |
 | `mod.json` | The mod's metadata and settings. |
 | `about.md`, `changelog.md` | The texts Geode shows for the mod. |
@@ -31,7 +31,7 @@ A change is done when the core tests pass and the mod builds to a `.geode` packa
 
 ### Core tests
 
-The core needs a C++20 compiler and CMake 3.25 or later. CMake downloads nlohmann/json and doctest at configure time.
+The core needs a C++20 compiler and the CMake version that `CMakeLists.txt` names. CMake downloads nlohmann/json and doctest at configure time.
 
 ```sh
 cmake --preset core
@@ -52,7 +52,7 @@ Both write `thelunchtrae.engram.geode` into the build directory. On Windows the 
 
 ### CI
 
-[`.github/workflows/build.yml`](../../.github/workflows/build.yml) runs both gates on every pull request: the core tests with sanitizers, and a Windows build of the mod that uploads the package as an artifact.
+[`.github/workflows/build.yml`](../../.github/workflows/build.yml) runs both gates on every pull request: the core tests with sanitizers, and a Windows build of the mod that uploads the package as an artifact. The Windows build uses the bindings commit pinned in the workflow, the one the hooks and member names were checked against.
 
 The game runs in neither CI nor a Linux container, so nothing automated exercises the hooks or the UI. A change to either adds what a person must verify to [In-game checks](in-game-checks.md).
 

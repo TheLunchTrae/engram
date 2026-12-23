@@ -4,6 +4,7 @@
 #include "engram/config.hpp"
 #include "engram/types.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -18,7 +19,6 @@ enum class EntryKind { Started, RanIn };
 
 enum class Mastery { New, Acquiring, Review, Maintenance };
 
-std::string_view nameOf(EntryKind kind);
 std::string_view nameOf(Mastery mastery);
 
 struct Tally {
@@ -26,9 +26,16 @@ struct Tally {
     int total = 0;
 
     double rate() const { return total > 0 ? static_cast<double>(passes) / total : 0.0; }
+    // Imported counts are as large as a file makes them, so the sums stop at
+    // the largest value instead of overflowing.
     void add(bool passed, int count = 1) {
-        total += count;
-        if (passed) passes += count;
+        total = capped(total, count);
+        if (passed) passes = capped(passes, count);
+    }
+
+private:
+    static int capped(int sum, int count) {
+        return static_cast<int>(std::min<std::int64_t>(INT32_MAX, static_cast<std::int64_t>(sum) + count));
     }
 };
 

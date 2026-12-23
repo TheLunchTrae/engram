@@ -9,13 +9,17 @@ exports/<level key>/level-<local time>.json
 exports/<level key>/session-<session id>.json
 ```
 
+A session export is named after its session ID only when the ID is made of letters, digits and dashes. Any other ID, which can only come from an edited log, is replaced by the local time in the file name.
+
 A level key is the level's ID for an online level, `main-<id>` for a main level, and `editor-<slug>-<hash>` for an editor level, where the slug and the FNV-1a hash come from the level's name.
 
 ## The attempt log
 
-`attempts.jsonl` is [JSON Lines](https://jsonlines.org): one JSON object per line, UTF-8, only ever appended. Each line is flushed as it is written. Every object carries `type` and `v`, the log version, which is `1`.
+`attempts.jsonl` is [JSON Lines](https://jsonlines.org): one JSON object per line, UTF-8, only ever appended. Every object carries `type` and `v`, the log version, which is `1`.
 
-A reader skips a line it cannot use: one that is not an object, lacks `type` or `v`, has another version, an unknown type or a bad value. Skipped lines are counted, never rewritten. If the file ends in a line without a newline, the writer adds the newline before its next record, so a torn write costs one line.
+The writer does not buffer: each record, or each block of import records, goes to the file in one write. If a write fails or the file ends in a line without a newline, the writer starts its next record on a new line, so a torn write costs one line and the records after it are read normally.
+
+A reader skips a line it cannot use, counts it, and never rewrites it. A line is skipped when it is not an object, when `type` or `v` is missing, when `v` is not the integer `1`, when the type is unknown, when a required field is missing, or when any field has the wrong JSON type or a value outside its range. The required fields are `start_pct`, `end_pct` and `outcome`, plus `t` for an attempt, `count` for an aggregate and `source` for an import. The ranges are 0 to 100 for percents and `pct_res`, 0 to the year 3000 for `t`, ±1440 for `tz`, 0 or more for `dur_ms` and `level_len`, and 1 to 1,000,000,000 for `count`. A log file that exists and cannot be opened is not treated as empty: the level is not tracked until it can be read.
 
 Lines are in the order they were written. Imported attempts are older than the lines before them; analysis sorts by time.
 
@@ -56,12 +60,16 @@ A count of identical imported runs with no timestamps.
 
 ### `import`
 
-Written once, after the records of a history import. Its presence blocks another import for the level.
+Written once, as the last line of a history import. Its presence blocks another import for the level.
 
 ```json
 {"type":"import","v":1,"source":"death-tracker","t":1766473300000,"attempts":132,"aggregates":57,
- "aggregate_runs":5310,"skipped_cheated":3,"skipped_overlap":12,"note":"general.dt"}
+ "aggregate_runs":5310,"skipped_cheated":3,"skipped_overlap":12,"skipped_invalid":0,"note":"general.dt"}
 ```
+
+The counts describe what the import produced and what it left out: cheated runs, runs Engram had already logged itself, and entries it could not read.
+
+An import is one write: its attempts, its aggregates and then the marker. If the write fails part way the marker is missing, so the import can be run again. The second run writes only the records the log does not already hold, compared as whole lines.
 
 ## The opt-in file
 
@@ -76,7 +84,9 @@ Written once, after the records of a history import. Its presence blocks another
 }
 ```
 
-A level with no entry, or with `tracked` not `true`, is not tracked. `scheduler` is `blocked`, `interleaved`, `backward-chain` or `growing-windows`, and is absent until the player picks one. A file that is not a JSON object is renamed to `levels.json.corrupt` and read as empty: nothing is tracked.
+A level with no entry, or with `tracked` not `true`, is not tracked. `scheduler` is `blocked`, `interleaved`, `backward-chain` or `growing-windows`, and is absent until the player picks one.
+
+A file that is not an object with `v` equal to `1` and an object `levels` is renamed to `levels.json.corrupt` and read as empty: nothing is tracked, and nothing in the file is overwritten. If it cannot be renamed, Engram leaves it in place and saves no choices until the game is restarted.
 
 ## The export schema
 
@@ -108,7 +118,7 @@ History is imported once per level, from one source. Death Tracker ports the gam
 
 Confirmed against Death Tracker 3.1.5-beta.2 (`elohmrow.death_tracker`) by reading its source. It has no API.
 
-- **Location**: `<save path>/<level key>/general.dt`. The save path is Death Tracker's `save-path-new` setting, read from `settings.json` in its save directory, and defaults to `levels` in that directory.
+- **Location**: `<save path>/<level key>/general.dt`. The save path is Death Tracker's `save-path-new` setting and defaults to `levels` in its save directory. Engram asks the loaded mod for the setting. When Death Tracker is not loaded, it reads the setting from `settings.json` in Death Tracker's save directory.
 - **Level key**: the level ID; `-local` is appended for a main level, `-daily` for a daily or weekly level, and `-gauntlet` for a gauntlet level. Editor levels are keyed by an ID from another mod and are not imported.
 - **Content**: minified JSON. `deaths` holds runs from 0 and `runs` holds runs from anywhere else. Each is `{"entries": [...]}`.
 
@@ -130,7 +140,9 @@ How Engram maps it:
 | --- | --- |
 | An occurrence with `runStartTimestamp` | An attempt with mode `unknown`: the file does not separate start positions from practice. |
 | An occurrence with `cheated: true` | Skipped and counted. |
-| An occurrence dated at or after Engram's first own attempt | Skipped and counted: Engram logged that run itself. |
+| An occurrence dated in or after the second of Engram's first own attempt | Skipped and counted: Engram logged that run itself. |
+| An occurrence that is not an object, or whose time is not a Unix time between 1970 and the year 3000 | Left in the entry's count, so it becomes part of an aggregate. |
+| An entry whose percents or count are missing, not numbers or out of range | Skipped and counted as unreadable. |
 | An occurrence with only `runEndTimestamp` | An aggregate: its order within the batch is unknown. |
 | The rest of `deaths` beyond the listed occurrences | An aggregate. |
 | An entry of the older layout | An aggregate in whole percents. |

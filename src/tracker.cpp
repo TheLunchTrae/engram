@@ -56,45 +56,44 @@ Tracker* Tracker::active() {
 Tracker::Tracker(LevelRef level)
     : m_level(std::move(level)), m_session(newSessionId()), m_recorder(m_level.id, m_session) {
     s_active = this;
+    // If the log cannot be opened the level stays untracked for this visit,
+    // and the panel says so.
     if (isTracked(m_level)) setTracking(true);
 }
 
 Tracker::~Tracker() {
+    // The layer is going away without having said how the attempt ended, as
+    // when the player leaves for the editor.
+    if (m_recorder.isOpen()) aborted(m_lastSeen);
     if (s_active == this) s_active = nullptr;
-    m_writer.close();
 }
 
 bool Tracker::setTracking(bool on) {
-    if (on == m_tracking) return m_tracking;
+    if (on == tracking()) return on;
 
     m_recorder.discard();
     m_guidance.reset();
     m_stale = true;
-    m_writeFailed = false;
     if (!on) {
-        m_writer.close();
-        m_log = {};
-        m_tracking = false;
+        m_file.close();
         return false;
     }
 
-    const auto path = logPath(m_level);
-    m_log = readLogFile(path);
-    if (!m_writer.open(path)) {
+    if (!m_file.open(logPath(m_level))) {
         log::error("Could not open the attempt log for level {}", m_level.key);
-        m_log = {};
         return false;
     }
-    if (m_log.malformedLines > 0) {
-        log::warn("Skipped {} unreadable lines in the attempt log of level {}", m_log.malformedLines, m_level.key);
+    if (m_file.log().malformedLines > 0) {
+        log::warn(
+            "Skipped {} unreadable lines in the attempt log of level {}", m_file.log().malformedLines, m_level.key
+        );
     }
-    if (!m_levelLength) m_levelLength = loggedLevelLength(m_log);
-    m_tracking = true;
+    if (!m_levelLength) m_levelLength = loggedLevelLength(m_file.log());
     return true;
 }
 
 void Tracker::spawn(Mode mode, Position at, double levelLength) {
-    if (!m_tracking) return;
+    if (!tracking()) return;
     if (levelLength > 0) m_levelLength = levelLength;
 
     AttemptRecorder::Start start;
@@ -104,6 +103,7 @@ void Tracker::spawn(Mode mode, Position at, double levelLength) {
     start.tzOffsetMin = tzOffsetMinutes(start.timeMs);
     start.levelLength = m_levelLength;
     m_recorder.begin(start);
+    m_lastSeen = at;
     m_speedhack = false;
 }
 
@@ -129,28 +129,19 @@ void Tracker::flagNoclip() {
 }
 
 void Tracker::write(const Attempt& attempt) {
-    if (!m_tracking) return;
-    if (!m_writer.append(encodeLine(attempt)) && !m_writeFailed) {
-        m_writeFailed = true;
+    if (!tracking()) return;
+    // A failed write is counted by the log and shown in the panel. The log
+    // says so once, not at every death.
+    if (!m_file.append(attempt) && m_file.lostAttempts() == 1) {
         log::error("Could not write to the attempt log of level {}", m_level.key);
     }
-    m_log.attempts.push_back(attempt);
     m_stale = true;
 }
 
 bool Tracker::appendImport(const ImportResult& result, const ImportMarker& marker) {
-    if (!m_tracking) return false;
-
-    bool written = true;
-    for (const auto& attempt : result.attempts) written = m_writer.append(encodeLine(attempt)) && written;
-    for (const auto& aggregate : result.aggregates) written = m_writer.append(encodeLine(aggregate)) && written;
-    written = m_writer.append(encodeLine(marker)) && written;
-
-    m_log.attempts.insert(m_log.attempts.end(), result.attempts.begin(), result.attempts.end());
-    m_log.aggregates.insert(m_log.aggregates.end(), result.aggregates.begin(), result.aggregates.end());
-    m_log.imports.push_back(marker);
+    if (!tracking()) return false;
     m_stale = true;
-    return written;
+    return m_file.appendImport(result, marker);
 }
 
 const Guidance& Tracker::guidance() {
@@ -167,13 +158,13 @@ const Guidance& Tracker::guidanceForLabel() {
 
 void Tracker::refresh() {
     const auto began = std::chrono::steady_clock::now();
-    m_guidance = computeGuidance(m_log, m_level, m_levelLength);
+    m_guidance = computeGuidance(m_file.log(), m_level, m_levelLength);
     m_stale = false;
     const auto finished = std::chrono::steady_clock::now();
     // Spend at most half a percent of play time on analysis for the label.
-    m_nextRefresh = finished + std::max<std::chrono::steady_clock::duration>(
-        std::chrono::seconds(1), (finished - began) * 200
-    );
+    // An analysis of a millisecond is repeated at every respawn; one that
+    // takes long enough to feel waits in proportion.
+    m_nextRefresh = finished + (finished - began) * 200;
 }
 
 } // namespace engram::gd

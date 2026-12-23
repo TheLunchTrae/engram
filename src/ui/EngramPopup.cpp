@@ -2,12 +2,12 @@
 
 #include "../clock.hpp"
 #include "../history.hpp"
+#include "../hooks/PlayLayer.hpp"
 #include "../paths.hpp"
 #include "../settings.hpp"
 #include "../store.hpp"
 #include "../tracker.hpp"
 
-#include <Geode/ui/BasedButtonSprite.hpp>
 #include <Geode/ui/Notification.hpp>
 #include <Geode/ui/ScrollLayer.hpp>
 
@@ -52,12 +52,13 @@ Tracker* trackerFor(const LevelRef& ref) {
     return tracker && tracker->level().key == ref.key ? tracker : nullptr;
 }
 
-// The log to show: the one in memory while the level is being played and
-// tracked, the file otherwise.
-const LevelLog& currentLog(const LevelRef& ref, LevelLog& storage) {
-    if (auto* tracker = trackerFor(ref); tracker && tracker->tracking()) return tracker->log();
+// The log of a tracked level: the tracker's while the level is being played,
+// the file otherwise, read into `storage`. Null when it cannot be read, which
+// while playing means the tracker could not open it and is logging nothing.
+const LevelLog* currentLog(const LevelRef& ref, std::optional<LevelLog>& storage) {
+    if (auto* tracker = trackerFor(ref)) return tracker->tracking() ? &tracker->log() : nullptr;
     storage = readLogFile(logPath(ref));
-    return storage;
+    return storage ? &*storage : nullptr;
 }
 
 CCLabelBMFont* label(const std::string& text, const char* font, float scale, float maxWidth = 0.f) {
@@ -102,9 +103,9 @@ ButtonSprite* buttonSprite(const char* caption, bool enabled) {
 
 } // namespace
 
-EngramPopup* EngramPopup::create(GJGameLevel* level) {
+EngramPopup* EngramPopup::create(GJGameLevel* level, std::function<void()> onTrackingChanged) {
     auto* popup = new EngramPopup();
-    if (popup->init(level)) {
+    if (popup->init(level, std::move(onTrackingChanged))) {
         popup->autorelease();
         return popup;
     }
@@ -112,9 +113,10 @@ EngramPopup* EngramPopup::create(GJGameLevel* level) {
     return nullptr;
 }
 
-bool EngramPopup::init(GJGameLevel* level) {
+bool EngramPopup::init(GJGameLevel* level, std::function<void()> onTrackingChanged) {
     if (!level || !Popup::init(kWidth, kHeight)) return false;
     m_level = level;
+    m_onTrackingChanged = std::move(onTrackingChanged);
     m_ref = describeLevel(level);
     this->setID("engram-popup"_spr);
     this->setTitle("Engram");
@@ -156,28 +158,32 @@ void EngramPopup::rebuild() {
     toggleLabel->setAnchorPoint({0.f, 0.5f});
     this->place(toggleLabel, {kMargin + 34.f, rowY});
 
-    if (tracked) {
-        this->buildOn();
+    if (!tracked) {
+        this->buildNote(
+            "Tracking is off for this level.\nEngram logs nothing and shows nothing while you play it."
+        );
+        return;
+    }
+    std::optional<LevelLog> storage;
+    if (const LevelLog* log = currentLog(m_ref, storage)) {
+        this->buildOn(*log, trackerFor(m_ref));
     } else {
-        this->buildOff();
+        this->buildNote(
+            "Engram could not open its log for this level, so nothing is being logged.\n"
+            "Turn tracking off and on to try again. The Geode log has the details."
+        );
     }
 }
 
-void EngramPopup::buildOff() {
-    auto* note = CCLabelBMFont::create(
-        "Tracking is off for this level.\nEngram logs nothing and shows nothing while you play it.",
-        "chatFont.fnt", kWidth - 60.f, kCCTextAlignmentCenter
-    );
+void EngramPopup::buildNote(const char* text) {
+    auto* note = CCLabelBMFont::create(text, "chatFont.fnt", kWidth - 60.f, kCCTextAlignmentCenter);
     note->setScale(0.7f);
     note->setColor({200, 200, 200});
     this->place(note, {kWidth / 2.f, kHeight / 2.f - 10.f});
 }
 
-void EngramPopup::buildOn() {
-    LevelLog storage;
-    const LevelLog& log = currentLog(m_ref, storage);
-    auto* tracker = trackerFor(m_ref);
-    const Guidance guidance = tracker && tracker->tracking()
+void EngramPopup::buildOn(const LevelLog& log, Tracker* tracker) {
+    const Guidance guidance = tracker
         ? tracker->guidance()
         : computeGuidance(log, m_ref, loggedLevelLength(log));
     const Analysis& analysis = guidance.analysis;
@@ -243,8 +249,11 @@ void EngramPopup::buildOn() {
         );
     }
     if (imported > 0) totals += fmt::format("    {} imported {}", imported, imported == 1 ? "run" : "runs");
+    // Attempts of this visit that the log refused. They are in no statistic.
+    const int lost = tracker ? tracker->lostAttempts() : 0;
+    if (lost > 0) totals += fmt::format("    {} not saved", lost);
     auto* totalsLabel = label(totals, "chatFont.fnt", 0.55f, kWidth - 30.f);
-    totalsLabel->setColor({200, 200, 200});
+    totalsLabel->setColor(lost > 0 ? ccColor3B{255, 130, 130} : ccColor3B{200, 200, 200});
     this->place(totalsLabel, {kWidth / 2.f, kHeight - 118.f});
 
     // Section list.
@@ -298,7 +307,7 @@ void EngramPopup::buildOn() {
         const ccColor3B white = {255, 255, 255};
         cell(fmt::format("{}", i + 1), kColumnIndex, true, white);
         cell(formatPct(section.fromPct) + " - " + formatPct(section.toPct), kColumnSpan, false, white);
-        cell(std::string(nameOf(section.mastery)), kColumnState, false, colorOf(section.mastery));
+        cell(std::string(masteryLabel(section.mastery)), kColumnState, false, colorOf(section.mastery));
         cell(tallyText(section.rolling), kColumnRolling, true, white);
         cell(tallyText(section.cold), kColumnCold, true, white);
         cell(
@@ -335,7 +344,7 @@ void EngramPopup::buildOn() {
     exportLevelItem->setID("export-level-button"_spr);
     this->placeItem(exportLevelItem, {first + step, buttonY});
 
-    const bool hasSession = live > 0 || (tracker && tracker->tracking());
+    const bool hasSession = live > 0 || tracker;
     auto* exportSessionItem = CCMenuItemExt::createSpriteExtra(
         buttonSprite("Export session", hasSession), [this](CCMenuItemSpriteExtra*) { this->onExport(true); }
     );
@@ -352,12 +361,15 @@ void EngramPopup::buildOn() {
 }
 
 void EngramPopup::onToggleTracking(bool on) {
-    setTracked(m_ref, on);
-    if (auto* tracker = trackerFor(m_ref)) {
-        if (tracker->setTracking(on) != on) {
-            Notification::create("Engram could not open its log for this level", NotificationIcon::Error)->show();
-        }
+    if (!setTracked(m_ref, on)) {
+        Notification::create(
+            "This choice could not be saved and lasts until the game closes", NotificationIcon::Warning
+        )->show();
     }
+    // If the tracker cannot open the log, the rebuilt panel says so.
+    if (auto* tracker = trackerFor(m_ref)) tracker->setTracking(on);
+    refreshPracticeLabel();
+    if (m_onTrackingChanged) m_onTrackingChanged();
     this->rebuildLater();
 }
 
@@ -370,6 +382,7 @@ void EngramPopup::onCycleSchedule(int step) {
     }
     setSchedule(m_ref, kSchedules[(index + step + count) % count]);
     if (auto* tracker = trackerFor(m_ref)) tracker->invalidate();
+    refreshPracticeLabel();
     this->rebuildLater();
 }
 
@@ -394,17 +407,21 @@ void EngramPopup::onImport() {
 }
 
 void EngramPopup::onExport(bool sessionOnly) {
-    LevelLog storage;
-    const LevelLog& log = currentLog(m_ref, storage);
+    std::optional<LevelLog> storage;
+    const LevelLog* log = currentLog(m_ref, storage);
+    if (!log) {
+        Notification::create("The log could not be read", NotificationIcon::Error)->show();
+        return;
+    }
     auto* tracker = trackerFor(m_ref);
 
     // The session being played, or the latest one in the log.
     std::string session;
     if (sessionOnly) {
-        if (tracker && tracker->tracking()) {
+        if (tracker) {
             session = tracker->session();
         } else {
-            for (auto it = log.attempts.rbegin(); it != log.attempts.rend(); ++it) {
+            for (auto it = log->attempts.rbegin(); it != log->attempts.rend(); ++it) {
                 if (!it->imported()) {
                     session = it->session;
                     break;
@@ -428,47 +445,34 @@ void EngramPopup::onExport(bool sessionOnly) {
 
     const std::optional<double> length = tracker && tracker->levelLength()
         ? tracker->levelLength()
-        : loggedLevelLength(log);
-    std::string json;
+        : loggedLevelLength(*log);
+    // The session ID comes from the log, which may have been edited: the
+    // core keeps it out of the file name unless it is plain.
+    const std::string name = sessionOnly
+        ? sessionExportName(session, fileStamp(now))
+        : fmt::format("level-{}.json", fileStamp(now));
+    bool written = false;
     try {
         const Config config = readConfig(length);
-        json = sessionOnly ? exportSession(log, config, info, session) : exportLevel(log, config, info);
+        const std::string json = sessionOnly
+            ? exportSession(*log, config, info, session)
+            : exportLevel(*log, config, info);
+
+        const auto directory = exportDirectory(m_ref);
+        std::error_code error;
+        std::filesystem::create_directories(directory, error);
+        std::ofstream out(directory / name, std::ios::binary | std::ios::trunc);
+        out << json;
+        out.flush();
+        written = static_cast<bool>(out);
     } catch (const std::exception& error) {
         log::error("Export failed: {}", error.what());
-        Notification::create("The export could not be built", NotificationIcon::Error)->show();
-        return;
     }
-
-    const auto directory = exportDirectory(m_ref);
-    const std::string name = sessionOnly
-        ? fmt::format("session-{}.json", session)
-        : fmt::format("level-{}.json", fileStamp(now));
-    std::error_code error;
-    std::filesystem::create_directories(directory, error);
-    std::ofstream out(directory / name, std::ios::binary | std::ios::trunc);
-    out << json;
-    out.flush();
-    if (!out) {
+    if (!written) {
         Notification::create("The export could not be written", NotificationIcon::Error)->show();
         return;
     }
     Notification::create(fmt::format("Saved exports/{}/{}", m_ref.key, name), NotificationIcon::Success)->show();
-}
-
-CCMenuItemSpriteExtra* createEngramButton(GJGameLevel* level) {
-    const bool tracked = isTracked(describeLevel(level));
-    auto* sprite = CircleButtonSprite::create(
-        CCLabelBMFont::create("E", "bigFont.fnt"),
-        tracked ? CircleBaseColor::Green : CircleBaseColor::Gray, CircleBaseSize::Medium
-    );
-    sprite->setScale(0.8f);
-    auto* button = CCMenuItemExt::createSpriteExtra(
-        sprite, [level = Ref(level)](CCMenuItemSpriteExtra*) {
-            if (auto* popup = EngramPopup::create(level)) popup->show();
-        }
-    );
-    button->setID("engram-button"_spr);
-    return button;
 }
 
 } // namespace engram::gd

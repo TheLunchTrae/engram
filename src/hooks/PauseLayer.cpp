@@ -1,5 +1,5 @@
 #include "../level.hpp"
-#include "../ui/EngramPopup.hpp"
+#include "../ui/EngramButton.hpp"
 
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PauseLayer.hpp>
@@ -15,7 +15,11 @@ class $modify(EngramPauseLayer, PauseLayer) {
         auto* level = playLayer ? playLayer->m_level : nullptr;
         if (!isSupported(level)) return;
 
-        auto* button = createEngramButton(level);
+        auto* button = EngramButton::create([]() -> GJGameLevel* {
+            auto* layer = PlayLayer::get();
+            return layer ? layer->m_level : nullptr;
+        });
+        if (!button) return;
         // Since 2.2091 the pause menu's nodes sit inside "main-layer", so the
         // side menu is looked up at any depth.
         if (auto* menu = this->getChildByIDRecursive("left-button-menu")) {

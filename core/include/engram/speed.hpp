@@ -1,6 +1,7 @@
 #pragma once
 
-#include <deque>
+#include <array>
+#include <cstddef>
 
 namespace engram {
 
@@ -8,7 +9,7 @@ namespace engram {
 // game time should advance at the level's own time warp relative to real time.
 // The approach and its thresholds follow Blitzkrieg's detector (MIT, see
 // THIRD_PARTY_NOTICES.md); it only observes, and a detection is sticky until
-// reset().
+// reset(). It runs every frame, so it never allocates.
 class SpeedMonitor {
 public:
     // Start of an attempt.
@@ -22,10 +23,16 @@ public:
     bool detected() const { return m_detected; }
 
 private:
-    std::deque<double> m_real;
-    std::deque<double> m_game;
-    double m_realSum = 0;
-    double m_gameSum = 0;
+    struct Frame {
+        double real = 0;
+        double game = 0;
+    };
+
+    static constexpr std::size_t kWindow = 30;
+
+    std::array<Frame, kWindow> m_frames{};
+    std::size_t m_next = 0;     // where the next frame goes, overwriting the oldest
+    std::size_t m_count = 0;
     int m_violations = 0;
     bool m_detected = false;
 };

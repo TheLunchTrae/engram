@@ -9,8 +9,10 @@ The words Engram uses, in the code, the files it writes and the docs.
 - **Percent**: the game's own progress measure for a position. Every calculation uses percent; world x is logged next to it.
 - **Session**: one visit to a level, from entering it to leaving it. Every attempt carries its session's ID.
 - **Anchor**: a place attempts start from, found by clustering the start positions of logged attempts. A start position, a practice checkpoint and a saved checkpoint all become anchors the same way. The level start is always an anchor.
+- **Lasting anchor**: an anchor with one exact start used on enough separate days. It stays for good. Start positions and saved checkpoints become lasting; a practice checkpoint placed by hand does not.
+- **Fresh anchor**: an anchor that is not lasting and was started from recently. It goes away a few days of play after its last start.
 - **Merge distance**: how close two starts must be to count as one anchor. Set in blocks; the core calls its percent form the **tolerance**.
-- **Support**: the number of attempts that started on an anchor. A cluster of starts becomes an anchor at a minimum support.
+- **Support**: the number of attempts that started on an anchor. A cluster of starts needs a minimum support to become an anchor.
 - **Section**: the span from one anchor to the next, or from the last anchor to the level end.
 - **Range**: two or more consecutive sections taken as one span.
 - **Entry**: an attempt entering a section. It **started** there (spawned on the section's anchor) or **ran in** (was already running when it crossed the anchor). Each entry is a **pass** (reached the section's end) or a **fail** (died inside).
@@ -23,7 +25,7 @@ The words Engram uses, in the code, the files it writes and the docs.
 - **Recommendation**: the anchor to start from next and where to play to, with a reason.
 - **Flagged attempt**: an attempt made with a speedhack or noclip. It is logged with the flag and left out of statistics unless the player chooses otherwise.
 - **Imported record**: history from before Engram, read once per level from Death Tracker or from the game. An imported run with a timestamp is an attempt; one with only a count is an aggregate.
-- **Aggregate**: an imported count of identical runs with no timestamps. Aggregates add to all-time totals and anchor support, never to cold rates or mastery.
+- **Aggregate**: an imported count of identical runs with no timestamps. Aggregates add to anchor support and to an imported tally of their own, never to pass rates, cold rates or mastery.
 - **Resolution**: the width of the bucket a percent was rounded down into: 0 for exact values, 1 for whole-percent imported history.
 - **Level key**: the name a level's files are stored under.
 - **Core**: the library that holds every calculation. It has no Geode or Cocos types and runs natively on any host.

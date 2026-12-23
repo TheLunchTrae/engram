@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <cstdint>
 
 namespace engram {
 
@@ -14,6 +15,8 @@ using Json = nlohmann::json;
 
 constexpr double kUnitsPerPercent = 1'000'000.0;
 constexpr std::int64_t kMaxUnits = 100'000'000;
+constexpr std::int64_t kMaxCount = 1'000'000'000;
+constexpr std::int64_t kMaxUnixSeconds = 32'503'680'000;   // the year 3000
 
 bool wholePercent(std::int64_t units) {
     return units % 1'000'000 == 0;
@@ -22,8 +25,23 @@ bool wholePercent(std::int64_t units) {
 std::optional<std::int64_t> integer(const Json& json, const char* key) {
     const auto it = json.find(key);
     if (it == json.end() || !it->is_number()) return std::nullopt;
-    if (it->is_number_float()) return static_cast<std::int64_t>(std::llround(it->get<double>()));
+    if (it->is_number_float()) {
+        const double value = it->get<double>();
+        // Outside this range the conversion is not defined.
+        if (!(std::abs(value) < 9e15)) return std::nullopt;
+        return static_cast<std::int64_t>(std::llround(value));
+    }
+    if (it->is_number_unsigned() && it->get<std::uint64_t>() > static_cast<std::uint64_t>(INT64_MAX)) {
+        return std::nullopt;
+    }
     return it->get<std::int64_t>();
+}
+
+// A time the file may really hold, in Unix seconds.
+std::optional<std::int64_t> timestamp(const Json& json, const char* key) {
+    const auto value = integer(json, key);
+    if (!value || *value <= 0 || *value > kMaxUnixSeconds) return std::nullopt;
+    return value;
 }
 
 std::optional<double> number(std::string_view text) {
@@ -33,7 +51,7 @@ std::optional<double> number(std::string_view text) {
     text.remove_prefix(first);
     double value = 0;
     const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-    if (error != std::errc() || end == text.data()) return std::nullopt;
+    if (error != std::errc() || end == text.data() || !std::isfinite(value)) return std::nullopt;
     return value;
 }
 
@@ -44,9 +62,10 @@ struct Reader {
     ImportResult result;
 
     // True for a run stamped at or after the cutoff: the mod's own log covers
-    // that time, so the run is already there.
+    // that time, so the run is already there. The file keeps whole seconds,
+    // so the run that began in the cutoff's own second is the same run.
     bool overlaps(std::optional<std::int64_t> unixSeconds) const {
-        return beforeMs && unixSeconds && *unixSeconds * 1000 >= *beforeMs;
+        return beforeMs && unixSeconds && *unixSeconds >= *beforeMs / 1000;
     }
 
     void aggregate(Mode mode, double startPct, double endPct, double resolution, std::int64_t count) {
@@ -58,7 +77,7 @@ struct Reader {
         entry.startPct = startPct;
         entry.endPct = std::min(endPct, 100.0);
         entry.pctResolution = resolution;
-        entry.count = static_cast<int>(std::min<std::int64_t>(count, 1'000'000'000));
+        entry.count = static_cast<int>(std::min(count, kMaxCount));
         entry.source = Source::DeathTracker;
         result.aggregates.push_back(entry);
     }
@@ -87,15 +106,16 @@ struct Reader {
         const auto occurrences = json.find("occurrences");
         if (occurrences != json.end() && occurrences->is_array()) {
             for (const auto& occurrence : *occurrences) {
-                ++listed;
+                // Anything that is not an occurrence stays in the count.
                 if (!occurrence.is_object()) continue;
+                ++listed;
                 const auto cheated = occurrence.find("cheated");
                 if (cheated != occurrence.end() && cheated->is_boolean() && cheated->get<bool>()) {
                     ++result.skippedCheated;
                     continue;
                 }
-                const auto began = integer(occurrence, "runStartTimestamp");
-                const auto ended = integer(occurrence, "runEndTimestamp");
+                const auto began = timestamp(occurrence, "runStartTimestamp");
+                const auto ended = timestamp(occurrence, "runEndTimestamp");
                 if (overlaps(began ? began : ended)) {
                     ++result.skippedOverlap;
                     continue;
@@ -135,7 +155,10 @@ struct Reader {
                 ++result.skippedInvalid;
                 continue;
             }
-            const auto count = static_cast<std::int64_t>(value.get<double>());
+            const double counted = value.get<double>();
+            const auto count = counted >= 1 && counted <= static_cast<double>(kMaxCount)
+                ? static_cast<std::int64_t>(counted)
+                : std::int64_t{0};
             std::optional<double> start = 0.0;
             std::optional<double> end;
             if (fromZero) {
@@ -206,6 +229,7 @@ ImportMarker makeImportMarker(const ImportResult& result, Source source, std::in
     marker.aggregateRuns = result.aggregateRuns();
     marker.skippedCheated = result.skippedCheated;
     marker.skippedOverlap = result.skippedOverlap;
+    marker.skippedInvalid = result.skippedInvalid;
     return marker;
 }
 

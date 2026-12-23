@@ -5,6 +5,7 @@
 #include "engram/scheduler.hpp"
 
 #include <string>
+#include <string_view>
 
 namespace engram {
 
@@ -13,6 +14,9 @@ namespace engram {
 
 // "62.4%", "7%": one decimal, dropped when it is zero.
 std::string formatPct(double pct);
+
+// A mastery state as a table cell: "New", "Acquiring", "Review", "Maintenance".
+std::string_view masteryLabel(Mastery mastery);
 
 // "Start at 62.4% (anchor 5 of 9) and play to 71%."
 std::string headline(const Analysis& analysis, const Recommendation& recommendation);

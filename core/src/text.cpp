@@ -19,7 +19,8 @@ std::string anchorName(const Analysis& analysis, const Recommendation& recommend
 } // namespace
 
 std::string formatPct(double pct) {
-    const double rounded = std::round(pct * 10.0) / 10.0;
+    double rounded = std::round(pct * 10.0) / 10.0;
+    if (rounded == 0) rounded = 0;      // no "-0%" for a small negative value
     char buffer[32];
     if (rounded == std::floor(rounded)) {
         std::snprintf(buffer, sizeof(buffer), "%.0f%%", rounded);
@@ -27,6 +28,16 @@ std::string formatPct(double pct) {
         std::snprintf(buffer, sizeof(buffer), "%.1f%%", rounded);
     }
     return buffer;
+}
+
+std::string_view masteryLabel(Mastery mastery) {
+    switch (mastery) {
+        case Mastery::New: return "New";
+        case Mastery::Acquiring: return "Acquiring";
+        case Mastery::Review: return "Review";
+        case Mastery::Maintenance: return "Maintenance";
+    }
+    return "New";
 }
 
 std::string headline(const Analysis& analysis, const Recommendation& recommendation) {

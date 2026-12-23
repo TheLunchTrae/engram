@@ -2,12 +2,9 @@
 
 #include <algorithm>
 #include <deque>
+#include <map>
 
 namespace engram {
-
-std::string_view nameOf(EntryKind kind) {
-    return kind == EntryKind::Started ? "started" : "ran-in";
-}
 
 std::string_view nameOf(Mastery mastery) {
     switch (mastery) {
@@ -58,7 +55,7 @@ Traversal classify(
         // section is not judged. Later sections are entered running.
         first = count;
         for (int i = 0; i < count; ++i) {
-            if (boundary(i) > startPct + resolution) {
+            if (boundary(i) > startPct) {
                 first = i;
                 break;
             }
@@ -113,8 +110,9 @@ void summarize(const std::vector<Entry>& entries, const Config& config, SpanStat
     std::deque<bool> window;
     int windowPasses = 0;
 
-    std::vector<Tally> coldByDay;
-    std::int64_t currentDay = 0;
+    // Keyed by day, not by order: with a change of time zone an entry can
+    // fall on an earlier calendar day than the entry before it.
+    std::map<std::int64_t, Tally> coldByDay;
 
     for (std::size_t i = 0; i < entries.size(); ++i) {
         const Entry& entry = entries[i];
@@ -132,12 +130,9 @@ void summarize(const std::vector<Entry>& entries, const Config& config, SpanStat
             stats.attemptsToCriterion = static_cast<int>(i) + 1;
         }
 
-        if (coldByDay.empty() || entry.day != currentDay) {
-            coldByDay.emplace_back();
-            currentDay = entry.day;
-        }
-        if (coldByDay.back().total < config.coldAttemptsPerDay) {
-            coldByDay.back().add(entry.passed);
+        Tally& coldToday = coldByDay[entry.day];
+        if (coldToday.total < config.coldAttemptsPerDay) {
+            coldToday.add(entry.passed);
             stats.cold.add(entry.passed);
         }
     }
@@ -152,7 +147,7 @@ void summarize(const std::vector<Entry>& entries, const Config& config, SpanStat
     // Count back from the most recent day. A day with too few cold attempts
     // to decide either way is skipped; a missed day ends the streak.
     for (auto day = coldByDay.rbegin(); day != coldByDay.rend(); ++day) {
-        const ColdDay verdict = judgeColdDay(day->passes, day->total, config);
+        const ColdDay verdict = judgeColdDay(day->second.passes, day->second.total, config);
         if (verdict == ColdDay::Undecided) continue;
         if (verdict == ColdDay::Missed) break;
         ++stats.coldDaysMet;

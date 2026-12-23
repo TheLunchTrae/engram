@@ -88,3 +88,16 @@ TEST_CASE("broken tokens are skipped without losing the rest") {
     CHECK(result.aggregates.size() == 4);
     CHECK(result.skippedInvalid == 6);
 }
+
+TEST_CASE("percents outside the level are skipped") {
+    NativeData data;
+    data.deathsPerPercent = "101,3,57,1";
+    data.startPosDeathCounts = "-5,63,4,50,120,2,100,100,1,50,63,2";
+
+    const ImportResult result = importNative(data, 9);
+
+    CHECK(result.aggregates.size() == 2);
+    CHECK(count(result, 0, 57) == 1);
+    CHECK(count(result, 50, 63) == 2);
+    CHECK(result.skippedInvalid == 4);
+}

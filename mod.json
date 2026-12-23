@@ -117,6 +117,22 @@
 			"min": 1,
 			"max": 50
 		},
+		"anchor-min-days": {
+			"type": "int",
+			"name": "Days that keep an anchor",
+			"description": "An anchor stays for good once you have started from exactly the same spot on this many different days. A start position or a saved checkpoint does that. A checkpoint placed by hand does not.",
+			"default": 2,
+			"min": 1,
+			"max": 30
+		},
+		"anchor-fresh-days": {
+			"type": "float",
+			"name": "Days a new anchor stays",
+			"description": "An anchor that has not yet been kept for good goes away this many days after you last started from it.",
+			"default": 3,
+			"min": 0,
+			"max": 365
+		},
 		"mastery-title": {
 			"type": "title",
 			"name": "Mastery"

@@ -41,6 +41,16 @@ TEST_CASE("crossing the next anchor passes the section and enters the next one r
     CHECK(t.failed == 2);
 }
 
+TEST_CASE("a death exactly on an anchor passes the section before it") {
+    const Traversal onAnchor = traverse(0, 40, Outcome::Died);
+    CHECK(onAnchor.lastPassed == 0);
+    CHECK(onAnchor.failed == 1);
+
+    const Traversal justShort = traverse(0, 39.9, Outcome::Died);
+    CHECK(justShort.lastPassed == -1);
+    CHECK(justShort.failed == 0);
+}
+
 TEST_CASE("only a completion passes the last section") {
     const Traversal died = traverse(70, 99.9, Outcome::Died);
     CHECK(died.lastPassed == 1);
@@ -172,6 +182,36 @@ TEST_CASE("cold attempts are the first entries of each calendar day") {
     CHECK(section.cold.passes == 2);
     CHECK(section.daysPracticed == 2);
     CHECK(section.coldDaysMet == 0);
+}
+
+TEST_CASE("calendar days are the player's own, not UTC's") {
+    // 10:00 and 23:30 UTC on one UTC day. An hour east of UTC, the second is
+    // already tomorrow.
+    const auto daysPractised = [](int tzOffsetMin) {
+        LogBuilder builder;
+        builder.at(10 * 60 * test::kMinute).died(0, 10);
+        builder.at(23 * 60 * test::kMinute + 30 * test::kMinute).died(0, 10);
+        for (auto& attempt : builder.log.attempts) attempt.tzOffsetMin = tzOffsetMin;
+        return analyze(builder.log, {}).sections[0].daysPracticed;
+    };
+
+    CHECK(daysPractised(0) == 1);
+    CHECK(daysPractised(60) == 2);
+}
+
+TEST_CASE("a day's cold attempts stay together when the time zone changes mid-session") {
+    // Six attempts a minute apart around 23:00 UTC. The offset flips between
+    // two hours east, where it is already tomorrow, and UTC.
+    LogBuilder builder(23 * 60 * test::kMinute);
+    builder.died(0, 10, 6);
+    for (std::size_t i = 0; i < builder.log.attempts.size(); ++i) {
+        builder.log.attempts[i].tzOffsetMin = i % 2 == 0 ? 120 : 0;
+    }
+
+    const SpanStats section = analyze(builder.log, {}).sections[0];
+
+    CHECK(section.daysPracticed == 2);
+    CHECK(section.cold.total == 6);
 }
 
 TEST_CASE("maintenance needs the cold bar on the two most recent days and a warm rate") {

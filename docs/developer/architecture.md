@@ -21,17 +21,23 @@ Every hook calls the original with the arguments it received and returns what th
 | Hook | When | What Engram does |
 | --- | --- | --- |
 | `PlayLayer::init` | before the original | Creates the level's `Tracker`. The first spawn can happen inside the original. |
-| `PlayLayer::resetLevel` | before the original | Ends an attempt still in progress as aborted, at the player's position. |
+| `PlayLayer::resetLevel` | before the original | Ends an attempt still in progress at the player's position: as a death if the player is dead, as aborted otherwise. |
 | `PlayLayer::resetLevel` | after the original | Reads the spawn position and the mode and opens an attempt. Refreshes the practice label. |
-| `PlayLayer::destroyPlayer` | around the original, outermost | Reads the position before; after, records a death if the player is dead, or flags noclip if a hit did not kill. |
+| `PlayLayer::destroyPlayer` | around the original, outermost | Reads the position before; after, records a death if the player is dead, or flags noclip if a hit did not kill. Does nothing after if the level was reset inside the original. |
 | `PlayLayer::levelComplete` | before the original | Records a completion. |
 | `PlayLayer::onQuit` | before the original | Ends an attempt in progress as aborted. |
 | `PlayLayer::updateTimeWarp` | after the original | Remembers the level's time warp for the speed monitor. |
-| `PlayLayer::postUpdate` | after the original | Samples frame timing, flags the game's own ignore-damage option, hides the label outside practice mode. |
+| `PlayLayer::postUpdate` | after the original | Samples frame timing, tells the tracker where the player is, flags the game's own ignore-damage option, hides the label outside practice mode. |
 | `PauseLayer::customSetup` | after the original | Adds the Engram button to `left-button-menu`. |
 | `LevelInfoLayer::init` | after the original | Adds the Engram button to `left-side-menu`. |
 
 `destroyPlayer` runs at `Priority::First`, so the original and every other mod's hook have run by the time Engram looks at the result. A mod that prevents the death is therefore seen as "hit, not dead".
+
+A mod that respawns the player from inside its own `destroyPlayer` hook resets the level before Engram's hook sees the result. `resetLevel` then finds an open attempt and a dead player, and records the death. Back in `destroyPlayer`, a spawn counter shows that the attempt Engram was watching is over, and the hook leaves the new one alone.
+
+The play layer can go away without `onQuit`. The tracker then ends an open attempt as aborted at the last position `postUpdate` reported.
+
+The buttons do not keep the level object they were created for. Each asks its page for the level when it is clicked and when it comes on screen, and takes its colour from the level's tracking choice then.
 
 Platformer levels get no tracker and no button.
 
@@ -68,9 +74,21 @@ closed ──────────────▶ open ───────�
 1. Equal starts are grouped, each group weighted by its number of attempts.
 2. Groups are taken in order: exact values before whole-percent buckets, then by weight, heaviest first.
 3. A group joins the nearest existing cluster whose centre is within the tolerance. Otherwise it becomes a new cluster, centred on itself.
-4. A cluster is an anchor when its weight reaches the minimum support and it lies before the level end. The level start is a cluster from the beginning and always an anchor.
+4. A cluster is a candidate when its weight reaches the minimum support and its centre lies more than the tolerance before the level end.
+5. A candidate is an anchor when it is lasting or fresh. The level start is a cluster from the beginning and always an anchor.
 
-Centres are real spawn points and are never moved, so a cluster is at most two tolerances wide and a trail of one-off checkpoints cannot chain two anchors together.
+A cluster's centre is its most used start: a real spawn point, never an average. A cluster is therefore at most two tolerances wide, and a trail of one-off checkpoints cannot chain two anchors together. The centre can change when another start in the cluster becomes the most used one.
+
+### Lasting and fresh
+
+A start position and a saved checkpoint spawn the player at exactly the same place every day. A practice checkpoint placed by hand lands somewhere new each time. That difference is what separates places the player returns to from places the player passed through once.
+
+- A cluster is **lasting** when one exact start in it was used on `anchorMinDays` separate local days, 2 by default. Imported counts have no dates, so `anchorMinAttempts` of them at one start stand for the days. Death Tracker also counts practice runs, so an old practice checkpoint in its counts can become a lasting anchor; an import happens once, so such anchors do not pile up.
+- A cluster is **fresh** when its newest start is within `anchorFreshDays`, 3 by default, of the newest attempt in the log.
+
+A practice checkpoint is thus an anchor while the player works from it, and stops being one a few days of play later. Without this rule every checkpoint ever used three times would stay, and a level practised for months would be cut into sections a fraction of a percent long. Freshness is measured against the log's newest attempt, not the clock, so a level left alone for a month looks the same when the player comes back.
+
+An anchor that goes away takes its section with it: the two sections it separated are analysed as one, from the attempts that are still in the log.
 
 ### Tolerance
 
@@ -128,15 +146,16 @@ Both detectors follow Blitzkrieg's; see [Prior art](prior-art.md). A flag exclud
 `Tracker` (mod layer) is one visit to a level. The play layer owns it.
 
 - It creates the session ID, and reads the level's opt-in.
-- With tracking on it holds the level's log in memory and an open `LogWriter`. Each closed attempt is appended to the file, flushed, and added to the in-memory log.
-- `setTracking(false)` discards the attempt in progress and closes the file. `setTracking(true)` reads the log and opens the file; recording starts at the next spawn.
-- `guidance()` analyses the in-memory log for the panel. `guidanceForLabel()` does the same for the practice label at each respawn, but no more often than once a second or 200 times the cost of the last analysis, whichever is longer.
+- With tracking on it holds an open `LogFile` (core): the level's log in memory and the file it mirrors. Each closed attempt is written to the file, and the line that was written is what is added to memory, so the two never differ.
+- An attempt the file refuses is in neither. `LogFile` counts it, the panel shows the count as "not saved", and the next attempt is written normally.
+- `setTracking(false)` discards the attempt in progress and closes the file. `setTracking(true)` reads the log and opens the file; recording starts at the next spawn. If the log cannot be read or opened, tracking stays off for the visit and the panel says so instead of showing statistics.
+- `guidance()` analyses the log for the panel. `guidanceForLabel()` does the same for the practice label at each respawn, but waits 200 times the cost of the last analysis before the next one. A short log is analysed at every respawn; with a long one the label can be a respawn behind.
 
-On the level page there is no tracker. The panel reads the log file and analyses it directly.
+On the level page there is no tracker. The panel reads the log file and analyses it directly. An import there opens a `LogFile` of its own for the one write.
 
 ## The practice label
 
-The label is created the first time a tracked level is played in practice mode. `resetLevel` sets its text and shows it; `postUpdate` hides it on the first frame where the level is not both tracked and in practice mode, whichever path led there.
+The label is created the first time a tracked level is played in practice mode. `resetLevel` sets its text and shows it; `postUpdate` hides it on the first frame where the level is not both tracked and in practice mode, whichever path led there. The panel refreshes it directly when the tracking switch or the schedule changes, because the game is paused then and no frame runs.
 
 ## Storage
 

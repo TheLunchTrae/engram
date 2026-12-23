@@ -1,5 +1,5 @@
 #include "../level.hpp"
-#include "../ui/EngramPopup.hpp"
+#include "../ui/EngramButton.hpp"
 
 #include <Geode/Geode.hpp>
 #include <Geode/modify/LevelInfoLayer.hpp>
@@ -17,7 +17,11 @@ class $modify(EngramLevelInfoLayer, LevelInfoLayer) {
             log::warn("LevelInfoLayer: 'left-side-menu' was not found");
             return true;
         }
-        menu->addChild(createEngramButton(level));
+        // The page swaps its level object when the level is updated, so the
+        // button asks for it each time rather than keeping this one.
+        auto* button = EngramButton::create([this] { return m_level; });
+        if (!button) return true;
+        menu->addChild(button);
         menu->updateLayout();
         return true;
     }

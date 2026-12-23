@@ -17,7 +17,7 @@ struct ImportResult {
     std::vector<Aggregate> aggregates;
     int skippedCheated = 0;
     int skippedOverlap = 0;     // runs dated inside the time the mod's own log already covers
-    int skippedInvalid = 0;
+    int skippedInvalid = 0;     // entries that could not be read
     std::string error;      // set when the input could not be read at all
 
     bool ok() const { return error.empty(); }

@@ -6,14 +6,17 @@ Engram watches how you practise a level, works out which parts of it you start f
 
 Engram needs Geometry Dash 2.2091 and Geode 6 on Windows.
 
+Engram is not on the Geode index. It is installed from a package file.
+
 1. Put `thelunchtrae.engram.geode` in the `geode/mods` folder inside your Geometry Dash folder.
 2. Start the game. Engram appears in Geode's mod list.
+3. Engram needs the Node IDs mod. If Geode reports it as missing, install it from Geode's mod list and restart the game.
 
 ## Turn tracking on for a level
 
 Tracking is off for every level until you turn it on.
 
-1. Open the level's page, or pause while playing it.
+1. Open the level's page, or pause while playing it. The main levels and levels made in the editor have the button in the pause menu only.
 2. Select the round **E** button on the left. It is grey while tracking is off and green while it is on.
 3. Select **Track this level**.
 
@@ -36,6 +39,13 @@ An **anchor** is a place you start attempts from. You do not declare anchors: En
 
 Two starts count as the same place when they are within three blocks of each other, so a checkpoint you place again a little earlier or later stays the same anchor.
 
+Some anchors stay and some go away:
+
+- An anchor stays for good once you have started from exactly the same spot on two different days. A start position does that, and so does a checkpoint saved by a checkpoint mod.
+- A practice checkpoint you place by hand lands in a slightly different spot each time. Its anchor is there while you practise from it and goes away three days of play after you last used it.
+
+This keeps a level from filling up with every checkpoint you ever placed. When an anchor goes away, the two sections next to it become one, and their numbers are worked out again from the same attempts. Nothing is deleted.
+
 A **section** is the part of the level between one anchor and the next. The last section ends at the end of the level.
 
 Each attempt counts as a **pass** or a **fail** for every section it enters:
@@ -48,24 +58,26 @@ An attempt that starts between two anchors does not count for the section it sta
 
 ## The panel
 
-The **E** button opens the panel. On a tracked level it shows:
+The **E** button opens the panel. On a tracked level it shows, from top to bottom:
 
-- **What to practise next**: the anchor to start from, where to play to, and the reason.
-- **Schedule**: the arrows switch between the four schedules. Each level remembers its own.
-- **Totals**: anchors, attempts, attempts that were flagged, and imported runs.
-- **Sections**: one row per section. The highlighted rows are the ones the recommendation covers.
+- **Schedule**, with arrows that switch between the four schedules. Each level remembers its own.
+- What to practise next: the anchor to start from, where to play to, and the reason.
+- One line of totals: anchors, attempts, attempts that were flagged, and imported runs.
+- A table with one row per section. The highlighted rows are the ones the recommendation covers.
 
 | Column | Meaning |
 | --- | --- |
 | # | The section's number, from the start of the level. |
 | Section | Where it starts and ends. |
-| State | New, acquiring, review or maintenance. |
+| State | New, Acquiring, Review or Maintenance. |
 | Last 10 | Passes in your most recent attempts at the section. |
 | Cold | Passes in your first attempts at the section on each day. |
 | Attempts | Attempts at the section. A second number after `+` counts imported runs. |
 | Learned in | How many attempts the section took to become acquired. |
 
 Engram only recommends. You switch to the anchor yourself, with whatever you normally use: a start position, a practice checkpoint, or a checkpoint mod.
+
+If Engram cannot open a level's record, the panel says so in place of the table, and nothing is recorded for that level until it can. If the totals show a number of attempts as **not saved**, those attempts could not be written and are not in any number. Check that the disk is not full and that no other program has the file open.
 
 ## Mastery states
 
@@ -95,7 +107,7 @@ In practice mode on a tracked level, a small label in the bottom-left corner nam
 
 ## Import earlier history
 
-**Import history** brings in what you did on the level before Engram. It works once per level.
+**Import history** brings in what you did on the level before Engram. It works once per level. If an import fails part way, you can run it again and nothing is imported twice.
 
 - If Death Tracker has a file for the level, Engram reads it. Runs that Death Tracker stored with a time become attempts. Runs it stored only as a count are kept as totals. Runs it marked as cheated are skipped, and so are runs dated after Engram started recording the level, because Engram already has them.
 - Otherwise Engram reads the death counts the game keeps itself. They have no times, so they are all kept as totals.
@@ -124,7 +136,7 @@ Engram's settings are in Geode's mod list.
 
 - **Interface**: show or hide the practice label.
 - **Recommendations**: the schedule new levels start with, and each schedule's numbers.
-- **Anchors**: how close two starts must be to be one anchor, and how many attempts make an anchor.
+- **Anchors**: how close two starts must be to be one anchor, how many attempts make an anchor, how many days keep an anchor for good, and how long other anchors stay.
 - **Mastery**: the numbers behind acquired and maintenance.
 - **Flagged attempts**: whether flagged attempts count, and whether frame timing is used to detect speedhacks.
 
@@ -133,5 +145,5 @@ Engram's settings are in Geode's mod list.
 - Platformer levels are not supported. The **E** button does not appear for them.
 - A level made in the editor is known by its name. Renaming it starts a new record, and two editor levels with the same name share one.
 - A copy of a level is a separate level with its own record.
-- For editor levels the **E** button is in the pause menu only.
+- A place that only imported counts point to stays an anchor, because counts have no dates to judge it by.
 - The mode of an attempt is the mode it started in.

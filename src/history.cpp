@@ -38,6 +38,13 @@ std::optional<std::string> readFile(const std::filesystem::path& path) {
 // Death Tracker keeps its levels in a folder of the player's choosing: its
 // "save-path-new" setting, which defaults to `levels` in its save directory.
 std::filesystem::path deathTrackerDirectory() {
+    // While Death Tracker is loaded, its own answer is the current one.
+    if (auto* mod = Loader::get()->getLoadedMod(kDeathTrackerId)) {
+        const auto chosen = stdPath(mod->getSettingValue<asp::fs::Path>("save-path-new"));
+        if (!chosen.empty()) return chosen;
+    }
+
+    // Otherwise its files may still be there: read the setting it saved.
     const auto modDirectory = stdPath(dirs::getModsSaveDir()) / kDeathTrackerId;
     const auto fallback = modDirectory / "levels";
 
@@ -93,6 +100,11 @@ std::string summary(const ImportResult& result, Source source) {
             " Skipped {} Engram had already logged.", plural(result.skippedOverlap, "run", "runs")
         );
     }
+    if (result.skippedInvalid > 0) {
+        text += fmt::format(
+            " Skipped {} that could not be read.", plural(result.skippedInvalid, "entry", "entries")
+        );
+    }
     return text;
 }
 
@@ -116,13 +128,19 @@ ImportReport importHistory(GJGameLevel* level, const LevelRef& ref) {
     using Status = ImportReport::Status;
     if (!level || !ref.valid()) return {Status::Failed, "There is no level to import history for."};
 
+    // While the level is being played the log is the tracker's. Otherwise
+    // the file is opened for this import alone.
     auto* tracker = Tracker::active();
-    if (tracker && (tracker->level().key != ref.key || !tracker->tracking())) tracker = nullptr;
-
-    const auto path = logPath(ref);
-    const LevelLog fromDisk = tracker ? LevelLog{} : readLogFile(path);
-    const LevelLog& log = tracker ? tracker->log() : fromDisk;
-    if (log.hasImport()) return {Status::AlreadyImported, "History was already imported for this level."};
+    if (tracker && tracker->level().key != ref.key) tracker = nullptr;
+    LogFile file;
+    const LevelLog* log = nullptr;
+    if (tracker) {
+        if (tracker->tracking()) log = &tracker->log();
+    } else if (file.open(logPath(ref))) {
+        log = &file.log();
+    }
+    if (!log) return {Status::Failed, "Engram's log for this level could not be opened."};
+    if (log->hasImport()) return {Status::AlreadyImported, "History was already imported for this level."};
 
     const auto now = nowMs();
     const HistorySource history = findHistory(level);
@@ -131,7 +149,7 @@ ImportReport importHistory(GJGameLevel* level, const LevelRef& ref) {
         if (history.source == Source::DeathTracker) {
             const auto text = readFile(history.file);
             if (!text) return {Status::Failed, "Could not read Death Tracker's file for this level."};
-            result = importDeathTracker(*text, ref.id, 0, log.firstLiveMs());
+            result = importDeathTracker(*text, ref.id, 0, log->firstLiveMs());
             // Each run gets the local offset of its own date, so daylight
             // saving changes since then do not move it to another day.
             for (auto& attempt : result.attempts) attempt.tzOffsetMin = tzOffsetMinutes(attempt.timeMs);
@@ -152,18 +170,12 @@ ImportReport importHistory(GJGameLevel* level, const LevelRef& ref) {
     ImportMarker marker = makeImportMarker(result, history.source, now);
     marker.note = history.source == Source::DeathTracker ? "general.dt" : "GJGameLevel";
 
-    bool written = false;
-    if (tracker) {
-        written = tracker->appendImport(result, marker);
-    } else {
-        std::vector<std::string> lines;
-        lines.reserve(result.attempts.size() + result.aggregates.size() + 1);
-        for (const auto& attempt : result.attempts) lines.push_back(encodeLine(attempt));
-        for (const auto& aggregate : result.aggregates) lines.push_back(encodeLine(aggregate));
-        lines.push_back(encodeLine(marker));
-        written = appendLines(path, lines);
+    // An import that fails part way leaves no marker, so it can be run again:
+    // the log skips the records it already holds.
+    const bool written = tracker ? tracker->appendImport(result, marker) : file.appendImport(result, marker);
+    if (!written) {
+        return {Status::Failed, "The history could not be written to Engram's log. You can try again."};
     }
-    if (!written) return {Status::Failed, "The history could not be written to Engram's log."};
     return {Status::Imported, summary(result, history.source)};
 }
 
