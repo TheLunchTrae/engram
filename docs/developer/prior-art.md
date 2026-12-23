@@ -11,6 +11,8 @@ Four mods cover ground near Engram's. Each was read at the commit named here. Wh
 
 A mod with no license grants no permission to copy, and GPL-3.0 code cannot go into an MIT mod. For those two, Engram's code is written from a description of behavior and of a file format, never from their source text.
 
+The installer follows the idea of Mega Hack's in-game installer: a small mod installed by hand that fetches the real one. That installer's source is not public, and nothing of it was read. How a package is replaced while the game runs was read in the Geode loader's own updater (Boost Software License 1.0, SDK 6.1.0); the installer calls Geode's public functions and copies no code from it.
+
 ## Blitzkrieg and blitztrainer
 
 Both split a level at start positions and work through stages: stage *k* is every run of *k* neighbouring sections, sliding by one, and the last stage is the whole level. A range is done after one pass in Blitzkrieg, and after a configurable number in blitztrainer, one by default.

@@ -11,6 +11,8 @@ exports/<level key>/session-<session id>.json
 
 A session export is named after its session ID only when the ID is made of letters, digits and dashes. Any other ID, which can only come from an edited log, is replaced by the local time in the file name.
 
+The installer writes no files of its own design: [The installer](installer.md) names the saved values it keeps, the fields it reads of a release, and the package file it writes.
+
 A level key is the level's ID for an online level, `main-<id>` for a main level, and `editor-<slug>-<hash>` for an editor level, where the slug and the FNV-1a hash come from the level's name.
 
 ## The attempt log

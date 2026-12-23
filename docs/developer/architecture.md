@@ -1,5 +1,7 @@
 # Architecture
 
+This page describes Engram. [The installer](installer.md) has a page of its own.
+
 ## Two layers
 
 ```text

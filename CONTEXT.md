@@ -1,6 +1,8 @@
 # Context
 
-The words Engram uses, in the code, the files it writes and the docs.
+The words this repository uses, in the code, the files the mods write and the docs.
+
+## Engram
 
 - **Tracked level**: a level the player turned tracking on for. Tracking is off by default; an untracked level is never logged.
 - **Attempt**: one run of a level, from a spawn to a death, a completion or an abort. An attempt has a mode, a start and an end position, and an outcome.
@@ -30,3 +32,15 @@ The words Engram uses, in the code, the files it writes and the docs.
 - **Resolution**: the width of the bucket a percent was rounded down into: 0 for exact values, 1 for whole-percent imported history.
 - **Level key**: the name a level's files are stored under.
 - **Core**: the library that holds every calculation. It has no Geode or Cocos types and runs natively on any host.
+
+## The workspace and the installer
+
+- **Mod**: one Geode mod of this repository, in its own directory under `mods/`. Each has a core and a mod layer.
+- **Package**: a mod's `.geode` file, named after the mod's ID. It is what a build makes, a release holds and Geode loads.
+- **Release**: one published version of one mod: a GitHub release with the tag `<mod's directory>-<version>` and the mod's package.
+- **Installer**: the mod that installs and updates the mods of this repository from their releases.
+- **Catalog**: the installer's list of the mods it looks after, itself included. A mod in it is **installed by default** when the game offers it by itself while it is missing.
+- **Check**: one reading of the repository's list of releases.
+- **Offer**: the release the installer would install for a mod: the newest one that is newer than the installed version.
+- **Startup offer**: an offer the game brings up by itself on the main menu, for a mod that is installed or installed by default.
+- **Declined version**: a version the player turned down, or that does not fit the running game. It is not brought up again, and can still be installed from the list.

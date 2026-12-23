@@ -6,12 +6,27 @@ Engram watches how you practise a level, works out which parts of it you start f
 
 Engram needs Geometry Dash 2.2091 and Geode 6 on Windows.
 
-Engram is not on the Geode index, so Geode neither installs nor updates it for you. It is installed from a package file.
+Engram is not on the Geode index, so Geode neither installs nor updates it for you. The Engram Installer, a small mod of its own, does both.
 
-1. Download `thelunchtrae.engram.geode` from the [latest release](https://github.com/TheLunchTrae/engram/releases/latest).
-2. Put it in the `geode/mods` folder inside your Geometry Dash folder. To update Engram, replace the file that is there.
-3. Start the game. Engram appears in Geode's mod list.
-4. Engram needs the Node IDs mod. If Geode reports it as missing, install it from Geode's mod list and restart the game.
+1. Download `thelunchtrae.engram-installer.geode` from the [latest release](https://github.com/TheLunchTrae/engram/releases/latest).
+2. Put it in the `geode/mods` folder inside your Geometry Dash folder, and start the game.
+3. The installer and Engram need the Node IDs mod. If Geode reports it as missing, install it from Geode's mod list and restart the game.
+4. On the main menu, the installer asks whether to install Engram. Select **Install**.
+5. When the download is done, select **Restart**. Engram appears in Geode's mod list.
+
+To install Engram without the installer, download `thelunchtrae.engram.geode` from the [releases page](https://github.com/TheLunchTrae/engram/releases) and put it in the same folder. To update it, replace the file that is there.
+
+## Updates
+
+Each time the game starts, the installer asks GitHub which versions are out. When there is a newer Engram or a newer installer, it asks on the main menu whether to install it. An installed update is loaded the next time the game starts.
+
+- **Not now** stops the question for that version. The next version asks again.
+- The round **E** button in the bottom row of the main menu opens the installer at any time. It lists what is installed and what is available, with a button to install it.
+- The installer asks nothing while you are in a level or on another page: the question waits for the main menu.
+- The installer contacts GitHub only, for the list of releases and for the packages. A request names the installer and its version, and nothing about you or your game.
+- The installer's settings are in Geode's mod list. With **Check for updates when the game starts** off, it goes online only when you open it. **Offer prereleases** adds test versions.
+- After a Geometry Dash update, Engram and the installer do not load until versions made for it are out. Install that installer by hand, as in the steps above.
+- To remove Engram, uninstall it in Geode's mod list. The installer then offers it again at the next start: select **Not now**, or uninstall the installer too.
 
 ## Turn tracking on for a level
 
