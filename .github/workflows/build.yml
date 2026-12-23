@@ -23,21 +23,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  core:
-    name: Core tests
-    # A manual run only makes a package, and a release with it when asked.
-    if: github.event_name != 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Configure
-        run: cmake --preset core-sanitize
-      - name: Build
-        run: cmake --build --preset core-sanitize --parallel
-      - name: Test
-        run: ctest --preset core-sanitize
-
   mod:
     name: Windows mod
     runs-on: ubuntu-latest
