@@ -9,6 +9,7 @@ on:
         options:
           - engram
           - installer
+          - lab
         default: engram
       release:
         description: Tag this commit with the mod's version and publish a release

@@ -32,6 +32,9 @@ std::optional<Source> sourceFromString(std::string_view text);
 // calculation uses; x is kept for fidelity where it is known.
 struct Attempt {
     std::int64_t levelId = 0;
+    // The attempt's own name, which its click track carries too: the session
+    // and the spawn's number within it. Empty for imported attempts.
+    std::string id;
     std::string session;
     std::int64_t timeMs = 0;    // attempt start, milliseconds since the Unix epoch (UTC)
     int tzOffsetMin = 0;        // local offset from UTC at that time, for calendar days
@@ -48,10 +51,16 @@ struct Attempt {
     double pctResolution = 0;
     bool speedhack = false;
     bool noclip = false;
+    // The lab played inputs back during the attempt, so the run is not the
+    // player's own. It is logged and counts towards nothing.
+    bool playback = false;
     Source source = Source::Live;
 
     bool flagged() const { return speedhack || noclip; }
     bool imported() const { return source != Source::Live; }
+    // Whether anchors and statistics take the attempt in. `countFlagged` is
+    // the player's choice about speedhack and noclip attempts.
+    bool counted(bool countFlagged) const { return !playback && (countFlagged || !flagged()); }
 };
 
 // The most runs one aggregate stands for. The importers cap at it and the log

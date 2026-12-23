@@ -47,6 +47,26 @@ struct Config {
     double weightEnd = 0.2;
     double recencyHalfLifeDays = 2.0;
     int interleaveRun = 3;
+
+    // Click statistics. A section shows none until this many of its passes
+    // have a click track, and a click pattern is a reference once this many
+    // passes followed it.
+    int clickMinPasses = 20;
+    int clickPatternMinPasses = 3;
+    // A killer click took at least this share of the section's deaths, and at
+    // least this many.
+    double killerShare = 0.15;
+    int killerMinDeaths = 3;
+    // Two neighbouring clicks are a chain once this many deaths had both
+    // clicks inside their own surviving ranges and a gap between them that no
+    // pass has.
+    int chainMinDeaths = 3;
+
+    // Cue helper. Cues show on every attempt while the section's rolling pass
+    // rate is at most cueFadeFrom, on none from cueFadeTo, and on a share
+    // that falls in a straight line in between.
+    double cueFadeFrom = 0.3;
+    double cueFadeTo = 0.8;
 };
 
 } // namespace engram

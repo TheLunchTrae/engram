@@ -3,15 +3,20 @@
 #include "level.hpp"
 
 #include <engram/analysis.hpp>
+#include <engram/clicks.hpp>
 #include <engram/config.hpp>
+#include <engram/cues.hpp>
+#include <engram/export.hpp>
 #include <engram/import.hpp>
 #include <engram/log.hpp>
+#include <engram/patterns.hpp>
 #include <engram/recorder.hpp>
 #include <engram/scheduler.hpp>
 
 #include <chrono>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace engram::gd {
 
@@ -21,11 +26,13 @@ struct Guidance {
     SchedulerMode mode = SchedulerMode::Blocked;
     Analysis analysis;
     Recommendation recommendation;
+    ClickAnalysis clicks;
+    std::vector<Cue> cues;      // one per killer click, before any fading
 };
 
-// Analyses a log with the current settings and the level's own schedule.
-// `levelLength` is the level's length in world units when known.
-Guidance computeGuidance(const LevelLog& log, const LevelRef& level, std::optional<double> levelLength);
+// Analyses a level's records with the current settings and the level's own
+// schedule. `levelLength` is the level's length in world units when known.
+Guidance computeGuidance(const LevelRecords& records, const LevelRef& level, std::optional<double> levelLength);
 
 // The newest level length an attempt in the log recorded.
 std::optional<double> loggedLevelLength(const LevelLog& log);
@@ -65,8 +72,24 @@ public:
     void flagSpeedhack();
     void flagNoclip();
     bool speedhackFlagged() const { return m_speedhack; }
+    // The lab played inputs back in the attempt in progress.
+    void flagPlayback() { m_recorder.flagPlayback(); }
+
+    // Whether the attempt in progress keeps its inputs: every practice and
+    // start-position attempt does, a normal-mode attempt when the player
+    // chose so.
+    bool loggingClicks() const { return m_recorder.isOpen() && m_recorder.track(); }
+    void click(const Click& click) { m_recorder.click(click); }
+    // The inputs of the attempt in progress, or of the one that ended last.
+    // Null when that attempt keeps none.
+    const ClickTrack* attemptClicks() const { return m_recorder.track(); }
 
     const LevelLog& log() const { return m_file.log(); }
+    LevelRecords records() const { return {m_file.log(), m_clicks.log(), m_lab.all()}; }
+    // Keeps timings the lab found and writes them out. False when tracking
+    // is off, a timing is unusable, or the file could not be written; the
+    // usable ones then last until the level is left.
+    bool addLabTimings(const std::vector<LabTiming>& timings);
     // Appends the records of a history import to the log.
     bool appendImport(const ImportResult& result, const ImportMarker& marker);
     // Attempts that could not be written since the log was opened.
@@ -100,6 +123,11 @@ private:
 
     // Open exactly while the level is tracked.
     LogFile m_file;
+    // Open while the level is tracked, unless the click log could not be
+    // opened: attempts are then logged without their clicks.
+    ClickFile m_clicks;
+    bool m_clickWriteFailed = false;
+    LabTimings m_lab;
     AttemptRecorder m_recorder;
 
     std::optional<Guidance> m_guidance;

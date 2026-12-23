@@ -103,3 +103,43 @@ TEST_CASE("frames that took no real time decide nothing") {
 
     CHECK_FALSE(monitor.detected());
 }
+
+TEST_CASE("the x speed is the distance over the time of the frames held") {
+    TravelSpeed travel;
+    CHECK(travel.unitsPerSecond() == 0);
+    // 300 units a second at 240 frames a second.
+    for (int frame = 0; frame < 5; ++frame) travel.sample(1.0 / 240, 1000 + frame * 1.25);
+    CHECK(travel.unitsPerSecond() == 0);      // 17 ms: too short to measure
+    for (int frame = 5; frame < 9; ++frame) travel.sample(1.0 / 240, 1000 + frame * 1.25);
+
+    CHECK(travel.unitsPerSecond() == doctest::Approx(300));
+}
+
+TEST_CASE("the x speed follows a change of speed once the old frames have left") {
+    TravelSpeed travel;
+    double x = 0;
+    for (int frame = 0; frame < 30; ++frame) travel.sample(kFrame, x += 300 * kFrame);
+    for (int frame = 0; frame < 30; ++frame) travel.sample(kFrame, x += 400 * kFrame);
+
+    CHECK(travel.unitsPerSecond() == doctest::Approx(400));
+}
+
+TEST_CASE("a stall or a new attempt starts the x speed over") {
+    TravelSpeed travel;
+    for (int frame = 0; frame < 30; ++frame) travel.sample(kFrame, frame * 5.0);
+    REQUIRE(travel.unitsPerSecond() > 0);
+
+    travel.sample(3.0, 5000);       // paused for three seconds
+    CHECK(travel.unitsPerSecond() == 0);
+
+    for (int frame = 0; frame < 30; ++frame) travel.sample(kFrame, frame * 5.0);
+    travel.reset();
+    CHECK(travel.unitsPerSecond() == 0);
+}
+
+TEST_CASE("x that falls is no speed") {
+    TravelSpeed travel;
+    for (int frame = 0; frame < 30; ++frame) travel.sample(kFrame, 1000 - frame * 5.0);
+
+    CHECK(travel.unitsPerSecond() == 0);
+}

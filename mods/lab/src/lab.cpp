@@ -1,0 +1,302 @@
+#include "lab.hpp"
+
+#include <engram/api.hpp>
+#include <lab/text.hpp>
+
+#include <chrono>
+#include <utility>
+
+using namespace geode::prelude;
+
+namespace engram::lab::gd {
+
+namespace {
+
+Lab* s_active = nullptr;
+
+Limits readLimits() {
+    auto* mod = Mod::get();
+    Limits limits;
+    limits.radius = static_cast<int>(mod->getSettingValue<int64_t>("sweep-radius"));
+    limits.jointRadius = static_cast<int>(mod->getSettingValue<int64_t>("joint-radius"));
+    limits.maxRuns = static_cast<int>(mod->getSettingValue<int64_t>("max-replays"));
+    return limits;
+}
+
+constexpr const char* kVersionsDiffer =
+    "Engram and Engram Lab are not from the same release. Update both with the installer.";
+
+} // namespace
+
+Lab* Lab::of(GJBaseGameLayer* layer) {
+    return s_active && static_cast<GJBaseGameLayer*>(s_active->m_layer) == layer ? s_active : nullptr;
+}
+
+Lab* Lab::active() {
+    return s_active;
+}
+
+Lab::Lab(PlayLayer* layer) : m_layer(layer) {
+    s_active = this;
+}
+
+Lab::~Lab() {
+    if (m_indicator) m_indicator->removeFromParent();
+    if (s_active == this) s_active = nullptr;
+}
+
+bool Lab::inPractice() const {
+    return m_layer->m_isPracticeMode;
+}
+
+bool Lab::available() const {
+    return this->inPractice() && m_layer->m_level && !m_layer->m_level->isPlatformer();
+}
+
+Frame Lab::frame() const {
+    Frame frame;
+    if (auto* player = m_layer->m_player1) {
+        frame.x1 = player->getPositionX();
+        frame.y1 = player->getPositionY();
+    }
+    if (m_layer->m_gameState.m_isDualMode) {
+        if (auto* player = m_layer->m_player2) {
+            frame.x2 = player->getPositionX();
+            frame.y2 = player->getPositionY();
+        }
+    }
+    return frame;
+}
+
+bool Lab::dead() const {
+    if (m_layer->m_player1 && m_layer->m_player1->m_isDead) return true;
+    return m_layer->m_gameState.m_isDualMode && m_layer->m_player2 && m_layer->m_player2->m_isDead;
+}
+
+void Lab::inject(const ClickKind& kind) {
+    // Playback exists in practice mode only. This is where it acts, so this
+    // is where the mode is checked, whatever the caller checked before.
+    if (!m_layer->m_isPracticeMode) return;
+    m_injecting = true;
+    // Through the layer's own function, so that every hook on it runs and
+    // Engram logs the input like any other.
+    static_cast<GJBaseGameLayer*>(m_layer)->handleButton(kind.push, kind.button, kind.player == 1);
+    m_injecting = false;
+}
+
+void Lab::apply(std::span<const Input> inputs) {
+    for (const Input& input : inputs) this->inject(input.kind);
+}
+
+void Lab::letGo() {
+    const Releases releases = m_session.takeReleases();
+    for (std::size_t i = 0; i < releases.count; ++i) this->inject(releases.kinds[i]);
+}
+
+void Lab::toggle() {
+    // The key is answered in practice mode only.
+    if (!this->inPractice()) return;
+    if (m_session.armed()) {
+        this->disarm();
+        return;
+    }
+    if (!this->available()) return;
+    const auto version = engram::api::version();
+    if (version.isErr() || version.unwrap() != engram::api::kVersion) {
+        Notification::create(kVersionsDiffer, NotificationIcon::Error)->show();
+        return;
+    }
+    m_session.arm();
+    this->refresh();
+}
+
+void Lab::disarm() {
+    m_session.disarm();
+    this->letGo();
+    this->refresh();
+}
+
+void Lab::stopPlayback() {
+    m_session.stop(Notice::None);
+    this->letGo();
+    this->refresh();
+}
+
+std::string Lab::start(Scope scope) {
+    if (!this->inPractice() || !m_session.armed()) return std::string(refusalText(Refusal::NotRecording));
+    const auto version = engram::api::version();
+    if (version.isErr() || version.unwrap() != engram::api::kVersion) return kVersionsDiffer;
+    if (this->dead()) return std::string(refusalText(Refusal::NotRecording));
+
+    auto track = engram::api::attemptClicks();
+    if (track.isErr()) {
+        log::warn("Engram gave no click track: {}", track.unwrapErr());
+        return std::string(refusalText(Refusal::TrackMismatch));
+    }
+    ClickAnalysis analysis;
+    if (scope == Scope::Flagged) {
+        auto clicks = engram::api::clickAnalysis();
+        if (clicks.isErr()) {
+            log::warn("Engram gave no click statistics: {}", clicks.unwrapErr());
+            return std::string(refusalText(Refusal::NothingFlagged));
+        }
+        analysis = std::move(clicks).unwrap();
+    }
+
+    const Refusal refusal = m_session.start(std::move(track).unwrap(), analysis, scope, readLimits());
+    this->refresh();
+    return std::string(refusalText(refusal));
+}
+
+void Lab::beforeReset() {
+    // A mod that respawns from inside the death never lets the death be
+    // seen after it.
+    if (m_destroying > 0) this->noteDeath();
+    m_resetting = true;
+}
+
+void Lab::spawned() {
+    m_resetting = false;
+    m_deathSeen = false;
+    if (!m_session.armed()) return;
+    if (!this->inPractice()) {
+        this->disarm();
+        return;
+    }
+    m_session.spawned(this->frame());
+    this->handOver();
+    this->refresh();
+}
+
+void Lab::handOver() {
+    const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::system_clock::now().time_since_epoch()
+    ).count();
+    m_session.handOver(now, [](std::vector<LabTiming> timings) {
+        const auto sent = engram::api::submitTimings(std::move(timings));
+        if (sent.isOk()) return true;
+        log::error("Engram did not keep the lab's timings: {}", sent.unwrapErr());
+        Notification::create("Engram could not save the lab's timings", NotificationIcon::Error)->show();
+        return false;
+    });
+}
+
+void Lab::betweenFrames() {
+    if (!m_session.armed()) return;
+    if (!this->inPractice()) {
+        this->disarm();
+        return;
+    }
+    if (this->dead()) this->noteDeath();
+    // At the level's end the game shows its own screen: there is nothing to
+    // restart into, and the next replay would never begin.
+    if (m_session.playing() && (m_layer->m_levelEndAnimationStarted || m_layer->m_hasCompletedLevel)) {
+        m_session.stop(Notice::LevelEnded);
+        this->letGo();
+    }
+    if (m_session.takeReset()) m_layer->resetLevel();
+    if (m_session.takePause()) m_layer->pauseGame(false);
+    this->refresh();
+}
+
+void Lab::beforeStep() {
+    if (!m_session.armed()) return;
+    // Checked on every step: Practice Checkpoint Permanence can switch a
+    // session to normal mode in the middle of a level.
+    if (!this->inPractice()) {
+        this->disarm();
+        return;
+    }
+    // Engram opens the attempt in its own hook on resetLevel, which may run
+    // after the lab's, so the attempt is marked here, before its first step.
+    if (m_session.takeMark()) {
+        if (const auto marked = engram::api::markPlayback(); marked.isErr()) {
+            // An attempt that Engram would count must not be played in.
+            log::error("Engram did not mark the playback attempt: {}", marked.unwrapErr());
+            m_session.stop(Notice::NotFlagged);
+            this->letGo();
+            return;
+        }
+    }
+    // A replay is judged at the start of the step after its last: a death
+    // the game has not reported by now is still that replay's.
+    if (this->dead()) this->noteDeath();
+    this->apply(m_session.beforeStep());
+    this->settle();
+}
+
+void Lab::afterStep() {
+    if (!m_session.armed()) return;
+    if (!this->inPractice()) {
+        this->disarm();
+        return;
+    }
+    this->apply(m_session.afterStep(this->frame()));
+    this->settle();
+    if (this->dead()) this->noteDeath();
+}
+
+void Lab::settle() {
+    if (m_session.wantsTrack()) {
+        auto track = engram::api::attemptClicks();
+        if (track.isOk()) {
+            const ClickTrack clicks = std::move(track).unwrap();
+            m_session.runTrack(&clicks);
+        } else {
+            m_session.runTrack(nullptr);
+        }
+    }
+    this->letGo();
+}
+
+void Lab::input(bool down, int button, bool isPlayer1) {
+    if (m_injecting || m_resetting || !m_session.armed()) return;
+    m_session.ownInput({down, button, isPlayer1 ? 1 : 2});
+    // What playback held is let go before the player's input reaches the
+    // game.
+    this->letGo();
+}
+
+void Lab::leaveDestroy() {
+    --m_destroying;
+    if (this->dead()) this->noteDeath();
+}
+
+void Lab::noteDeath() {
+    if (m_deathSeen || !m_session.armed()) return;
+    m_deathSeen = true;
+    m_session.died();
+    this->letGo();
+}
+
+void Lab::refresh() {
+    const Progress progress = m_session.progress();
+    if (progress == m_shown) return;
+    m_shown = progress;
+
+    if (progress.state == State::Disarmed) {
+        if (m_indicator) m_indicator->removeFromParent();
+        m_indicator = nullptr;
+        return;
+    }
+    const std::string text = indicatorText(progress);
+    if (!m_indicator) {
+        auto* label = CCLabelBMFont::create(text.c_str(), "bigFont.fnt");
+        label->setID("armed-indicator"_spr);
+        label->setAlignment(kCCTextAlignmentCenter);
+        label->setAnchorPoint({0.5f, 1.f});
+        label->setScale(0.4f);
+        const auto size = CCDirector::get()->getWinSize();
+        label->setPosition({size.width / 2.f, size.height - 28.f});
+        CCNode* parent = m_layer->m_uiLayer ? static_cast<CCNode*>(m_layer->m_uiLayer) : static_cast<CCNode*>(m_layer);
+        parent->addChild(label, 100);
+        m_indicator = label;
+    } else {
+        m_indicator->setString(text.c_str());
+    }
+    // Red while the level plays itself, orange while the lab only watches.
+    const bool playing = progress.state == State::Verifying || progress.state == State::Sweeping;
+    m_indicator->setColor(playing ? ccColor3B{255, 80, 80} : ccColor3B{255, 170, 60});
+}
+
+} // namespace engram::lab::gd

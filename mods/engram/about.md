@@ -6,7 +6,9 @@ Engram is a practice trainer. It learns a level by sections on the real level, m
 - **Anchors are discovered.** Wherever you start attempts from again and again (a start position, a practice checkpoint, a saved checkpoint from another mod) becomes an anchor. Sections are the spans between anchors.
 - **Retention, not just progress.** Each section has a rolling pass rate, a cold pass rate from your first attempts of each day, and a mastery state: new, acquiring, review or maintenance.
 - **Recommendations.** Four schedules: blocked, interleaved review, backward chain and growing windows. The panel and a small practice-mode label name the anchor to start from next. You switch anchors yourself.
-- **Your data.** Attempts are appended to a plain JSON Lines file per level, and can be exported as JSON.
+- **Killer clicks.** In practice mode and from start positions, every press and release is logged. Once a section has enough passes, the panel ranks the clicks that kill you and says whether you click them early or late.
+- **Cue helper.** In practice mode, a thin line and a tick mark where a killer click belongs. They fade as the section's pass rate rises.
+- **Your data.** Attempts and clicks are appended to plain JSON Lines files per level, and can be exported as JSON.
 
 Engram never changes input, physics, speed or hitboxes. In normal mode it only logs and draws nothing.
 

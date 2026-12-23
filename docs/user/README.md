@@ -1,6 +1,8 @@
 # Engram user guide
 
-Engram watches how you practise a level, works out which parts of it you start from, and tells you which part to practise next. It never changes how the game plays: no input, physics, speed or hitbox is touched.
+Engram watches how you practise a level, works out which parts of it you start from, and tells you which part to practise next. In practice mode it also logs your clicks, shows which of them kill you, and can mark where a click belongs. It never changes how the game plays: none of your inputs and no physics, speed or hitbox is touched.
+
+Engram Lab is a separate add-on that replays your own practice runs to measure how much room a click has. It is described [at the end of this guide](#engram-lab).
 
 ## Install
 
@@ -55,7 +57,9 @@ On a tracked level, every attempt is recorded, in normal mode, practice mode and
 - the mode, the time, and which visit to the level it belonged to
 - whether a speedhack or noclip was detected
 
-In normal mode Engram only records. Nothing is drawn on screen.
+In practice mode and from start positions, Engram also records every press and release: the button, when it happened, where the player was, and where the song stood. In normal mode from the start of the level it records clicks only if you turn on **Log clicks in normal mode**.
+
+In normal mode Engram only records. Nothing is drawn on screen and no sound is played. The same holds from a start position while practice mode is off.
 
 ## Anchors and sections
 
@@ -86,7 +90,7 @@ The **E** button opens the panel. On a tracked level it shows, from top to botto
 
 - **Schedule**, with arrows that switch between the four schedules. Each level remembers its own.
 - What to practise next: the anchor to start from, where to play to, and the reason.
-- One line of totals: anchors, attempts, attempts that were flagged, and imported runs.
+- One line of totals: anchors, attempts, attempts that were flagged, imported runs, and Engram Lab's replays. Replays are not among the attempts.
 - A table with one row per section. The highlighted rows are the ones the recommendation covers.
 
 | Column | Meaning |
@@ -102,6 +106,38 @@ The **E** button opens the panel. On a tracked level it shows, from top to botto
 Engram only recommends. You switch to the anchor yourself, with whatever you normally use: a start position, a practice checkpoint, or a checkpoint mod.
 
 If Engram cannot open a level's record, the panel says so in place of the table, and nothing is recorded for that level until it can. If the totals show a number of attempts as **not saved**, those attempts could not be written and are not in any number. Check that the disk is not full and that no other program has the file open.
+
+## Killer clicks
+
+The **Clicks** button beside the panel's title switches the table to your clicks, and **Sections** switches back. The button is there on the level page, and in the pause menu in practice mode and from a start position. It is not there while you play in normal mode.
+
+A section gets click statistics once you have passed it 20 times with your clicks recorded. Engram then knows, for each click of the section, the range you survived in. For every death it looks for the first click outside that range, and failing that takes the last click before the death. It also counts clicks you left out and clicks you added.
+
+The list has one row for each click that deaths are put down to, with the most deaths first:
+
+| Column | Meaning |
+| --- | --- |
+| # | The rank. |
+| Section | The section the click is in. |
+| Click | The click's number in the section, and whether it is a press or a release. |
+| At | Where in the level it is. |
+| Deaths | Deaths put down to this click, and their share of the section's deaths. |
+| Typical | Whether you usually make the click early or late, against the middle of the timings you survived with. |
+| Spread | How much your timing of the click varies. |
+
+The second line of a row says what the deaths were: early, late, missing, extra, or within your surviving range. It also gives the width of that range, and says when the click belongs to a **chain**: clicks in a row where the later one only works if it follows the earlier one at the right distance.
+
+A click with 15% of a section's deaths or more, and at least three deaths, is a **killer click**. Its row is tinted.
+
+If you play a section with different click orders, for example with and without an extra tap, Engram keeps them apart as patterns and judges each death against the pattern it follows the longest.
+
+## The cue helper
+
+In practice mode, Engram marks each killer click with a thin vertical line in the level and plays a short tick when you reach it. The line is white for a press and orange for a release. It stands at the middle of the timings you survived with, or at the timing Engram Lab recommends when the lab has measured the click.
+
+The cues fade as you improve. While you pass the section in 30% of your recent attempts or fewer, every attempt has them. From 80% on, none has. In between, a shrinking share of attempts has them.
+
+The cue helper does not exist outside practice mode. You can turn the line and the tick off separately, move the tick earlier or later if it sounds off the click, and change the fade in the settings.
 
 ## Mastery states
 
@@ -127,7 +163,7 @@ When a schedule has nothing left to ask for, it recommends full runs.
 
 ## The practice label
 
-In practice mode on a tracked level, a small label in the bottom-left corner names the anchor to go to next, or tells you to stay where you are. It is never shown in normal mode. You can turn it off in the settings.
+In practice mode on a tracked level, a small label in the bottom-left corner names the anchor to go to next, or tells you to stay where you are. It is never shown outside practice mode. You can turn it off in the settings.
 
 On a level with tens of thousands of recorded attempts the label can take a few attempts to follow what you just did. The panel is always up to date.
 
@@ -146,7 +182,7 @@ Death Tracker's history for levels made in the editor is not imported.
 
 ## Export
 
-- **Export level** writes everything Engram knows about the level to one JSON file: settings, anchors, sections, ranges, the recommendation and every record.
+- **Export level** writes everything Engram knows about the level to one JSON file: settings, anchors, sections, ranges, the recommendation, click statistics and every record. Each recorded click carries the song time it happened at, so you can lay your clicks against the music in another program.
 - **Export session** does the same for one visit: the one you are in, or the most recent one when you export from the level page.
 - **Open folder** opens Engram's folder. Exports are in `exports`, and each level's own record is in `levels`.
 
@@ -161,6 +197,8 @@ If the totals show flagged attempts that were clean, turn off **Detect speedhack
 Engram's settings are in Geode's mod list.
 
 - **Interface**: show or hide the practice label.
+- **Clicks**: whether clicks are logged in normal mode, how many passes a section needs before its click statistics show, and what makes a click a killer click.
+- **Cue helper**: the marker line and the tick, the pass rates between which the cues fade, and the tick's offset and volume.
 - **Recommendations**: the schedule new levels start with, and each schedule's numbers.
 - **Anchors**: how close two starts must be to be one anchor, how many attempts make an anchor, how many visits keep an anchor for good, and how many days of play other anchors stay.
 - **Mastery**: the numbers behind acquired and maintenance.
@@ -173,3 +211,50 @@ Engram's settings are in Geode's mod list.
 - A copy of a level is a separate level with its own record.
 - A place that only imported counts point to stays an anchor, because counts have no dates to judge it by.
 - The mode of an attempt is the mode it started in.
+- Click statistics measure a click by where the player was in the level. A part of a level that runs backwards gets none.
+- Past a time warp trigger, the song time recorded for a click drifts from what you hear.
+
+## Engram Lab
+
+Engram Lab measures how much room a click has. You play a part of a level once, and the lab plays your run back from the same checkpoint again and again, each time with one click a little earlier or later, and notes which replays survive.
+
+The lab works in practice mode only, on a tracked level that is not a platformer. Outside practice mode it does not exist: its button is not in the pause menu, its key does nothing, and nothing is shown.
+
+The lab never changes an input you make. It plays inputs back only while you have armed it, and it stops the moment you click during a replay or the level leaves practice mode. Attempts the lab plays in are left out of every statistic.
+
+### Install the lab
+
+The lab is not installed with Engram. Open the installer with the **E** button on the main menu, select **Install** beside **Engram Lab**, and restart the game. The installer never installs it by itself.
+
+### Measure a click
+
+1. Turn off **Click Between Steps** in the game's options, and mods that change when inputs are applied, such as Click Between Frames. The lab plays inputs back on the game's own steps and refuses a run it cannot repeat exactly.
+2. In practice mode, pause and select the pink **L** button, then **Arm**. You can also set a key for this in the lab's settings. While the lab is armed, **Lab armed** shows at the top of the screen.
+3. Respawn at your checkpoint and play the part you want to test without dying. Do not place checkpoints on the way, and stop before the end of the level.
+4. A little after the part, pause, open the lab again and choose what to measure:
+   - **Sweep flagged clicks** takes the chains and killer clicks that Engram has found in the part you played.
+   - **Sweep every click** takes each press and release of your run in turn.
+5. The game resumes and plays your run back by itself. First it repeats the run unchanged, twice, to check that the level replays the same way. Then it tries the clicks at other timings. The label at the top says how far it is.
+6. When it is done, the game pauses. Select **L** again: the lab's panel lists each click with its **window**: how many steps early and late the click still works, and the timing with the most room on both sides.
+
+Replays run at the game's normal speed, so a long part or a wide window takes a while. To stop early, pause and select **Stop**, or just click while a replay is running: the lab hands the level back to you.
+
+A **step** is the game's own time unit, 240 to the second at normal speed. Clicks of a chain are moved together, and the lab reports the timings that leave every click of the chain the most room at once.
+
+Engram's cue helper uses the lab's timings from then on: its line and tick move to the timing the lab recommends.
+
+### When the lab refuses
+
+- **The run did not replay the same way twice.** The level has something random in it, or an option or a mod changes when inputs are applied. The lab measures nothing on a run it cannot repeat.
+- **A replay did not respawn where the recording began.** A checkpoint changed during the run. Turn off automatic checkpoints.
+- **A replay reached the end of the level.** Record a run that ends before the level does.
+- **A button was already down when the run began.** Respawn with every button up.
+- **Engram's click log does not match the recorded run.** Turn tracking on for the level in Engram.
+- **Not trusted** beside a result means that a replay went wrong before the moved click was even reached. Such a result is shown and not passed on to Engram.
+- **Engram did not save it** beside a result means that Engram could not store the timings. The cue helper uses them until you leave the level or turn tracking off, and your own after that. Sweep again to send them again.
+
+### Settings
+
+- **Arm or disarm the lab**: the key.
+- **Steps to try for one click** and **Steps to try for chained clicks**: how far the lab moves clicks. A window that reaches this far is shown as "or more".
+- **Replays for one sweep**: where a sweep gives up and reports what it has.

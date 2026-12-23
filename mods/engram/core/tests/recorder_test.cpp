@@ -144,3 +144,95 @@ TEST_CASE("a clock that steps backwards cannot produce a negative duration") {
     REQUIRE(attempt);
     CHECK(attempt->durationMs == 0);
 }
+
+TEST_CASE("every spawn of a session has an ID of its own") {
+    AttemptRecorder recorder(1, "s1");
+    recorder.begin(startAt(0, 0, 0));
+    const auto first = recorder.die({600, 2}, 2000);
+    // A respawn that leaves no record still uses up its number.
+    recorder.begin(startAt(0, 0, 3000));
+    CHECK_FALSE(recorder.abort({0, 0}, 3001));
+    recorder.begin(startAt(0, 0, 4000));
+    const auto third = recorder.die({600, 2}, 6000);
+
+    REQUIRE(first);
+    REQUIRE(third);
+    CHECK(first->id == "s1-1");
+    CHECK(third->id == "s1-3");
+}
+
+TEST_CASE("an attempt that logs clicks keeps its inputs under its own ID") {
+    AttemptRecorder recorder(1, "s1");
+    AttemptRecorder::Start start = startAt(0, 0, 0, Mode::Practice);
+    start.logClicks = true;
+    recorder.begin(start);
+    Click press;
+    press.x = 120;
+    Click release = press;
+    release.kind.push = false;
+    release.x = 150;
+    recorder.click(press);
+    recorder.click(release);
+
+    // The track can be read while the attempt is still open.
+    REQUIRE(recorder.track());
+    CHECK(recorder.track()->clicks.size() == 2);
+
+    const auto attempt = recorder.die({600, 2}, 2000);
+    REQUIRE(attempt);
+    REQUIRE(recorder.track());
+    CHECK(recorder.track()->attempt == attempt->id);
+    REQUIRE(recorder.track()->clicks.size() == 2);
+    CHECK(recorder.track()->clicks[1].kind.push == false);
+    CHECK(recorder.track()->clicks[1].x == 150);
+
+    // Inputs after the attempt closed belong to nothing.
+    recorder.click(press);
+    CHECK(recorder.track()->clicks.size() == 2);
+
+    recorder.begin(start);
+    CHECK(recorder.track()->clicks.empty());
+    CHECK(recorder.track()->attempt == "s1-2");
+}
+
+TEST_CASE("an attempt that does not log clicks has no track") {
+    AttemptRecorder recorder(1, "s1");
+    recorder.begin(startAt(0, 0, 0));
+    recorder.click(Click{});
+
+    CHECK_FALSE(recorder.track());
+    REQUIRE(recorder.die({600, 2}, 2000));
+    CHECK_FALSE(recorder.track());
+}
+
+TEST_CASE("a track stops at its limit and says so") {
+    AttemptRecorder recorder(1, "s1");
+    AttemptRecorder::Start start = startAt(0, 0, 0);
+    start.logClicks = true;
+    recorder.begin(start);
+    for (std::size_t i = 0; i < kMaxTrackClicks; ++i) recorder.click(Click{});
+    CHECK_FALSE(recorder.track()->truncated);
+
+    recorder.click(Click{});
+
+    CHECK(recorder.track()->truncated);
+    CHECK(recorder.track()->clicks.size() == kMaxTrackClicks);
+    // The next attempt starts clean.
+    recorder.begin(start);
+    CHECK_FALSE(recorder.track()->truncated);
+}
+
+TEST_CASE("playback marks the open attempt only") {
+    AttemptRecorder recorder(1, "s1");
+    recorder.flagPlayback();    // nothing open: ignored
+    recorder.begin(startAt(0, 0, 0));
+    recorder.flagPlayback();
+    const auto played = recorder.die({600, 2}, 2000);
+    recorder.begin(startAt(0, 0, 3000));
+    const auto own = recorder.die({600, 2}, 5000);
+
+    REQUIRE(played);
+    REQUIRE(own);
+    CHECK(played->playback);
+    CHECK_FALSE(own->playback);
+}

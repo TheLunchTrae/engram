@@ -15,7 +15,11 @@ The catalog (`mods/installer/core/src/catalog.cpp`) lists every mod the installe
 | `name` | The name the list shows. |
 | `installedByDefault` | The game offers the mod by itself when it is missing. A mod without this is installed only when the player asks for it in the list. |
 
+Engram and the installer are installed by default. Engram Lab is not: the installer installs it only when the player selects **Install** in the list, and a core test holds that.
+
 A core test compares the catalog with every `mods/*/mod.json`: each mod in the repository is in the catalog, and the two agree on the ID and the name.
+
+The installer installs each mod on its own. The lab requires Engram, and Geode is what enforces that: with an Engram older than the lab asks for, Geode does not load the lab until Engram is updated.
 
 ## Releases
 

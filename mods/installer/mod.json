@@ -5,7 +5,7 @@
 	},
 	"id": "thelunchtrae.engram-installer",
 	"name": "Engram Installer",
-	"version": "v0.1.0",
+	"version": "v0.2.0",
 	"developer": "TheLunchTrae",
 	"description": "Installs Engram and keeps it up to date",
 	"tags": ["utility", "online"],

@@ -5,7 +5,7 @@
 	},
 	"id": "thelunchtrae.engram",
 	"name": "Engram",
-	"version": "v0.1.0",
+	"version": "v0.2.0",
 	"developer": "TheLunchTrae",
 	"description": "Learns a level by sections and recommends what to practise next",
 	"tags": ["gameplay", "utility", "offline"],
@@ -186,6 +186,87 @@
 			"name": "Maintenance: recent attempts",
 			"default": 10,
 			"min": 1,
+			"max": 100
+		},
+		"clicks-title": {
+			"type": "title",
+			"name": "Clicks"
+		},
+		"log-normal-clicks": {
+			"type": "bool",
+			"name": "Log clicks in normal mode",
+			"description": "On a tracked level, every press and release is logged in practice mode and in attempts from a start position. Turn this on to log them in normal-mode attempts from 0% too. Logging never changes an input.",
+			"default": false
+		},
+		"click-min-passes": {
+			"type": "int",
+			"name": "Passes before click statistics show",
+			"description": "A section shows no click statistics until this many of its passes have logged clicks.",
+			"default": 20,
+			"min": 3,
+			"max": 500
+		},
+		"killer-share": {
+			"type": "int",
+			"name": "Killer click: share of deaths (%)",
+			"description": "A click is a killer click when at least this share of its section's deaths is put down to it.",
+			"default": 15,
+			"min": 1,
+			"max": 100
+		},
+		"killer-min-deaths": {
+			"type": "int",
+			"name": "Killer click: deaths",
+			"description": "A killer click also needs at least this many deaths.",
+			"default": 3,
+			"min": 1,
+			"max": 100
+		},
+		"cues-title": {
+			"type": "title",
+			"name": "Cue helper"
+		},
+		"cue-marker": {
+			"type": "bool",
+			"name": "Show a marker line at killer clicks",
+			"description": "Draws a thin line in the level where a killer click belongs. Practice mode on tracked levels only, never in normal mode.",
+			"default": true
+		},
+		"cue-tick": {
+			"type": "bool",
+			"name": "Play a tick at killer clicks",
+			"description": "Plays a short tick at the moment a killer click belongs. Practice mode on tracked levels only, never in normal mode.",
+			"default": true
+		},
+		"cue-fade-from": {
+			"type": "int",
+			"name": "Cues: fade from pass rate (%)",
+			"description": "Cues show on every attempt while the section's recent pass rate is at or below this.",
+			"default": 30,
+			"min": 0,
+			"max": 100
+		},
+		"cue-fade-to": {
+			"type": "int",
+			"name": "Cues: gone at pass rate (%)",
+			"description": "Cues show on fewer and fewer attempts as the pass rate rises, and on none from this rate.",
+			"default": 80,
+			"min": 0,
+			"max": 100
+		},
+		"cue-tick-offset": {
+			"type": "int",
+			"name": "Tick offset (ms)",
+			"description": "Moves the tick against the click. A negative value plays it earlier.",
+			"default": 0,
+			"min": -200,
+			"max": 200
+		},
+		"cue-tick-volume": {
+			"type": "int",
+			"name": "Tick volume (%)",
+			"default": 60,
+			"min": 0,
 			"max": 100
 		},
 		"integrity-title": {

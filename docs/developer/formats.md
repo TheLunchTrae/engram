@@ -1,10 +1,12 @@
 # Formats
 
-Engram writes three kinds of file under the mod's save directory (`<Geometry Dash save folder>/geode/mods/thelunchtrae.engram/`) and reads two kinds of earlier history.
+Engram writes five kinds of file under the mod's save directory (`<Geometry Dash save folder>/geode/mods/thelunchtrae.engram/`) and reads two kinds of earlier history.
 
 ```text
 levels.json                          the per-level opt-in
 levels/<level key>/attempts.jsonl    one level's attempt log
+levels/<level key>/clicks.jsonl      one level's click log
+levels/<level key>/lab.json          the lab's timings for one level
 exports/<level key>/level-<local time>.json
 exports/<level key>/session-<session id>.json
 ```
@@ -43,15 +45,16 @@ Lines are in the order they were written. Imported attempts are older than the l
 ### `attempt`
 
 ```json
-{"type":"attempt","v":1,"level_id":128,"session":"1766473200123-a3f9","t":1766473215500,"tz":60,
- "dur_ms":8421,"mode":"practice","start_x":12045.5,"start_pct":41.2034,"end_x":15230.25,
- "end_pct":52.1101,"outcome":"died","speedhack":false,"noclip":false,"source":"live",
- "imported":false,"pct_res":0,"level_len":29230.0}
+{"type":"attempt","v":1,"level_id":128,"id":"1766473200123-a3f9-12","session":"1766473200123-a3f9",
+ "t":1766473215500,"tz":60,"dur_ms":8421,"mode":"practice","start_x":12045.5,"start_pct":41.2034,
+ "end_x":15230.25,"end_pct":52.1101,"outcome":"died","speedhack":false,"noclip":false,
+ "source":"live","imported":false,"pct_res":0,"level_len":29230.0}
 ```
 
 | Field | Meaning |
 | --- | --- |
 | `level_id` | The game's level ID. 0 for an unpublished editor level. |
+| `id` | The attempt's own name: its session, a dash, and the number of the spawn within the session, counted from 1. The attempt's click track carries the same name. Optional: imported attempts have none. |
 | `session` | The visit the attempt belongs to: `<Unix ms at level entry>-<4 hex digits>`. Imported attempts use `imported`. |
 | `t` | Attempt start, milliseconds since the Unix epoch, UTC. |
 | `tz` | Local offset from UTC at `t`, in minutes. Calendar days are computed from `t + tz`. |
@@ -61,6 +64,7 @@ Lines are in the order they were written. Imported attempts are older than the l
 | `start_pct`, `end_pct` | The game's percent, four decimals. A completion ends at 100. |
 | `outcome` | `died`, `completed` or `aborted`. |
 | `speedhack`, `noclip` | Flags. A flagged attempt is left out of statistics unless the player chooses otherwise. |
+| `playback` | `true` when Engram Lab played inputs back during the attempt. Written only when true. Such an attempt counts towards no anchor and no statistic, whatever the player chose for flagged attempts. |
 | `source` | `live`, `death-tracker` or `gd-native`. |
 | `imported` | `true` when `source` is not `live`. |
 | `pct_res` | Width of the bucket the percents were rounded down into: 0 for exact values, 1 for whole percents. |
@@ -87,6 +91,61 @@ Written once, as the last line of a history import. Its presence blocks another 
 The counts describe what the import produced and what it left out: cheated runs, runs Engram had already logged itself, and entries it could not read.
 
 An import is one write: its attempts, its aggregates and then the marker. If the write fails part way the marker is missing, so the import can be run again. The second run leaves out the records the log already holds, one for one: two identical runs are two records. An attempt is the same record whatever its `tz`, and an aggregate whatever its `count`, because the local offset is worked out at each run and a count can have grown. A second run reads the source the first one began with, so a log never holds imported records of both sources. An import whose marker the reader would refuse is not written at all.
+
+## The click log
+
+`clicks.jsonl` holds the inputs of the attempts that log clicks: one line per attempt, written when the attempt's record is written to the attempt log. It is JSON Lines with the attempt log's rules: only ever appended, each line one unbuffered write, and a line the reader cannot use is counted and skipped. The log version `v` is `1`.
+
+```json
+{"type":"clicks","v":1,"attempt":"1766473200123-a3f9-12","clicks":[
+ [4812,1,1,1,20050.125,12045.5,315.25,43.3712,20413.4,311.58],
+ [4840,0,1,1,null,12081.86,341.5,43.5021,20530.1,311.58]]}
+```
+
+`attempt` is the `id` of the attempt the inputs belong to. An attempt that logs clicks and has no inputs still has a line, with an empty `clicks`. `truncated` is `true` when the attempt had more than 20,000 inputs and the rest are missing; it is written only when true, and such a track is left out of click statistics.
+
+Each click is an array of ten values, in the order the game applied the inputs:
+
+| Index | Value | Range |
+| --- | --- | --- |
+| 0 | `step`: the game's step counter, `m_gameState.m_currentProgress`, when the input was applied. It restarts at a level start and a start position and continues from a checkpoint's value. | 0 to 4,294,967,295, an integer |
+| 1 | `push`: 1 for a press, 0 for a release. | 0 or 1 |
+| 2 | `button`: the game's button number. 1 is jump, 2 is left, 3 is right. | 1 to 3 |
+| 3 | `player`: 1 or 2. | 1 or 2 |
+| 4 | `time_ms`: the input's own timestamp, in milliseconds since the attempt's spawn, three decimals. `null` when the input did not reach the game through its input queue, or when its timestamp is earlier than one second before the spawn or later than a day after it. | −10¹⁰ to 10¹⁰, or `null` |
+| 5, 6 | `x`, `y`: where the input's player was, three decimals. | −10¹² to 10¹² |
+| 7 | `pct`: the game's percent, five decimals. | 0 to 100 |
+| 8 | `song_ms`: where the level's song stands at this point of the level, one decimal. It is the level's own time plus the song offset of the level's settings, so it is the same in every mode, whether or not music plays. | −10¹⁰ to 10¹⁰ |
+| 9 | `speed`: how fast x was advancing, in units per second of real time, two decimals. 0 when not known. | 0 to 10⁷ |
+
+A line is skipped when `type` is not `clicks`, `v` is not `1`, `attempt` is missing or empty, `clicks` is not an array of at most 20,000 arrays, `truncated` is there and is neither a boolean nor `null`, or any click has another length, a value of the wrong JSON type, or a value outside its range. The writer brings a value read from the game into its range before writing: a value that is not a number becomes 0, and a timestamp outside its range becomes `null`.
+
+A click track whose attempt is not in the attempt log is ignored. The attempt record is written first, so a crash between the two writes leaves an attempt without a track, which click statistics leave out.
+
+## The lab timings file
+
+`lab.json` holds the click timings that Engram Lab found for a level. It is rewritten whole, through a temporary file, on every change.
+
+```json
+{
+  "v": 1,
+  "timings": [
+    { "push": true, "button": 1, "player": 1, "baseline_x": 12045.5, "x": 12043.2,
+      "low_x": 12039.3, "high_x": 12047.1, "clicks": 2, "time_ms": 1766473300000 }
+  ]
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `push`, `button`, `player` | The input, as in the click log. |
+| `baseline_x` | Where the click was in the run the lab replayed. It says which click of the level the timing is for. |
+| `x` | Where the lab recommends the click. |
+| `low_x`, `high_x` | The window: the replayed run still passed with the click a whole number of steps earlier or later, down to `low_x` and up to `high_x`. |
+| `clicks` | How many clicks the lab moved together to find the timing: 1 for a click on its own. |
+| `time_ms` | When the lab found it, milliseconds since the Unix epoch. |
+
+A new timing replaces an earlier one of the same input whose `baseline_x` is within 10 units. The timings can be found again by running the lab, so a file that cannot be read, or is not an object with `v` equal to `1` and an array `timings`, is read as empty and replaced by the next save. An entry is left out when it lacks a field, holds a value of the wrong type or a number that is not finite, names a button other than 1 to 3 or a player other than 1 or 2, has `low_x` above `high_x`, or has `clicks` outside 1 to 1,000. Engram refuses to store a timing it would leave out when reading.
 
 ## The opt-in file
 
@@ -120,12 +179,41 @@ Exports are single JSON documents with `"schema": "engram.export"` and `"schema_
 | `sections` | One entry per section; see below. |
 | `ranges` | The same for every range of two or more sections that has entries or imported runs. |
 | `recommendation` | `mode`, `start_anchor`, `end_boundary`, `start_pct`, `end_pct`, `complete`, `reason`. Level exports only. |
+| `click_sections` | Click statistics, one entry per section; see below. Level exports only. |
+| `ranked_clicks` | Every click a death is put down to, most deaths first: `section`, `pattern`, `click`, `deaths`, `killer`. Level exports only. |
+| `cues` | Where the cue helper marks killer clicks: `push`, `button`, `player`, `section`, `x`, `from_lab`. Level exports only. |
+| `lab_timings` | The entries of the lab timings file. Level exports only. |
 | `attempts` | The attempt records, as in the log. |
+| `click_tracks` | The click tracks of the exported attempts; see below. |
 | `aggregates`, `imports` | The other log records. Level exports only. |
 
 A section or range has `first_section`, `last_section`, `from_pct`, `to_pct`, `mastery`, `attempts_to_criterion`, `last_practiced_ms`, `cold_days_met`, `days_practiced`, and the tallies `all`, `started`, `ran_in`, `rolling`, `cold` and `imported`, each with `passes` and `total`.
 
-A session export uses the anchors of the whole log and the attempts of one session. Its statistics describe that session alone, so mastery in a session export is not the level's mastery.
+A session export uses the anchors of the whole log and the attempts of one session. Its statistics describe that session alone, so mastery in a session export is not the level's mastery. Click statistics need more passes than one session has, so a session export has the session's click tracks and no click statistics.
+
+### Click statistics
+
+An entry of `click_sections` has `section`, `from_pct`, `to_pct`, `state`, `passes`, `deaths`, `unattributed_deaths`, `other_passes` and `patterns`. `passes` and `deaths` count the section's entries that have a click track. `state` is `too_few_passes`, `backwards`, `no_pattern` or `ready`, and `patterns` is empty unless it is `ready`. [Architecture](architecture.md#click-statistics) says how each value is computed.
+
+A pattern has `passes`, `deaths`, `clicks`, `links` and `chains`. A click of a pattern has:
+
+| Field | Meaning |
+| --- | --- |
+| `index` | The click's place in the pattern, from 0. |
+| `push`, `button`, `player` | The input. |
+| `pct`, `song_ms`, `speed` | The click's median percent, song time and x speed over the pattern's passes. |
+| `low_x`, `high_x` | The range of x the click has in passes. |
+| `centre_x` | The median x in passes: the centre of the surviving timings. |
+| `typical_x`, `spread_x`, `samples` | The median x over every run that got as far as the click on the pattern, the spread around it, and how many runs that is. |
+| `bias_x` | `typical_x` minus `centre_x`. Negative is early. |
+| `window_ms`, `spread_ms`, `bias_ms` | The range's width, the spread and the bias as times at `speed`. `null` when the speed is not known. |
+| `deaths` | `total`, `early`, `late`, `missing`, `extra`, `in_range`. |
+| `death_share` | `deaths.total` over the section's `deaths`. |
+| `killer` | Whether the click is a killer click. |
+
+A link joins clicks `first` and `second`, which are neighbours. It has `low_gap` and `high_gap`, the range of the x between the two in passes; `correlation`, of the two clicks' x over the passes; `in_range_deaths` and `off_gap_deaths`; and `dependent`. A chain has `first` and `last`, the indexes of its first and last click.
+
+An entry of `click_tracks` has `attempt`, `truncated` and `clicks`. Each click has the values of the click log under their names: `step`, `push` (a boolean here), `button`, `player`, `time_ms`, `x`, `y`, `pct`, `song_ms` and `speed`. `song_ms` is what matches a click against the level's music outside the game.
 
 ## Imported history
 

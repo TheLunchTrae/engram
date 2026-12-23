@@ -44,6 +44,18 @@ TEST_CASE("every mod in the repository is in the catalog") {
     CHECK(inCatalog == inRepository);
 }
 
+// The lab plays inputs back, so it reaches a player only by their own choice:
+// the game never offers it by itself while it is missing.
+TEST_CASE("the lab is installed only when the player asks for it") {
+    bool found = false;
+    for (const ManagedMod& mod : catalog()) {
+        if (mod.slug != "lab") continue;
+        found = true;
+        CHECK_FALSE(mod.installedByDefault);
+    }
+    CHECK(found);
+}
+
 // A tag is matched to a mod by its slug, so no two mods may share one.
 TEST_CASE("slugs and IDs are unique") {
     std::set<std::string_view> slugs;

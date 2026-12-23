@@ -1,0 +1,52 @@
+#pragma once
+
+// Engram's interface for other mods, used by Engram Lab. The functions are
+// Geode event exports: a mod that calls them needs no import library, and a
+// call returns an error when Engram is not loaded.
+//
+// The types are Engram's core types, passed by value between the two mods,
+// so both sides must be built from the same sources. `version()` is how a
+// caller finds out that they were not.
+
+#include <engram/clicks.hpp>
+#include <engram/cues.hpp>
+#include <engram/patterns.hpp>
+
+#include <Geode/Result.hpp>
+#include <Geode/loader/EventExport.hpp>
+
+#include <vector>
+
+#ifndef MY_MOD_ID
+#define MY_MOD_ID "thelunchtrae.engram"
+#endif
+
+namespace engram::api {
+
+// Changes whenever a function below changes meaning or a type it passes
+// changes layout.
+inline constexpr int kVersion = 1;
+
+// kVersion as the loaded Engram was built with.
+GEODE_EVENT_EXPORT(geode::Result<int>, version, (), ());
+
+// Every function below works on the level being played, and fails unless
+// that level is tracked.
+
+// The level's sections with their click patterns, killer clicks and chains,
+// analysed afresh.
+GEODE_EVENT_EXPORT(geode::Result<engram::ClickAnalysis>, clickAnalysis, (), ());
+
+// The inputs of the attempt in progress so far, or of the attempt that ended
+// last when none is. Fails when that attempt logs no clicks.
+GEODE_EVENT_EXPORT(geode::Result<engram::ClickTrack>, attemptClicks, (), ());
+
+// Marks the attempt in progress as one in which inputs were played back, so
+// that it counts towards no anchor and no statistic.
+GEODE_EVENT_EXPORT(geode::Result<>, markPlayback, (), ());
+
+// Timings found by replaying the level. Engram keeps them with the level and
+// places its cues at them.
+GEODE_EVENT_EXPORT(geode::Result<>, submitTimings, (std::vector<engram::LabTiming> timings), (timings));
+
+} // namespace engram::api

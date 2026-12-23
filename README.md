@@ -10,7 +10,7 @@ The [user guide](docs/user/README.md) explains installing, tracking, anchors, ma
 
 ## Develop it
 
-The repository is a workspace of mods, each in its own directory under `mods/`: Engram and its installer. Start with the [developer guide](docs/developer/README.md) and [`AGENTS.md`](AGENTS.md).
+The repository is a workspace of mods, each in its own directory under `mods/`: Engram, Engram Lab and their installer. Start with the [developer guide](docs/developer/README.md) and [`AGENTS.md`](AGENTS.md).
 
 ## License
 

@@ -20,6 +20,20 @@ Config readConfig(std::optional<double> levelLength);
 SchedulerMode defaultSchedulerMode();
 bool showPracticeLabel();
 bool detectSpeedhackByTiming();
+// Whether normal-mode attempts log their clicks. Practice and start-position
+// attempts on a tracked level always do.
+bool logNormalClicks();
+
+// What the cue helper shows and plays.
+struct CueSettings {
+    bool marker = true;
+    bool tick = true;
+    double tickOffsetSeconds = 0;   // negative plays the tick earlier
+    float tickVolume = 0.6f;        // 0 to 1
+
+    bool any() const { return marker || tick; }
+};
+CueSettings readCueSettings();
 
 // Names for the panel, in the same words as the settings page.
 std::string schedulerLabel(SchedulerMode mode);

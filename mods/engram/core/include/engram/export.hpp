@@ -1,12 +1,15 @@
 #pragma once
 
+#include "engram/clicks.hpp"
 #include "engram/config.hpp"
+#include "engram/cues.hpp"
 #include "engram/scheduler.hpp"
 #include "engram/types.hpp"
 
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace engram {
 
@@ -23,14 +26,24 @@ struct ExportInfo {
     SchedulerMode schedulerMode = SchedulerMode::Blocked;
 };
 
+// What is on record for a level.
+struct LevelRecords {
+    const LevelLog& log;
+    const ClickLog& clicks;
+    const std::vector<LabTiming>& labTimings;
+};
+
 // Everything known about a level: anchors, per-section and per-range
-// statistics, the current recommendation and the raw records.
-std::string exportLevel(const LevelLog& log, const Config& config, const ExportInfo& info);
+// statistics, the current recommendation, click statistics, cues, lab
+// timings and the raw records.
+std::string exportLevel(const LevelRecords& records, const Config& config, const ExportInfo& info);
 
 // The same shape for one session: the level's anchors, with statistics and
-// records limited to that session's attempts.
+// records limited to that session's attempts. Click statistics need more
+// passes than a session has and are left out; the session's click tracks
+// are in.
 std::string exportSession(
-    const LevelLog& log, const Config& config, const ExportInfo& info, std::string_view session
+    const LevelRecords& records, const Config& config, const ExportInfo& info, std::string_view session
 );
 
 // The file name of a session export. The session ID is read from the log,

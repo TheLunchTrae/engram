@@ -26,4 +26,4 @@ Engram reimplements two of Blitzkrieg's detection ideas with its thresholds: the
 
 ## Read for behaviour only
 
-Practice Checkpoint Permanence (GPL-3.0) and Death Tracker (no license) were read to learn how they behave and what Death Tracker's save files contain. Engram contains no code from either. [`docs/developer/prior-art.md`](docs/developer/prior-art.md) has the details.
+Practice Checkpoint Permanence (GPL-3.0) and Death Tracker (no license) were read to learn how they behave and what Death Tracker's save files contain. Click Between Frames (MIT), gd-click-trainer, SYNC and Frameing (no license) were read to learn how the game times and applies inputs. The mods here contain no code from any of them. [`docs/developer/prior-art.md`](docs/developer/prior-art.md) has the details.

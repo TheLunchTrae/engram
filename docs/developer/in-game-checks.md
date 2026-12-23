@@ -54,10 +54,52 @@ For each case, check the last line of `attempts.jsonl`.
 - **No hitching**: no visible stall at death or respawn, including on a level with several thousand recorded attempts.
 - **A very long log**: on a level with two or more anchors besides the level start, copy `attempts.jsonl` onto itself until it holds 50,000 lines or more, select **Interleaved review**, and practise the level. A respawn does not stall. Die three times from the anchor the label names: within a few more deaths the label names another anchor, and on pause it matches the recommendation at the top of the panel. Repeat with an instant-respawn mod. Then keep starting from the anchor the label names and restarting by hand without dying: within a minute or two a restart shows another anchor on the label. Opening the panel can take a moment.
 
+## Click log
+
+For each case, play on a tracked level and read the last lines of `levels/<level key>/clicks.jsonl`. [Formats](formats.md) gives the order of a click's values.
+
+- **Practice and start position**: every attempt that adds a line to `attempts.jsonl` adds a line to `clicks.jsonl` with the same ID, also an attempt without any input.
+- **Normal mode**: an attempt from 0% adds no line to `clicks.jsonl` with **Log clicks in normal mode** off, and one with it on.
+- **Every input is there**: tap five times and hold once in an attempt. The line holds six presses and six releases, in order, with `button` 1 and `player` 1. This confirms that the game applies live inputs through `handleButton`.
+- **Platformer buttons do not apply**; in a two-player level with two-player mode on, the second player's inputs have `player` 2.
+- **Step**: for two clicks about a second apart at normal speed, note the difference of their `step` values. It shows whether the counter advances by 1 or by 2 per step of 1/240 second; write the result into [Architecture](architecture.md#click-logging).
+- **Timestamp**: `time_ms` is a number for keyboard and mouse inputs, rises through the attempt, and is close to the attempt's elapsed real time at each click. If it is `null` for every click, the game's inputs do not carry Geode's input clock, and the page says so.
+- **Position**: `x` and `pct` of a click made at a recognisable spot match where the player was. A jump made as late as possible before a spike has an `x` just before the spike's.
+- **Song time**: in normal mode, compare `song_ms` of a click made on a clear beat with that beat's time in the song file, for a level without a song offset and for one with an offset. Past a time warp trigger the value is expected to drift.
+- **x speed**: `speed` is about 311.6 at normal speed and changes at a speed portal. It is 0 only for a click in the first frames after a spawn or a pause.
+- **A held button at a respawn**: hold the jump button through a death and the respawn in practice mode, then release. Note whether the new attempt's track starts with a release or with a press and a release.
+- **Click Between Steps on**: clicks are logged the same way, and `step` values can differ by one from a run with it off.
+- **Click Between Frames installed**: clicks are logged, with `time_ms` `null`.
+- **No stall**: nothing hitches at a death or a respawn after a long attempt with several hundred clicks.
+- **A click log that cannot be opened**: hold `clicks.jsonl` open with no sharing before entering the level. Attempts are still recorded in `attempts.jsonl`, and the Geode log names the click log.
+
+## Click statistics
+
+- The panel has a **Clicks** button beside the title on the level page, and in the pause menu in practice mode and from a start position. It switches the list to clicks and back with **Sections**.
+- With no section at 20 passes with logged clicks, the list says that statistics show once a section has enough passes.
+- After 20 passes of one section with logged clicks and some deaths in it, the list shows a row for each click a death is put down to, most deaths first: section, the click's number and kind, percent, deaths with their share, typical timing as early or late, and spread. The second line names what the deaths were.
+- A click that takes 15% of the section's deaths or more, with at least three deaths, is marked as a killer click and its row is tinted.
+- The rows fit the list at every row count, the list scrolls, and long second lines shrink instead of leaving the panel.
+- **Passes before click statistics show**, **Killer click: share of deaths** and **Killer click: deaths** change the list the next time the panel opens.
+- The level export has `click_sections`, `ranked_clicks`, `cues`, `lab_timings` and `click_tracks`, and each click in `click_tracks` has `song_ms`.
+
+## Cue helper
+
+- In practice mode on a tracked level with a killer click, a thin vertical line stands in the level at the click: white for a press, orange for a release. It scrolls with the level, crosses the whole screen at any camera zoom, and is above the level's objects.
+- A tick sounds as the player reaches the line. With the game at 60 FPS and at a high frame rate the tick is equally on time. **Tick offset** moves it earlier and later, and **Tick volume** changes its loudness. At the offset's two ends, -200 and 200, every cue still ticks.
+- A death just before a line leaves its tick out: no tick sounds between a death and the respawn.
+- With **Tick offset** at 200, a restart by hand just before a line leaves its tick out too, and so does a death there with a mod that respawns at once. The next attempt's ticks sound on time.
+- With **Show a marker line at killer clicks** off there is no line, and with **Play a tick at killer clicks** off there is no tick.
+- **Fading**: with the section's **Last 10** at 3 of 10 or lower, every attempt shows the cues. At 5 or 6 of 10, about every second attempt does. At 8 of 10 or higher, none does.
+- The cues disappear on leaving practice mode and on switching to normal mode through PCP, without waiting for a respawn, and on turning tracking off in the pause menu once the game resumes.
+- A cue is silent and its line stays put after the player has passed it; a respawn before the line ticks again.
+- With **Show next anchor in practice mode** off, a click that becomes a killer click during the visit still gets its line at a later respawn, without opening the panel.
+
 ## Nothing changes the game
 
-- With the mod on and tracking on, a level plays the same: same physics, same speed, same deaths. A recorded macro or a known frame-perfect input still works.
-- In normal mode on a tracked level, nothing of Engram is on screen at any time.
+- With the mod on and tracking on, a level plays the same: same physics, same speed, same deaths. A recorded macro or a known frame-perfect input still works, with click logging on and with cues showing.
+- In normal mode on a tracked level, nothing of Engram is on screen during play: no label, no marker line, and no tick sounds. The pause menu has Engram's **E** button and nothing else of Engram's, and its panel has no **Clicks** button. The end screen shows nothing of Engram.
+- From a start position without practice mode, the same holds during play and on the end screen. The panel has the **Clicks** button there.
 
 ## Practice label
 
@@ -110,6 +152,65 @@ For each case, check the last line of `attempts.jsonl`.
 
 - Every setting appears in Geode's settings page with a readable name.
 - Changing **Anchor merge distance**, **Attempts that make an anchor**, **Visits that keep an anchor** or **Days of play a new anchor stays** changes the anchors the panel shows the next time it opens.
+
+## Lab
+
+These checks need Engram Lab installed, a tracked level, practice mode, and **Click Between Steps** off. To see what a replay did, read its line in `clicks.jsonl` and the attempt's line in `attempts.jsonl`.
+
+### Arming
+
+- Engram Lab loads without an error in Geode's mod list. Without Engram installed, Geode reports the missing dependency and the lab does not load.
+- In practice mode the pause menu shows the pink **L** button in the left menu, beside Engram's. The button opens the lab's panel, which says that the lab is disarmed.
+- **Arm** arms the lab. After resuming, the label **Lab armed** is at the top of the screen in orange, clear of the progress bar, with **Recording starts at the next respawn** under it, and after a respawn **Recording this run**.
+- The **Arm or disarm the lab** key, once set in Geode's settings, arms and disarms the lab while playing and while paused. The label appears and disappears with it.
+- **Disarm** removes the label at once. Leaving the level and entering it again starts disarmed.
+- With Engram and Engram Lab from different releases, arming shows a notice that the two do not match and the lab stays disarmed.
+- **A platformer level** in practice mode: the pause menu has no **L** button, the key does nothing, and no label shows.
+
+### Normal mode
+
+- In normal mode the pause menu has no **L** button, the key does nothing, and no label shows, during play and on the end screen.
+- From a start position without practice mode the same holds.
+- **Leaving practice mode while armed**: arm the lab, then turn practice mode off in the pause menu. The label is gone when the game resumes, and nothing is played back.
+- **Practice Checkpoint Permanence, Integrated Normal Mode**: start a sweep, and while a replay is running switch to normal mode with PCP's key. Playback stops at once, the label disappears, no button stays held, and the attempt that follows in normal mode is the player's alone: its line in `attempts.jsonl` has no `playback`, and its line in `clicks.jsonl`, with **Log clicks in normal mode** on, holds only inputs you made. This confirms that PCP leaves practice mode through `PlayLayer::togglePracticeMode`.
+
+### Steps and recording
+
+- **One call a step**: arm the lab, record a run with one click, and sweep every click. In `clicks.jsonl`, compare the `step` of a click moved one step later with the `step` of the same click in the recorded run. A difference of one unit of the game's step counter for each step moved confirms that `processCommands` runs once for each step. Note the result in [The lab](lab.md#steps).
+- **Verification passes**: on a level without random triggers, record a run of a few seconds with several clicks from a checkpoint and sweep every click. The label reads **Lab playing back** in red with **Checking that the run repeats**, the level plays itself twice exactly as you played it, and the sweeps start. Note whether two or three unchanged replays ran: three means that the game applies inputs after `processCommands`, and the page says which.
+- The same from a start position in practice mode, from a vanilla practice checkpoint, and from a Practice Checkpoint Permanence checkpoint, also one loaded in a later session and one PCP marks as degraded. For each, note in [The lab](lab.md#verification) whether the run repeats.
+- **A run that cannot repeat**: with **Click Between Steps** on, or with Click Between Frames installed, record and start a sweep. The lab stops after the unchanged replays, pauses the game, and its panel says that the run did not replay the same way twice.
+- **A level with a random trigger** in the recorded part: the lab stops the same way.
+- **A button held at the respawn**: hold the jump button through the respawn, play on, pause and start a sweep. The panel says that a button was already down when the run began.
+- **An untracked level**: the panel says that Engram's click log does not match the recorded run.
+- **Armed in the middle of an attempt, or after a death**: starting a sweep says that no run is recorded yet.
+- **Dual mode**: a recorded run through a dual portal repeats.
+- **No phantom inputs**: during a replay that you do not touch, the lab never stops with **Stopped: you took over**. This confirms that the game calls `handleButton` for inputs only.
+
+### Sweeps
+
+- **A known window**: record a single jump over a spike with room on both sides and sweep it. The window in the panel fits what the level allows, the recommended shift is its middle, and both ends are closed.
+- **Sweep flagged clicks** on a run through a section with a killer click sweeps that click, and on a section with a flagged chain sweeps the chain's clicks together. Without a flagged click in the run, the panel says so.
+- While replays run, the label counts them: **Sweep 1 of 3, replay 5**.
+- A replay that dies respawns in the game's own time, and the next replay starts from the same checkpoint.
+- When the sweeps are done, the game pauses, the label reads **Done. The results are in the lab's panel**, and the panel lists each click with its window in steps and in milliseconds.
+- **The last step counts**: record a run that ends a moment before a spike that your last click clears, and sweep that click. A shift that hits the spike just after the recording's end may pass, and one that hits it within the recording does not: no window reaches a shift whose replay you saw die.
+- **Stop** in the panel ends the replays and leaves the lab armed. **Disarm** ends them and removes the label.
+- **Taking over**: press the jump button during a replay. The lab stops, the label reads **Stopped: you took over**, your press acts as a press, and no button stays down after you let go.
+- **Taking over at the respawn**: hold the jump button down from just before a replay's respawn. The attempt that follows is yours: its line in `attempts.jsonl` has no `playback`.
+- **Restarting during a replay** with the restart key stops the lab, and no button stays down in the attempt that follows.
+- **The level's end**: record a run that ends shortly before the end of a short level, and sweep its last click late enough that a replay finishes the level. The lab stops, the label reads **Stopped: a replay reached the level's end**, the game's own end screen shows, and nothing restarts. This confirms `m_levelEndAnimationStarted` and `m_hasCompletedLevel`.
+- **After the level's end**: finish a level in practice mode, restart it from the end screen, arm the lab, record a run and sweep it. The sweep runs, and the lab does not stop with **Stopped: a replay reached the level's end**. This confirms that a restart clears both members.
+- **Automatic checkpoints** on, with one placed during the recorded run: the lab stops and says that a replay did not respawn where the recording began.
+- No stall at a respawn between replays, and no visible slowdown while armed.
+
+### Engram
+
+- Every replay's line in `attempts.jsonl` has `playback` `true`. The attempt you play after the sweeps has none.
+- After a sweep, the section's pass counts, **Last 10**, mastery state and click statistics in Engram's panel are the same as before it. The totals show the same number of attempts as before and name the replays apart, as **lab replays**.
+- After a trusted sweep, `levels/<level key>/lab.json` holds a timing for each swept click, the result in the lab's panel says **Sent to Engram**, the click's row in Engram's click list says **cue from the lab**, and the cue helper's line stands at the recommended timing instead of the centre of your own.
+- A sweep with an untrusted replay shows **Not trusted** in the lab's panel and adds nothing to `lab.json`.
+- **A timing Engram cannot save**: put a folder named `lab.json` where the level's `lab.json` belongs and sweep a click. A notice says that Engram could not save the lab's timings, and the result in the lab's panel says **Engram did not save it**.
 
 ## Installer
 
@@ -178,6 +279,11 @@ These need published releases to read: at least one of Engram and one of the ins
 
 - With **Check for updates when the game starts** off, the main menu asks nothing, also when a newer release is out. Opening the list checks and finds it.
 - With **Offer prereleases** off, a release with a suffix such as `-beta.1` is not offered. With it on, **Check again** offers it.
+
+### The lab
+
+- With the installer and Engram installed and the lab not: the main menu does not offer the lab, at the first start and at later ones. The installer's list shows **Engram Lab** as not installed with an **Install** button.
+- After **Install** and a restart, the lab is in Geode's mod list. A newer release of the lab is then offered on the main menu like any update.
 
 ### Releases
 

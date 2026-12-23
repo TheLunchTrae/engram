@@ -1,17 +1,18 @@
 # Architecture
 
-This page describes Engram. [The installer](installer.md) has a page of its own.
+This page describes Engram. [The installer](installer.md) and [the lab](lab.md) have pages of their own.
 
 ## Two layers
 
 ```text
-game ──hooks──▶ Tracker ──▶ AttemptRecorder ──▶ attempts.jsonl
+game ──hooks──▶ Tracker ──▶ AttemptRecorder ──▶ attempts.jsonl, clicks.jsonl
                    │
                    ▼
         LevelLog ──▶ discoverAnchors ──▶ analyze ──▶ recommend ──▶ panel, practice label
+        ClickLog ──────────────────────▶ analyzeClicks ──▶ planCues ──▶ panel, cue helper
 ```
 
-- **The core** (`mods/engram/core/`) holds everything that can be computed from a log: reading and writing records, anchor clustering, statistics, mastery, scheduling, the importers, the export, the attempt recorder, the opt-in store, the speed monitor and the short English texts. It uses the C++ standard library and nlohmann/json, and no Geode or Cocos type. Its tests run natively.
+- **The core** (`mods/engram/core/`) holds everything that can be computed from a log: reading and writing records, anchor clustering, statistics, mastery, scheduling, click patterns and click statistics, cue planning, the lab timings store, the importers, the export, the attempt recorder, the opt-in store, the speed monitor, the x speed measure and the short English texts. It uses the C++ standard library and nlohmann/json, and no Geode or Cocos type. Its tests run natively.
 - **The mod layer** (`mods/engram/src/`) reads the game and draws the UI. It turns game events into calls on the core and core results into nodes. Logic that can be tested belongs in the core.
 
 The core does not throw on input it cannot read: it returns an error, or skips the record and counts it. The mod layer still catches at each call into analysis, import and export, so that nothing escapes into the game's call stack.
@@ -24,12 +25,14 @@ Every hook calls the original with the arguments it received and returns what th
 | --- | --- | --- |
 | `PlayLayer::init` | before the original | Creates the level's `Tracker`. The first spawn can happen inside the original. |
 | `PlayLayer::resetLevel` | before the original | Ends an attempt still in progress at the player's position: as a death if the player is dead, as aborted otherwise. |
-| `PlayLayer::resetLevel` | after the original | Reads the spawn position and the mode and opens an attempt. Refreshes the practice label. |
-| `PlayLayer::destroyPlayer` | around the original, outermost | Reads the position before; after, records a death if the player is dead, or flags noclip if a hit did not kill. Does nothing after if the level was reset inside the original. After a death in practice mode it can analyse the log for the label. |
-| `PlayLayer::levelComplete` | before the original | Records a completion. In practice mode it can analyse the log for the label. |
+| `PlayLayer::resetLevel` | after the original | Reads the spawn position and the mode and opens an attempt. Refreshes the practice label and picks the attempt's cues. |
+| `PlayLayer::destroyPlayer` | around the original, outermost | Reads the position before; after, records a death if the player is dead, or flags noclip if a hit did not kill. Does nothing after if the level was reset inside the original. After a death it takes back the cue helper's pending ticks, and in practice mode it can analyse the log for the label and the cues. |
+| `PlayLayer::levelComplete` | before the original | Records a completion. In practice mode it can analyse the log for the label and the cues. |
 | `PlayLayer::onQuit` | before the original | Ends an attempt in progress the same way `resetLevel` does. |
 | `PlayLayer::updateTimeWarp` | after the original | Remembers the level's time warp for the speed monitor. |
-| `PlayLayer::postUpdate` | after the original | Samples frame timing, tells the tracker where the player is, flags the game's own ignore-damage option, hides the label outside practice mode. |
+| `PlayLayer::postUpdate` | after the original | Samples frame timing and the x speed, tells the tracker where the player is, flags the game's own ignore-damage option, lets the cue helper tick, hides the label and the cues outside practice mode. |
+| `GJBaseGameLayer::processQueuedButtons` | before the original | On the play layer, while the attempt logs clicks: notes the timestamps of the queued inputs. |
+| `GJBaseGameLayer::handleButton` | before the original | On the play layer: records the input when the attempt logs clicks. |
 | `PauseLayer::customSetup` | after the original | Adds the Engram button to `left-button-menu`. |
 | `LevelInfoLayer::init` | after the original | Adds the Engram button to `left-side-menu`. |
 
@@ -133,7 +136,7 @@ Per section and per range:
 
 A day is decided when its cold attempts can no longer change the answer: enough passes already, or too many fails. Undecided days are skipped.
 
-Aggregates have no time. They add to anchor support and to a separate `imported` tally, and to nothing else. Flagged attempts are left out of everything unless `countFlagged` is set.
+Aggregates have no time. They add to anchor support and to a separate `imported` tally, and to nothing else. Flagged attempts are left out of everything unless `countFlagged` is set. Playback attempts, in which the lab played inputs back, are left out of everything whatever the setting.
 
 ## Schedules
 
@@ -153,6 +156,104 @@ The current time is passed in, so the scheduler is a pure function of the log, t
 
 Both detectors follow Blitzkrieg's; see [Prior art](prior-art.md). A flag excludes an attempt from statistics, so the panel's totals name the number of flagged attempts.
 
+## Click logging
+
+On a tracked level every practice and start-position attempt logs its inputs, and a normal-mode attempt does when **Log clicks in normal mode** is on. The mode is the attempt's, read at the spawn. Logging reads the game and never changes an input.
+
+The game queues an input with a timestamp and applies it later. `GJBaseGameLayer::queueButton` is inline on Windows, so there is nothing to hook where an input is queued. Engram reads where inputs are applied:
+
+- `handleButton` is the record. The game calls it for each queued input from `processQueuedButtons`, and mods that deliver inputs themselves, such as Click Between Frames, call it too. The hook reads the click before the original runs, so the position is where the player was when the input arrived.
+- `processQueuedButtons` only supplies timestamps. On the way in, the hook copies the queued `PlayerButtonCommand`s into a fixed array. Each `handleButton` call inside the original takes the timestamp of the first copied command with its button, direction and player that has not been taken. An input that reaches `handleButton` any other way has no timestamp.
+
+Confirmed in the 2.2091 bindings: `PlayerButtonCommand` has `m_button`, `m_isPush`, `m_isPlayer2`, `m_step` and `m_timestamp`; the inline `queueButton` fills every member but `m_step`; `processQueuedButtons` and `handleButton` have Windows addresses. That the game applies live inputs through `handleButton` is how four other mods for 2.2081 and 2.2091 record them ([Prior art](prior-art.md)), and [In-game checks](in-game-checks.md) confirms it here.
+
+A click records:
+
+| Value | Source |
+| --- | --- |
+| Button, direction, player | The arguments of `handleButton`. |
+| Step | `m_gameState.m_currentProgress`, the game's step counter. `m_step` of the queued command stays 0. |
+| Timestamp | The command's `m_timestamp` minus the input clock at the spawn. Geode stamps inputs with `geode::utils::getInputTimestamp()`, which is the performance counter in seconds (`loader/src/platform/windows/util.cpp`, Geode SDK 6.1.0), and Engram reads the same clock when the attempt spawns. A result earlier than one second before the spawn, or later than a day after it, comes from another clock and is dropped. |
+| x, y | The position of the player the input is for. |
+| Percent | `getCurrentPercent()`. |
+| Song time | `m_gameState.m_levelTime` plus the level settings' `m_songOffset`. It is where the song stands at this point of the level, in every mode and with the music off. A time warp trigger moves the level's time and not the song, so past one the value drifts from what is heard. |
+| x speed | `TravelSpeed` (core): the player's x over the last twelve frames of real time. It restarts at a spawn and after a stall. |
+
+`AttemptRecorder` gives every spawn an ID, the session and the spawn's number, and keeps the open attempt's clicks under it. When the attempt's record is written, its track is written to `clicks.jsonl` behind it. A track holds at most 20,000 clicks; the rest are dropped and the track is marked.
+
+### Why clicks are timed in x
+
+Click statistics compare the same click across runs, so they need a clock that reads the same in every run. The player's x is that clock:
+
+- A click's x does not depend on where the attempt started. Steps since the spawn do: two attempts that count as starting on one anchor can spawn up to the anchor tolerance apart, and a run that entered the section running started somewhere else entirely.
+- Sections move when anchors appear, merge or expire. A click's x stays; a count of steps since the section's start does not.
+- The step counter restarts at a start position and continues from a checkpoint's value, so it is not even comparable between two attempts from different checkpoints.
+- A speed portal or a time warp changes how much time a stretch of level takes, and leaves the stretch where it is. A window in x is the same window at any speed.
+
+A distance in x becomes milliseconds through the x speed measured at the click. The step and the timestamp are logged for use outside the game and by the lab.
+
+x is a clock only where it rises. A section in which x falls between clicks in half or more of its passes, as in reversed gameplay, gets no click statistics.
+
+### Timestamps and Click Between Steps
+
+A queued input's timestamp is finer than a step. With **Click Between Steps** off the game applies an input at a step, 240 a second at normal time. With it on, `shouldUseSubstepForButton` (inline in the bindings) splits a step in two when a queued input's timestamp falls in the step's second half, so inputs land on a grid of 480 a second. Click Between Frames replaces this with its own delivery at any fraction of a step.
+
+Engram logs what the game applied: the step counter at that moment, the position, and the raw timestamp. Statistics use the position, which already reflects any sub-step delivery. [The lab](lab.md) says what this means for replaying.
+
+## Click statistics
+
+`analyzeClicks` (core) takes the attempts that count and have a whole click track. A playback attempt never counts.
+
+**Entries.** Each attempt is classified into sections as for pass rates. A section's inputs are the clicks whose percent lies in it. An attempt that started on the section's anchor spawned within a tolerance of it, so everything it did before the next anchor belongs to the section; an attempt that entered running leaves out what it did before the anchor.
+
+**Patterns.** Passes with the same inputs in the same order, by button, direction and player, are one click pattern. A pattern that at least `clickPatternMinPasses` passes share is a reference; passes outside every reference are counted as other. A section has statistics once `clickMinPasses` of its passes have a click track. Until then the panel shows nothing for it.
+
+**Per click of a pattern**, over the passes: the range of x it survived in, the median as the centre of the surviving timings, and the median percent, song time and x speed. Over every run that reached the click on the pattern, passes and deaths: the median as the typical timing, and the median distance from it, scaled by 1.4826 to read as a standard deviation, as the spread. The bias is typical minus centre: negative is early.
+
+**Deaths.** A death is read against each pattern, input by input, and belongs to the pattern it follows the longest. Of patterns it follows equally long, one that it never leaves comes before one that it leaves, and then the most used comes first. The first input that leaves the pattern decides:
+
+| What the input is | Verdict |
+| --- | --- |
+| The click that is due, before its range | Early. If the player then makes the same kind of input inside the click's range, the early one is an extra input instead, as in an extra tap inside a hold. A whole tap made early is the click early, also when another press follows outside the range. Which of two such inputs the player meant is a guess: where ranges are wide or overlap, the later one can be the pattern's next click. |
+| The click that is due, after its range | Late. If it is nearer the centre of the pattern's next click of the same kind, the due click is missing instead: with one button, presses and releases alternate, so a click that was left out shows as its kind arriving where the next one belongs. |
+| Another kind of input | Extra, or the due click is missing when the input is the pattern's next click and sits nearer that one's centre. |
+| An input after the pattern's last click | Extra, on the last click. |
+
+When no input leaves the pattern, the death is put down to a missing click if the run ended past the range of the next click that was due, and otherwise to the last input before the death, as in range. A death before any input, with no click overdue, is put down to no click. A click's share of deaths is its deaths over all of the section's deaths that have a click track.
+
+A click that passes make in two patterns has a row in each, and each pattern counts only the deaths that follow it. A section the player both starts in and runs into with a button held is the common case: the runs that come in holding begin with a release, the others with a press, and the two are different patterns. The click's deaths are then split between the two rows, and either share can stay under the killer threshold.
+
+**Killer clicks.** A click is a killer click when its share is at least `killerShare` and it has at least `killerMinDeaths` deaths. The panel ranks every click with a death, most deaths first.
+
+**Chains.** For two neighbouring clicks, the gap is the x from the first to the second, and its range over the passes is kept with their correlation. When a death has every input in range and its last input is the second click, the gap is compared with that range. Such deaths with a gap that no pass has are the evidence that the second click depends on the first: the link is dependent when there are at least `chainMinDeaths` of them and they are at least half of the in-range deaths at the second click. Dependent links that share a click form one chain.
+
+## The cue helper
+
+The cue helper exists in practice mode on a tracked level, and nowhere else. `planCues` (core) gives one cue per killer click of each ready section's most used pattern. A cue stands at the newest lab timing whose baseline lies in the click's surviving range, and otherwise at the centre of the player's own surviving timings.
+
+At each spawn in practice mode the play layer asks `cuesForAttempt` (core) for the cues of the attempt. A section's cues show on a share of attempts: all of them while the section's rolling pass rate is at most `cueFadeFrom`, none from `cueFadeTo`, and a share that falls in a straight line between. The attempts with cues are spread evenly by the spawn's number.
+
+- **Marker.** A `CCLayerColor` one unit wide on the play layer's `m_objectLayer`, at the cue's x, white for a press and orange for a release. Markers are made the first time a cue shows and reused.
+- **Tick.** A 20 ms sine burst that Engram synthesises. Each frame the helper works out when the player reaches the next cue from the distance and the x speed, and `tickDelay` (core) says whether to hand the tick over and with what delay. It goes to the game's FMOD system once the player is at most 0.1 seconds away, or that much sooner when **Tick offset** moves the tick earlier; an offset that moves it later is added to the delay. The channel starts paused, gets its start on the mixer's sample clock with `setDelay`, and is let go, so the tick starts on that sample at any frame rate. A tick that was handed over and has not sounded is taken back when the player dies, at the next spawn, and when the cues are cleared.
+
+`postUpdate` clears the cues on the first frame where the level is not both tracked and in practice mode. Nothing of the cue helper is created in normal mode.
+
+## The interface for other mods
+
+`mods/engram/api/engram/api.hpp` is Engram's interface for [the lab](lab.md). It uses Geode's event exports, so the lab links nothing of Engram's mod and a call fails cleanly when Engram is not loaded. The lab's `mod.json` names Engram as a dependency, which makes Geode load Engram first and refuse the lab without it.
+
+| Function | Direction | Content |
+| --- | --- | --- |
+| `version` | out | The interface version Engram was built with. |
+| `clickAnalysis` | out | The level's sections with their click patterns, killer clicks and chains. |
+| `attemptClicks` | out | The click track of the attempt in progress, or of the attempt that ended last when none is. |
+| `markPlayback` | in | Marks the attempt in progress as a playback attempt. |
+| `submitTimings` | in | Timings the lab found. Engram stores them in `lab.json` and plans its cues with them. |
+
+The types are the core's, passed by value, so both mods must be built from the same sources. The lab compares `version` with its own before it does anything else.
+
+Linking the lab against Engram's mod was the alternative. It needs an import library at build time and makes the lab fail to load, without a message of its own, when the two packages do not match.
+
 ## The tracker
 
 `Tracker` (mod layer) is one visit to a level. The play layer owns it.
@@ -162,12 +263,13 @@ Both detectors follow Blitzkrieg's; see [Prior art](prior-art.md). A flag exclud
 - An attempt whose write fails is counted, the panel shows the count as "not saved", and the next attempt is written normally. One case is not exact: a write that fails after the whole record and before its newline leaves a record on disk that is counted as not saved until the log is read again.
 - `setTracking(false)` discards the attempt in progress and closes the file. `setTracking(true)` reads the log and opens the file; recording starts at the next spawn. If the log cannot be read or opened, tracking stays off and the panel says so instead of showing statistics, until the switch is turned off and on again.
 - An import whose write fails and that cannot be read back closes the file in the middle of a visit, because memory can no longer be made to match it. The effect is the same: nothing more is recorded, the attempts that follow are not counted as "not saved", and the panel says that the log could not be opened.
-- `guidance()` analyses the log for the panel, every time.
+- With tracking on it also holds the level's `ClickFile` and `LabTimings`. If the click log cannot be opened, attempts are logged without clicks for the visit.
+- `guidance()` analyses the log and the click log for the panel, every time.
 - The practice label's guidance is refreshed when the log has changed since the last analysis and that analysis lies at least 200 times its cost back, which keeps analysis for the label at about half a percent of play time. The cost is the smaller of the last two measurements, so one analysis the system held up does not set the pace. Analysis is linear in the log.
 - The refresh runs right after a death or a completion is recorded in practice mode, when the player cannot act. A death that a mod turns into an instant respawn is recorded at that respawn, and the refresh runs there.
 - Apart from that, a respawn refreshes the label's guidance when there is none yet; under the same rule as a death when the cost is a millisecond or less, so that it goes unnoticed; and otherwise only when the last analysis lies 1,000 times its cost back, which happens to a player who restarts by hand and never dies. On a very long log the label can therefore be a few attempts behind the panel.
 
-On the level page there is no tracker. The panel reads the log file and analyses it directly. An import there opens a `LogFile` of its own for the one write.
+On the level page there is no tracker. The panel reads the level's files and analyses them directly. An import there opens a `LogFile` of its own for the one write.
 
 ## The practice label
 

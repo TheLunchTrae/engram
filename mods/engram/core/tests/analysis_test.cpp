@@ -274,6 +274,25 @@ TEST_CASE("flagged attempts are left out of every tally unless counted") {
     CHECK(analyze(builder.log, counting).sections[0].all.total == 5);
 }
 
+TEST_CASE("an attempt the lab played inputs in counts towards nothing, whatever the setting") {
+    LogBuilder builder;
+    builder.completed(0, 4);
+    builder.completed(0);
+    builder.last().playback = true;
+    // A start that only playback attempts use is no anchor either.
+    builder.died(60, 70, 5);
+    for (std::size_t i = 5; i < builder.log.attempts.size(); ++i) builder.log.attempts[i].playback = true;
+
+    Config counting;
+    counting.countFlagged = true;
+
+    for (const Config& config : {Config{}, counting}) {
+        const Analysis analysis = analyze(builder.log, config);
+        CHECK(analysis.sectionCount() == 1);
+        CHECK(analysis.sections[0].all.total == 4);
+    }
+}
+
 TEST_CASE("count-only history fills the imported tally and nothing else") {
     Aggregate deaths;
     deaths.startPct = 0;

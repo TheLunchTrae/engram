@@ -90,7 +90,7 @@ std::vector<Anchor> discoverAnchors(const LevelLog& log, const Config& config) {
     // The local days that have counted attempts, each once, in order.
     std::vector<std::int64_t> playDays;
     for (const auto& attempt : log.attempts) {
-        if (attempt.flagged() && !config.countFlagged) continue;
+        if (!attempt.counted(config.countFlagged)) continue;
         const std::int64_t day = localDay(attempt.timeMs, attempt.tzOffsetMin);
         playDays.push_back(day);
 

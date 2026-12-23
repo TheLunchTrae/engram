@@ -1,3 +1,11 @@
+# v0.2.0
+
+- Click log: on tracked levels, every press and release of practice and start-position attempts is logged with its step, timestamp, position, percent and song time. Normal-mode attempts log clicks when the setting is on.
+- Click statistics: per section, passes are grouped into click patterns, and each click gets its surviving range, typical timing, spread, bias and share of deaths. The panel ranks killer clicks, and chains of clicks that depend on each other are flagged.
+- Cue helper: in practice mode, a marker line and a tick at killer clicks, fading as the section's pass rate rises.
+- An interface for Engram Lab, and lab timings for the cue helper.
+- The export carries click statistics, cues, lab timings and every click with its song time.
+
 # v0.1.0
 
 - First version: per-level tracking, discovered anchors, section statistics and mastery, four schedules, a panel on the level page and pause menu, a practice-mode label, one-time history import and JSON export.

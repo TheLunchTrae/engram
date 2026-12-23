@@ -6,10 +6,19 @@
 #include <nlohmann/json.hpp>
 
 using namespace engram;
+using test::ClickScene;
 using test::LogBuilder;
+using test::press;
 using Json = nlohmann::json;
 
 namespace {
+
+const ClickLog kNoClicks;
+const std::vector<LabTiming> kNoTimings;
+
+LevelRecords records(const LevelLog& log) {
+    return {log, kNoClicks, kNoTimings};
+}
 
 LogBuilder sampleLog() {
     LogBuilder builder;
@@ -43,7 +52,7 @@ ExportInfo info() {
 TEST_CASE("a level export carries the schema, the analysis and every record") {
     const LogBuilder builder = sampleLog();
 
-    const Json json = Json::parse(exportLevel(builder.log, {}, info()));
+    const Json json = Json::parse(exportLevel(records(builder.log), {}, info()));
 
     CHECK(json["schema"] == "engram.export");
     CHECK(json["schema_version"] == kExportSchemaVersion);
@@ -80,7 +89,7 @@ TEST_CASE("a level export carries the schema, the analysis and every record") {
 TEST_CASE("a session export holds only that session's attempts") {
     const LogBuilder builder = sampleLog();
 
-    const Json json = Json::parse(exportSession(builder.log, {}, info(), "s2"));
+    const Json json = Json::parse(exportSession(records(builder.log), {}, info(), "s2"));
 
     CHECK(json["kind"] == "session");
     CHECK(json["session"] == "s2");
@@ -92,12 +101,73 @@ TEST_CASE("a session export holds only that session's attempts") {
     CHECK_FALSE(json.contains("recommendation"));
 }
 
+TEST_CASE("a level export carries click statistics, cues, lab timings and every click with its song time") {
+    ClickScene scene;
+    for (const double x : {100.0, 102.0, 104.0, 106.0, 108.0}) scene.pass({press(x)});
+    scene.death(150, {press(96)}, 4);
+    LabTiming timing;
+    timing.kind = {true, 1, 1};
+    timing.baselineX = 104;
+    timing.x = 105.5;
+    timing.lowX = 103;
+    timing.highX = 108;
+    const std::vector<LabTiming> timings = {timing};
+    Config config;
+    config.clickMinPasses = 5;
+
+    const Json json = Json::parse(exportLevel({scene.log, scene.clicks, timings}, config, info()));
+
+    CHECK(json["config"]["click_min_passes"] == 5);
+    REQUIRE(json["click_sections"].size() == 1);
+    const Json& section = json["click_sections"][0];
+    CHECK(section["state"] == "ready");
+    CHECK(section["passes"] == 5);
+    CHECK(section["deaths"] == 4);
+    REQUIRE(section["patterns"].size() == 1);
+    const Json& click = section["patterns"][0]["clicks"][0];
+    CHECK(click["push"] == true);
+    CHECK(click["centre_x"] == 104);
+    CHECK(click["song_ms"] == 416);
+    CHECK(click["bias_x"] == -4);
+    CHECK(click["bias_ms"].get<double>() == doctest::Approx(-13.333).epsilon(0.001));
+    CHECK(click["deaths"]["early"] == 4);
+    CHECK(click["death_share"] == 1);
+    CHECK(click["killer"] == true);
+
+    REQUIRE(json["ranked_clicks"].size() == 1);
+    CHECK(json["ranked_clicks"][0]["deaths"] == 4);
+    REQUIRE(json["cues"].size() == 1);
+    CHECK(json["cues"][0]["x"] == 105.5);
+    CHECK(json["cues"][0]["from_lab"] == true);
+    REQUIRE(json["lab_timings"].size() == 1);
+    CHECK(json["lab_timings"][0]["baseline_x"] == 104);
+
+    REQUIRE(json["click_tracks"].size() == 9);
+    CHECK(json["click_tracks"][0]["attempt"] == "a1");
+    CHECK(json["attempts"][0]["id"] == "a1");
+    CHECK(json["click_tracks"][0]["clicks"][0]["song_ms"] == 400);
+    CHECK(json["click_tracks"][0]["clicks"][0]["time_ms"].is_null());
+}
+
+TEST_CASE("a session export holds that session's click tracks and no click statistics") {
+    ClickScene scene;
+    scene.pass({press(100)}, 3);
+    scene.log.attempts[1].session = "s2";
+
+    const Json json = Json::parse(exportSession({scene.log, scene.clicks, kNoTimings}, {}, info(), "s2"));
+
+    REQUIRE(json["click_tracks"].size() == 1);
+    CHECK(json["click_tracks"][0]["attempt"] == "a2");
+    CHECK_FALSE(json.contains("click_sections"));
+    CHECK_FALSE(json.contains("lab_timings"));
+}
+
 TEST_CASE("a level name that is not UTF-8 does not stop an export") {
     const LogBuilder builder = sampleLog();
     ExportInfo named = info();
     named.levelName = "caf\xe9";
 
-    const Json root = Json::parse(exportLevel(builder.log, {}, named));
+    const Json root = Json::parse(exportLevel(records(builder.log), {}, named));
 
     CHECK(root["level"]["key"] == "4284013");
 }

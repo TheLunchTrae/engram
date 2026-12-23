@@ -5,6 +5,7 @@
 #include <iosfwd>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace engram {
 
@@ -17,5 +18,11 @@ std::optional<std::string> readFile(const std::filesystem::path& path);
 // before `size` bytes: some standard libraries report a failed read as the
 // end of the file.
 std::optional<std::string> readStream(std::istream& in, std::uintmax_t size);
+
+// Puts `content` in the place of the file at `path`, creating its directories
+// when missing: written to a temporary file beside it and renamed over it, so
+// that the file is never left half written. False when it could not be done;
+// the old file is then as it was.
+bool replaceFile(const std::filesystem::path& path, std::string_view content);
 
 } // namespace engram

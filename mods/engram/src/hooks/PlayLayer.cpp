@@ -1,10 +1,12 @@
 #include "PlayLayer.hpp"
 
+#include "../cues.hpp"
 #include "../level.hpp"
 #include "../settings.hpp"
 #include "../tracker.hpp"
 
 #include <Geode/Geode.hpp>
+#include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 
 #include <engram/speed.hpp>
@@ -13,6 +15,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <memory>
 #include <optional>
 
@@ -20,13 +23,24 @@ using namespace geode::prelude;
 using namespace engram;
 using namespace engram::gd;
 
-// Every hook here only reads the game. Each one calls the original with the
-// arguments it was given and returns what the original returned: input,
-// physics, speed and hitboxes are never changed.
+// Every hook in this file only reads the game. Each one calls the original
+// with the arguments it was given and returns what the original returned:
+// input, physics, speed and hitboxes are never changed.
 class $modify(EngramPlayLayer, PlayLayer) {
     struct Fields {
         std::unique_ptr<Tracker> tracker;
         Ref<CCLabelBMFont> label;
+
+        // Click logging: how fast x advances, for the clicks' own record of
+        // it, and the input clock at the spawn, which input timestamps are
+        // counted from.
+        TravelSpeed travel;
+        std::optional<std::chrono::steady_clock::time_point> travelFrame;
+        double spawnClock = 0;
+
+        // The cue helper. It makes its nodes the first time a cue shows,
+        // which only ever happens in practice mode.
+        CueHelper cues;
 
         // Speedhack watch, restarted at every spawn.
         SpeedMonitor speed;
@@ -85,9 +99,11 @@ class $modify(EngramPlayLayer, PlayLayer) {
 
     // For right after a death or a completion is recorded. The player cannot
     // act until the next spawn, which makes this the time to bring the
-    // label's guidance up to date, however long the log.
+    // guidance of the label and the cue helper up to date, however long the
+    // log.
     void refreshGuidanceWhileIdle(Tracker& tracker) {
-        if (this->labelWanted()) tracker.refreshWhileIdle();
+        const bool cuesWanted = tracker.tracking() && m_isPracticeMode && readCueSettings().any();
+        if (this->labelWanted() || cuesWanted) tracker.refreshWhileIdle();
     }
 
     // Ends the attempt in progress where the player is: a restart, a
@@ -110,6 +126,10 @@ class $modify(EngramPlayLayer, PlayLayer) {
     void resetLevel() {
         auto& fields = *m_fields.self();
         auto* tracker = fields.tracker.get();
+        // The attempt the pending ticks were for is over. A mod that
+        // respawns from inside a death gets here before the hook on
+        // destroyPlayer has taken them back.
+        fields.cues.silence();
         // A mod that respawns at once leaves no idle moment after the death:
         // this is the nearest thing to one.
         if (tracker && this->endOpenAttempt(*tracker)) this->refreshGuidanceWhileIdle(*tracker);
@@ -136,9 +156,53 @@ class $modify(EngramPlayLayer, PlayLayer) {
                 fields.timingDetection = detectSpeedhackByTiming();
                 fields.firstHit = nullptr;
                 fields.sawHit = false;
+                fields.travel.reset();
+                fields.travelFrame.reset();
+                fields.spawnClock = geode::utils::getInputTimestamp();
             }
         }
         this->refreshLabel();
+        this->startCues();
+    }
+
+    // Picks the cues of the attempt that just spawned. Each section's cues
+    // show on a share of the attempts that falls as its pass rate rises.
+    void startCues() {
+        auto& fields = *m_fields.self();
+        auto* tracker = fields.tracker.get();
+        const CueSettings settings = readCueSettings();
+        if (!m_isPracticeMode || !tracker || !tracker->tracking() || !settings.any()) {
+            fields.cues.clear();
+            return;
+        }
+
+        const Guidance& guidance = tracker->guidanceForLabel();
+        fields.cues.begin(
+            this, cuesForAttempt(guidance.cues, guidance.analysis, guidance.config, static_cast<int>(fields.spawns)),
+            settings
+        );
+    }
+
+    // An input the game is applying. `stamp` is the input's own timestamp
+    // on the input clock, in seconds, when it came through the game's queue.
+    void recordClick(bool down, int button, bool isPlayer1, std::optional<double> stamp) {
+        auto& fields = *m_fields.self();
+        auto* tracker = fields.tracker.get();
+        if (!tracker || !tracker->loggingClicks()) return;
+        PlayerObject* player = isPlayer1 || !m_player2 ? m_player1 : m_player2;
+        if (!player) return;
+
+        Click click;
+        click.kind = {down, button, isPlayer1 ? 1 : 2};
+        click.step = m_gameState.m_currentProgress;
+        if (stamp) click.timeMs = sinceSpawnMs(*stamp, fields.spawnClock);
+        click.x = player->getPositionX();
+        click.y = player->getPositionY();
+        click.pct = this->where().pct;
+        const double songOffset = m_levelSettings ? static_cast<double>(m_levelSettings->m_songOffset) : 0.0;
+        click.songMs = (m_gameState.m_levelTime + songOffset) * 1000.0;
+        click.speed = fields.travel.unitsPerSecond();
+        tracker->click(click);
     }
 
     void destroyPlayer(PlayerObject* player, GameObject* object) {
@@ -158,6 +222,10 @@ class $modify(EngramPlayLayer, PlayLayer) {
             fields.firstHit = object;
         }
         if ((player && player->m_isDead) || (m_player1 && m_player1->m_isDead)) {
+            // A tick for a click the player never reached does not sound.
+            // Taken back before the log is written and analysed, which the
+            // mixer does not wait for.
+            fields.cues.silence();
             // Closed already when a mod left the level inside the original:
             // the death is recorded and no label is left to analyse for.
             if (tracker->attemptOpen()) {
@@ -208,6 +276,10 @@ class $modify(EngramPlayLayer, PlayLayer) {
             && !(m_isPracticeMode && tracker && tracker->tracking())) {
             fields.label->setVisible(false);
         }
+        // The same goes for the cue helper's markers and ticks.
+        if (fields.cues.active() && !(m_isPracticeMode && tracker && tracker->tracking())) {
+            fields.cues.clear();
+        }
         if (!tracker || !tracker->attemptOpen()) return;
 
         // Kept for the ways out of a level that end the layer without a call
@@ -215,6 +287,26 @@ class $modify(EngramPlayLayer, PlayLayer) {
         tracker->seen(this->where());
         if (m_ignoreDamage) tracker->flagNoclip();
         if (!tracker->speedhackFlagged()) this->watchSpeed(fields, *tracker, dt);
+        if (tracker->loggingClicks() || fields.cues.active()) this->watchTravel(fields);
+    }
+
+    // Measures how fast x advances and lets the cue helper tick. A frame
+    // after a pause is too long to be a measurement, and the measure starts
+    // over on it by itself.
+    void watchTravel(Fields& fields) {
+        if (!m_player1 || m_player1->m_isDead) {
+            fields.travelFrame.reset();
+            fields.travel.reset();
+            return;
+        }
+        const auto now = std::chrono::steady_clock::now();
+        const double x = static_cast<double>(m_player1->getPositionX());
+        if (fields.travelFrame) {
+            const std::chrono::duration<double> realDelta = now - *fields.travelFrame;
+            fields.travel.sample(realDelta.count(), x);
+        }
+        fields.travelFrame = now;
+        if (fields.cues.active()) fields.cues.update(x, fields.travel.unitsPerSecond());
     }
 
     // Compares game time with real time, frame by frame. The scheduler's own
@@ -284,6 +376,50 @@ class $modify(EngramPlayLayer, PlayLayer) {
             fields.label->setString(text.c_str());
         }
         fields.label->setVisible(true);
+    }
+};
+
+namespace {
+
+// The inputs the game is about to apply, noted on the way into
+// processQueuedButtons so that each one can be given its timestamp when the
+// game hands it to handleButton.
+QueuedStamps s_queued;
+
+} // namespace
+
+// Click logging reads every input where the game applies it. The game queues
+// inputs with a timestamp and applies them in processQueuedButtons, which
+// calls handleButton for each; other mods deliver inputs through
+// handleButton too. Both hooks pass their arguments on unchanged.
+class $modify(EngramBaseGameLayer, GJBaseGameLayer) {
+    bool isPlayLayer() {
+        return static_cast<GJBaseGameLayer*>(PlayLayer::get()) == this;
+    }
+
+    void processQueuedButtons(float dt, bool clearInputQueue) {
+        auto* tracker = Tracker::active();
+        if (tracker && tracker->loggingClicks() && !m_queuedButtons.empty() && this->isPlayLayer()) {
+            for (const PlayerButtonCommand& command : m_queuedButtons) {
+                s_queued.add(
+                    {command.m_isPush, static_cast<int>(command.m_button), command.m_isPlayer2 ? 2 : 1},
+                    command.m_timestamp
+                );
+            }
+        }
+        GJBaseGameLayer::processQueuedButtons(dt, clearInputQueue);
+        s_queued.clear();
+    }
+
+    void handleButton(bool down, int button, bool isPlayer1) {
+        // Read before the original runs: the click's position is where the
+        // player was when the input arrived.
+        if (this->isPlayLayer()) {
+            static_cast<EngramPlayLayer*>(PlayLayer::get())->recordClick(
+                down, button, isPlayer1, s_queued.take({down, button, isPlayer1 ? 1 : 2})
+            );
+        }
+        GJBaseGameLayer::handleButton(down, button, isPlayer1);
     }
 };
 

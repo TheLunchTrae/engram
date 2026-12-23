@@ -12,8 +12,12 @@ namespace engram::gd {
 // Everything Engram writes lives under the mod's save directory:
 //   levels.json                      the per-level opt-in
 //   levels/<level key>/attempts.jsonl
+//   levels/<level key>/clicks.jsonl
+//   levels/<level key>/lab.json
 //   exports/<level key>/*.json
 std::filesystem::path logPath(const LevelRef& level);
+std::filesystem::path clickLogPath(const LevelRef& level);
+std::filesystem::path labTimingsPath(const LevelRef& level);
 std::filesystem::path exportDirectory(const LevelRef& level);
 
 // The opt-in store, read from disk on first use.
