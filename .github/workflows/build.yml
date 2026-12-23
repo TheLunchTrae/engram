@@ -2,18 +2,24 @@ name: Build
 
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Tag this commit with the version in mod.json and publish a release
+        type: boolean
+        default: false
   push:
     branches:
       - main
-    tags:
-      - 'v*'
   pull_request:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # The event is part of the group so that a manual run, which may be a
+  # release, never waits behind pushes to its branch, where a later push
+  # would replace it.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -45,7 +51,7 @@ jobs:
 
   release:
     name: Release
-    if: github.ref_type == 'tag'
+    if: github.event_name == 'workflow_dispatch' && inputs.release
     needs: [core, mod]
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -53,18 +59,26 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          # The whole history, to see whether the tagged commit is on main.
-          fetch-depth: 0
-      - name: Check the commit and the version, and take the changelog section
+          name: geode-build-win
+          path: ${{ runner.temp }}/package
+      - name: Check the branch, the version and the changelog, then publish
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
-            echo "::error::The tagged commit is not on main."
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::A release is made from main. This run is on $GITHUB_REF_NAME."
             exit 1
           fi
           version=$(jq -r .version mod.json)
-          if [ "$GITHUB_REF_NAME" != "$version" ]; then
-            echo "::error file=mod.json::The tag is $GITHUB_REF_NAME, but the version in mod.json is $version."
+          if ! [[ $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error file=mod.json::The version in mod.json is \"$version\". A release needs one such as v1.2.3 or v1.2.3-beta.1."
+            exit 1
+          fi
+          tag=$(git ls-remote --tags origin "refs/tags/$version")
+          if [ -n "$tag" ]; then
+            echo "::error file=mod.json::The tag $version exists already. Set the next version in mod.json."
             exit 1
           fi
           awk -v heading="# $version" '/^# v[0-9]/ { wanted = ($0 == heading); next } wanted' changelog.md > "$RUNNER_TEMP/notes.md"
@@ -72,16 +86,12 @@ jobs:
             echo "::error file=changelog.md::changelog.md has no text under the heading \"# $version\"."
             exit 1
           fi
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: geode-build-win
-          path: ${{ runner.temp }}/package
-      - name: Publish
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: >-
-          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/package/thelunchtrae.engram.geode"
-          --verify-tag
-          --prerelease=${{ contains(github.ref_name, '-') }}
-          --title "Engram $GITHUB_REF_NAME"
-          --notes-file "$RUNNER_TEMP/notes.md"
+          case "$version" in
+            *-*) prerelease=true ;;
+            *) prerelease=false ;;
+          esac
+          gh release create "$version" "$RUNNER_TEMP/package/thelunchtrae.engram.geode" \
+            --target "$GITHUB_SHA" \
+            --prerelease="$prerelease" \
+            --title "Engram $version" \
+            --notes-file "$RUNNER_TEMP/notes.md"
