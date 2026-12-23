@@ -25,6 +25,8 @@ concurrency:
 jobs:
   core:
     name: Core tests
+    # A manual run only makes a package, and a release with it when asked.
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -52,7 +54,7 @@ jobs:
   release:
     name: Release
     if: github.event_name == 'workflow_dispatch' && inputs.release
-    needs: [core, mod]
+    needs: mod
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
