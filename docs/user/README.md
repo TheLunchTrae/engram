@@ -6,11 +6,12 @@ Engram watches how you practise a level, works out which parts of it you start f
 
 Engram needs Geometry Dash 2.2091 and Geode 6 on Windows.
 
-Engram is not on the Geode index. It is installed from a package file.
+Engram is not on the Geode index, so Geode neither installs nor updates it for you. It is installed from a package file.
 
-1. Put `thelunchtrae.engram.geode` in the `geode/mods` folder inside your Geometry Dash folder.
-2. Start the game. Engram appears in Geode's mod list.
-3. Engram needs the Node IDs mod. If Geode reports it as missing, install it from Geode's mod list and restart the game.
+1. Download `thelunchtrae.engram.geode` from the [latest release](https://github.com/TheLunchTrae/engram/releases/latest).
+2. Put it in the `geode/mods` folder inside your Geometry Dash folder. To update Engram, replace the file that is there.
+3. Start the game. Engram appears in Geode's mod list.
+4. Engram needs the Node IDs mod. If Geode reports it as missing, install it from Geode's mod list and restart the game.
 
 ## Turn tracking on for a level
 

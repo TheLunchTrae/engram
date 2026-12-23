@@ -9,7 +9,7 @@ Read `CONTEXT.md` first. Then read the docs that own the change before changing 
 `README.md` stays minimal, and agent context goes in this file. Docs live in `docs/`, in two sets for two readers: `docs/user/` explains the mod in the player's terms with no implementation detail, and `docs/developer/` explains how it works and why. A change that affects both updates both.
 
 - [`docs/user/README.md`](docs/user/README.md): installing and using the mod.
-- [`docs/developer/README.md`](docs/developer/README.md): repository layout, building and testing.
+- [`docs/developer/README.md`](docs/developer/README.md): repository layout, building, testing and releasing.
 - [`docs/developer/architecture.md`](docs/developer/architecture.md): the core and mod layers, the hooks, and how anchors, statistics and schedules are computed.
 - [`docs/developer/formats.md`](docs/developer/formats.md): the files Engram writes and the history formats it reads.
 - [`docs/developer/in-game-checks.md`](docs/developer/in-game-checks.md): what a person checks in the game on Windows.
