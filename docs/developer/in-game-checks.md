@@ -81,7 +81,8 @@ For each case, play on a tracked level and read the last lines of `levels/<level
 - A click that takes 15% of the section's deaths or more, with at least three deaths, is marked as a killer click and its row is tinted.
 - The rows fit the list at every row count, the list scrolls, and long second lines shrink instead of leaving the panel.
 - **Passes before click statistics show**, **Killer click: share of deaths** and **Killer click: deaths** change the list the next time the panel opens.
-- The level export has `click_sections`, `ranked_clicks`, `cues`, `lab_timings` and `click_tracks`, and each click in `click_tracks` has `song_ms`.
+- The level export has `click_sections`, `ranked_clicks`, `cues`, `lab_timings` and `click_tracks`, and each click in `click_tracks` has `song_ms`. A pattern in `click_sections` has `shared_deaths`, and each of its links has `spread_gap` and `gap_samples`.
+- **A second pattern**: on a section with two ways through, pass it at least three times each way and die a few times on each. The click list's rows for the second way say **pattern 2**, and a death from mistiming a click that only the second way has is counted in that click's row, not in a row of the first way.
 
 ## Cue helper
 
@@ -211,6 +212,28 @@ These checks need Engram Lab installed, a tracked level, practice mode, and **Cl
 - After a trusted sweep, `levels/<level key>/lab.json` holds a timing for each swept click, the result in the lab's panel says **Sent to Engram**, the click's row in Engram's click list says **cue from the lab**, and the cue helper's line stands at the recommended timing instead of the centre of your own.
 - A sweep with an untrusted replay shows **Not trusted** in the lab's panel and adds nothing to `lab.json`.
 - **A timing Engram cannot save**: put a folder named `lab.json` where the level's `lab.json` belongs and sweep a click. A notice says that Engram could not save the lab's timings, and the result in the lab's panel says **Engram did not save it**.
+
+### Patterns
+
+These checks need a tracked level with a section that has click statistics and that you have passed in two ways: for example one jump, and two short jumps in its place. [The lab](lab.md#comparing-click-patterns) says what each line means.
+
+- The lab's panel has a **Patterns** button beside the title. It switches the panel to the patterns and back with **Sweeps**. Neither needs the lab armed, and opening Patterns starts no replay.
+- **Nothing to compare**: on a level where no section has two patterns, the Patterns view says that no section has two click patterns yet. On an untracked level it says that Engram has no click statistics for the level.
+- **Two patterns**: the top line names the section's percent range and the verdict, the sentence under it gives the reason, and the list has a row for each pattern: its passes out of its latest attempts, its estimate, its number of clicks, its presses a second, and its tightest click with room and spread. Rows and the note under a row stay inside the panel, long lines shrink or wrap, and the list scrolls.
+- **Too early to tell**: with a second pattern that has only a few attempts, the verdict is **Too early to tell**, and the note under that pattern says about how many more attempts on it would settle it.
+- **Real results win**: play both patterns for 30 attempts or more each, with one passing clearly more often. The verdict names that pattern, **(confident)**, and the reason gives both pass rates.
+- **A fair comparison**: with one pattern played for hundreds of attempts and a second for about 50, where the second already passes more often than the first did in its first 50 attempts but less often than the first does now, the verdict is **Too early to tell** and the reason says that the second is ahead of where the first was after as much practice.
+- **A pattern passed only once or twice** is listed as **New pattern 1**, with **passed 2 times** in place of a pass rate and a note that suggests playing it or sweeping it.
+- **A sweep changes the estimate**: note a new pattern's estimate, record a run on it, run **Sweep every click**, respawn once so that the timings reach Engram, and open Patterns again. The tightest click's room is the sweep's window, and the estimate has changed.
+- **The arrows** at the bottom step through the sections that have two patterns or more, and are absent when only one section has.
+- **Cue tags** opens the list of the clicks that the patterns do not share, one row for each, with the first row highlighted. **Previous click** and **Next click** move the highlight and the list scrolls to keep it in view. The last button reads **Cue: not set** and gives the highlighted click the next tag at each press: visual, audio, none, and not set again. The row's second line shows the tag.
+- **A tag is kept**: tag a click, leave the level, enter it again and open Cue tags. The tag is there, and `levels/<level key>/lab.json` has it under `cue_tags`. A tag set back to not set has no entry in the file.
+- **A tag moves a thin estimate only**: tagging a click of a new pattern that has a sweep or a marked range changes that pattern's estimate in the Patterns view. Tagging a click with 20 samples or more changes it by a point or two at most.
+- **The beat hint**: on a level whose clicks follow its song, an untagged click's second line reads **On the beat your clicks keep: try an audio cue.** for clicks on the beat and **Cue: not set.** for clicks off it. On a level with no steady rhythm no click has the hint.
+- **Strain settings**: with **Strain penalty (%)** at 0, a fast pattern's estimate rises to what its room alone gives. Raising **Comfortable presses a second** above the pattern's rate does the same. Both take effect the next time Patterns opens.
+- **Versions**: with Engram and Engram Lab from different releases, the Patterns view says that the two are not from the same release, and **Cue** saves nothing and says the same.
+- **Nothing during play**: with the panel closed, nothing of the comparison is on screen, and the lab's indicator shows only while the lab is armed.
+- **Normal mode**: the pause menu has no **L** button, so there is no way to the Patterns view. `lab.json` does not change during play in normal mode.
 
 ## Installer
 

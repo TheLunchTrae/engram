@@ -4,6 +4,7 @@
 #include <lab/text.hpp>
 
 #include <chrono>
+#include <exception>
 #include <utility>
 
 using namespace geode::prelude;
@@ -21,6 +22,16 @@ Limits readLimits() {
     limits.jointRadius = static_cast<int>(mod->getSettingValue<int64_t>("joint-radius"));
     limits.maxRuns = static_cast<int>(mod->getSettingValue<int64_t>("max-replays"));
     return limits;
+}
+
+// The weights of the pattern comparison: the lab's own, with the two the
+// player sets.
+Weights readWeights() {
+    auto* mod = Mod::get();
+    Weights weights;
+    weights.comfortCps = mod->getSettingValue<double>("comfort-cps");
+    weights.strainScale = static_cast<double>(mod->getSettingValue<int64_t>("strain-penalty")) / 100.0;
+    return weights;
 }
 
 constexpr const char* kVersionsDiffer =
@@ -146,6 +157,60 @@ std::string Lab::start(Scope scope) {
     const Refusal refusal = m_session.start(std::move(track).unwrap(), analysis, scope, readLimits());
     this->refresh();
     return std::string(refusalText(refusal));
+}
+
+PatternBoard Lab::comparePatterns() const {
+    PatternBoard board;
+    if (!this->inPractice()) return board;
+    const auto version = engram::api::version();
+    if (version.isErr() || version.unwrap() != engram::api::kVersion) {
+        board.message = kVersionsDiffer;
+        return board;
+    }
+    auto clicks = engram::api::clickAnalysis();
+    auto timings = engram::api::labTimings();
+    auto tags = engram::api::cueTags();
+    if (clicks.isErr() || timings.isErr() || tags.isErr()) {
+        board.message = "Engram has no click statistics for this level. Check that the level is tracked in Engram.";
+        return board;
+    }
+
+    // The comparison is the core's, and nothing of it may throw into the
+    // game.
+    try {
+        board.analysis = std::move(clicks).unwrap();
+        const std::vector<LabTiming> found = std::move(timings).unwrap();
+        const std::vector<CueTag> tagged = std::move(tags).unwrap();
+        const Weights weights = readWeights();
+        const std::vector<Habit> habits = habitsOf(board.analysis, weights);
+        const Evidence evidence{found, tagged, habits};
+        for (const SectionClicks& section : board.analysis.sections) {
+            auto comparison = compare(section, evidence, weights);
+            if (comparison) board.comparisons.push_back(std::move(*comparison));
+        }
+        board.beat = findBeat(pressTimes(board.analysis));
+    } catch (const std::exception& error) {
+        log::error("The pattern comparison failed: {}", error.what());
+        board.comparisons.clear();
+        board.message = "The click patterns could not be compared.";
+        return board;
+    }
+    if (board.comparisons.empty()) {
+        board.message =
+            "No section has two click patterns yet. Pass a section in another way, and the lab compares the two.";
+    }
+    return board;
+}
+
+std::string Lab::tagCue(const CueTag& tag) const {
+    if (!this->inPractice()) return "The lab works in practice mode.";
+    const auto version = engram::api::version();
+    if (version.isErr() || version.unwrap() != engram::api::kVersion) return kVersionsDiffer;
+    if (const auto kept = engram::api::tagCue(tag); kept.isErr()) {
+        log::error("Engram did not keep the cue tag: {}", kept.unwrapErr());
+        return "Engram could not save the cue tag.";
+    }
+    return "";
 }
 
 void Lab::beforeReset() {

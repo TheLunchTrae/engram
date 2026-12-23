@@ -5,8 +5,8 @@ The repository is a workspace of Geode mods, each in its own directory under `mo
 ## Pages
 
 - [Architecture](architecture.md): Engram's two layers, its hooks, how anchors, statistics, mastery, schedules, click statistics and cues are computed, and the interface for other mods.
-- [Formats](formats.md): the attempt log, the click log, the opt-in file, the lab timings file, the export schema, and the history formats the importers read.
-- [The lab](lab.md): how a run is recorded and replayed, how sweeps find a click's window, and when the lab may play an input back.
+- [Formats](formats.md): the attempt log, the click log, the opt-in file, the lab timings file with its cue tags, the export schema, and the history formats the importers read.
+- [The lab](lab.md): how a run is recorded and replayed, how sweeps find a click's window, when the lab may play an input back, and how it compares a section's click patterns.
 - [The installer](installer.md): the catalog, the releases it reads, and how a package is checked and installed.
 - [In-game checks](in-game-checks.md): what a person verifies in the game on Windows.
 - [Prior art](prior-art.md): related mods, their licenses, and what Engram took from each.
@@ -26,7 +26,7 @@ The repository is a workspace of Geode mods, each in its own directory under `mo
 | `mods/engram/src/hooks/` | The hooks into `PlayLayer`, `GJBaseGameLayer`, `PauseLayer` and `LevelInfoLayer`. |
 | `mods/engram/src/ui/` | The panel and the button that opens it. |
 | `mods/engram/src/` | The glue between the game and the core: the tracker, the cue helper, the interface for other mods, level keys, settings, storage and the history import. |
-| `mods/lab/core/src/` | The lab's core: the recording, the plan of a replay, the sweep, the session, text. |
+| `mods/lab/core/src/` | The lab's core: the recording, the plan of a replay, the sweep, the session, the comparison of click patterns, text. |
 | `mods/lab/src/` | The hooks into `PlayLayer`, `GJBaseGameLayer` and `PauseLayer`, the indicator, the panel and the key. |
 | `mods/installer/core/src/` | The installer's core: versions, the catalog, the list of releases, the session, text. |
 | `mods/installer/src/` | The hook into `MenuLayer`, the list, and the downloading and installing. |

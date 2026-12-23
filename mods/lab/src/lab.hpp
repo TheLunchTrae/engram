@@ -1,12 +1,28 @@
 #pragma once
 
+#include <lab/compare.hpp>
+#include <lab/rhythm.hpp>
 #include <lab/session.hpp>
 
 #include <Geode/Geode.hpp>
 
+#include <optional>
 #include <string>
+#include <vector>
 
 namespace engram::lab::gd {
+
+// What the panel shows of the level's click patterns.
+struct PatternBoard {
+    ClickAnalysis analysis;
+    // One for each section the player has passed in more than one way, in
+    // level order.
+    std::vector<Comparison> comparisons;
+    // The beat the player's clicks keep, if they keep one.
+    std::optional<Beat> beat;
+    // Why there is nothing to compare, as a sentence. Empty when there is.
+    std::string message;
+};
 
 // The lab of one visit to a level: the session, and everything it needs from
 // the game. The play layer owns it.
@@ -40,6 +56,13 @@ public:
     // Ends the replays and stays armed.
     void stopPlayback();
     void disarm();
+
+    // The level's click patterns, compared afresh from what Engram keeps.
+    // It reads and plays nothing back, so it needs no armed lab.
+    PatternBoard comparePatterns() const;
+    // Has Engram keep the player's cue tag for a click. Returns what to
+    // tell the player when it is not kept, and nothing when it is.
+    std::string tagCue(const CueTag& tag) const;
 
     // From the hooks.
     void beforeReset();

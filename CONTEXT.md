@@ -31,10 +31,12 @@ The words this repository uses, in the code, the files the mods write and the do
 - **Click**: one press or release of a button, as the game applied it. Its **kind** is the button, the player, and whether it went down or up.
 - **Click track**: every click of one attempt, in order. The **click log** holds a level's click tracks.
 - **Click pattern**: the passes of a section that made the same clicks in the same order.
-- **Surviving range**: for a click of a pattern, the span of x it was at in passes. Its middle is the **centre**; where the player usually clicks is the **typical timing**, and the difference is the **bias**, early or late.
+- **Shared clicks**: the leading clicks two patterns of a section have in common: the same kind, with surviving ranges that meet. A death among them is a **shared death**: it does not say which pattern the player was on.
+- **Surviving range**: for a click of a pattern, the span of x it was at in passes. Its middle is the **centre**; where the player usually clicks is the **typical timing**, and the difference is the **bias**, early or late. How much the player's timing of the click varies is its **spread**.
 - **Killer click**: a click that a set share of a section's deaths is put down to.
 - **Chain**: neighbouring clicks of a pattern in which the later click's success depends on where the earlier one was.
 - **Cue**: the marker line and the tick the cue helper gives a killer click in practice mode.
+- **Cue tag**: the player's own note on what a click is timed by: something seen, something heard, or neither. It is not a cue of the cue helper, and no mod works it out.
 - **Lab timing**: what the lab found for one click: the x it recommends and the window around it.
 - **Imported record**: history from before Engram, read once per level from Death Tracker or from the game. An imported run with a timestamp is an attempt; one with only a count is an aggregate.
 - **Aggregate**: an imported count of identical runs with no timestamps. Aggregates add to anchor support and to an imported tally of their own, never to pass rates, cold rates or mastery.
@@ -54,6 +56,14 @@ The words this repository uses, in the code, the files the mods write and the do
 - **Window**: the shifts a click passes with. An end is closed where the next shift dies or the recording leaves no room for it, and **open** otherwise.
 - **Margin**: in a joint sweep, how many steps every click can be off its recommended shift at once.
 - **Untrusted**: a replay that left the recording's course before a moved click could have had an effect. A sweep with such a replay gives an untrusted result, which Engram is not given.
+- **Room**: the length of x, or the time, in which a click passes: a sweep's window, or the surviving range where a death marks an end of it.
+- **Side**: one pattern in a comparison with another: the clicks it has after the shared clicks, and the runs that tell it from the other pattern.
+- **Estimate**: the chance that a side passes, worked out from the room and spread of its clicks, their number, and the strain of its fastest second. Its **quality** is how far it rests on measurement.
+- **Strain**: what fast clicking costs: the presses a second a side asks for above the rate the player finds comfortable.
+- **Matched practice**: two patterns read at the same amount of practice: each one's attempts up to the number the less practised one has.
+- **Duel**: two patterns compared. Its **confidence** is too early to tell, close call, leaning or confident, and its **basis** is the estimate or the pass rates.
+- **Leading pattern**: the pattern of a section that loses to the fewest others. It is recommended when it leans ahead of every pattern there is enough to judge.
+- **New pattern**: a pattern with too few passes for Engram to read deaths against. It has an estimate and no pass rate.
 
 ## The workspace and the installer
 

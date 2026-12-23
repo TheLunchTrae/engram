@@ -2,9 +2,11 @@
 
 #include "../lab.hpp"
 
+#include <engram/text.hpp>
 #include <lab/text.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <utility>
 
 using namespace geode::prelude;
@@ -22,6 +24,13 @@ constexpr float kListTop = kHeight - 96.f;
 constexpr float kListBottom = 44.f;
 constexpr float kListHeight = kListTop - kListBottom;
 constexpr float kRowHeight = 27.f;
+// A row with a note below its two lines, which wraps onto a second line.
+constexpr float kNotedRowHeight = 47.f;
+constexpr float kButtonY = 22.f;
+
+constexpr const char* kHowToTag =
+    "Say what you time each click by. A tag changes what the lab assumes about a click until your own timing "
+    "is measured.";
 
 constexpr const char* kHowTo =
     "Arm the lab and respawn. Play the part you want to test without dying, pause after it, and choose what "
@@ -55,6 +64,22 @@ CCScale9Sprite* darkPanel(CCSize size, GLubyte opacity) {
 
 ButtonSprite* buttonSprite(const char* caption) {
     return ButtonSprite::create(caption, 88, true, "bigFont.fnt", "GJ_button_01.png", 24.f, 0.45f);
+}
+
+const ClickPattern* patternAt(const SectionClicks& section, const Which& which) {
+    const auto& patterns = which.established ? section.patterns : section.otherPatterns;
+    const auto index = static_cast<std::size_t>(std::max(0, which.pattern));
+    return index < patterns.size() ? &patterns[index] : nullptr;
+}
+
+CueSense nextSense(CueSense sense) {
+    switch (sense) {
+        case CueSense::Unset: return CueSense::Visual;
+        case CueSense::Visual: return CueSense::Audio;
+        case CueSense::Audio: return CueSense::None;
+        case CueSense::None: return CueSense::Unset;
+    }
+    return CueSense::Unset;
 }
 
 } // namespace
@@ -114,6 +139,141 @@ void LabPopup::onStart(Scope scope) {
     }
 }
 
+void LabPopup::button(const char* caption, const char* id, float x, std::function<void()> action) {
+    auto* item = CCMenuItemExt::createSpriteExtra(
+        buttonSprite(caption), [action = std::move(action)](CCMenuItemSpriteExtra*) { action(); }
+    );
+    item->setID(id);
+    this->placeItem(item, {x, kButtonY});
+}
+
+void LabPopup::arrow(bool forward, const char* id, float x, std::function<void()> action) {
+    auto* sprite = CCSprite::createWithSpriteFrameName("GJ_arrow_01_001.png");
+    sprite->setScale(0.5f);
+    sprite->setFlipX(forward);
+    auto* item = CCMenuItemExt::createSpriteExtra(sprite, [action = std::move(action)](CCMenuItemSpriteExtra*) {
+        action();
+    });
+    item->setID(id);
+    this->placeItem(item, {x, kButtonY});
+}
+
+void LabPopup::head(const std::string& line, const std::string& note) {
+    this->place(darkPanel({kWidth - 2.f * kMargin, 50.f}, 80), {kWidth / 2.f, kHeight - 64.f});
+    this->place(label(line, "goldFont.fnt", 0.5f, kWidth - 44.f), {kWidth / 2.f, kHeight - 48.f});
+    if (!note.empty()) this->place(paragraph(note, kWidth - 48.f, 0.55f), {kWidth / 2.f, kHeight - 71.f});
+}
+
+void LabPopup::list(const std::vector<Row>& rows, const std::string& empty) {
+    const CCPoint listCentre = {kWidth / 2.f, kListBottom + kListHeight / 2.f};
+    this->place(darkPanel({kListWidth + 4.f, kListHeight + 4.f}, 60), listCentre);
+    if (rows.empty()) {
+        auto* text = paragraph(empty, kListWidth - 30.f, 0.6f);
+        text->setColor({200, 200, 200});
+        this->place(text, listCentre);
+        return;
+    }
+
+    const bool noted = std::any_of(rows.begin(), rows.end(), [](const Row& row) { return !row.note.empty(); });
+    const float rowHeight = noted ? kNotedRowHeight : kRowHeight;
+    auto* scroll = ScrollLayer::create({kListWidth, kListHeight});
+    scroll->setID("lab-list"_spr);
+    const float contentHeight = std::max(kListHeight, static_cast<float>(rows.size()) * rowHeight);
+    scroll->m_contentLayer->setContentSize({kListWidth, contentHeight});
+    float selectedY = -1.f;
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        const Row& row = rows[i];
+        const float y = contentHeight - static_cast<float>(i + 1) * rowHeight;
+        if (row.selected) selectedY = y;
+        if (row.selected || i % 2 == 1) {
+            auto* stripe = CCLayerColor::create(
+                row.selected ? ccColor4B{255, 255, 255, 45} : ccColor4B{0, 0, 0, 40}, kListWidth, rowHeight
+            );
+            stripe->setPosition({0.f, y});
+            scroll->m_contentLayer->addChild(stripe);
+        }
+        auto* title = label(row.title, "chatFont.fnt", 0.6f, kListWidth - 16.f);
+        title->setAnchorPoint({0.f, 0.5f});
+        title->setPosition({8.f, y + rowHeight - 8.f});
+        scroll->m_contentLayer->addChild(title);
+        auto* detail = label(row.detail, "chatFont.fnt", 0.5f, kListWidth - 16.f);
+        detail->setAnchorPoint({0.f, 0.5f});
+        detail->setColor({190, 190, 190});
+        detail->setPosition({8.f, y + rowHeight - 20.f});
+        scroll->m_contentLayer->addChild(detail);
+        if (!row.note.empty()) {
+            constexpr float kNoteScale = 0.45f;
+            auto* note = CCLabelBMFont::create(
+                row.note.c_str(), "chatFont.fnt", (kListWidth - 16.f) / kNoteScale, kCCTextAlignmentLeft
+            );
+            note->setScale(kNoteScale);
+            note->setAnchorPoint({0.f, 1.f});
+            note->setColor({150, 200, 255});
+            note->setPosition({8.f, y + rowHeight - 26.f});
+            scroll->m_contentLayer->addChild(note);
+        }
+    }
+    scroll->scrollToTop();
+    if (selectedY >= 0.f) {
+        // The content layer's y is how far its bottom is below the list's.
+        // The selected row's bottom goes no lower than the list's own.
+        const float top = kListHeight - contentHeight;
+        scroll->m_contentLayer->setPositionY(std::clamp(-selectedY, top, 0.f));
+    }
+    this->place(scroll, listCentre);
+}
+
+const Comparison* LabPopup::shown() const {
+    return m_comparison < m_board.comparisons.size() ? &m_board.comparisons[m_comparison] : nullptr;
+}
+
+const SectionClicks* LabPopup::shownSection() const {
+    const Comparison* comparison = this->shown();
+    if (!comparison) return nullptr;
+    for (const SectionClicks& section : m_board.analysis.sections) {
+        if (section.section == comparison->section) return &section;
+    }
+    return nullptr;
+}
+
+std::vector<LabPopup::ShownClick> LabPopup::shownClicks() const {
+    std::vector<ShownClick> clicks;
+    const Comparison* comparison = this->shown();
+    const SectionClicks* section = this->shownSection();
+    if (!comparison || !section || comparison->duels.empty()) return clicks;
+    const auto add = [&](const Side& side) {
+        const ClickPattern* pattern = patternAt(*section, side.which);
+        if (!pattern) return;
+        for (const ClickRating& rating : side.clicks) clicks.push_back({pattern, side.which, rating});
+    };
+    // The leading pattern against the pattern that decides, then every
+    // other pattern against the leading one.
+    add(comparison->duels.front().of(comparison->leading));
+    for (const Duel& duel : comparison->duels) add(duel.against(comparison->leading));
+    return clicks;
+}
+
+void LabPopup::refreshBoard() {
+    Lab* lab = Lab::active();
+    m_board = lab ? lab->comparePatterns() : PatternBoard{};
+    if (m_comparison >= m_board.comparisons.size()) m_comparison = 0;
+    const std::size_t clicks = this->shownClicks().size();
+    if (m_click >= clicks) m_click = clicks > 0 ? clicks - 1 : 0;
+}
+
+void LabPopup::cycleCue() {
+    Lab* lab = Lab::active();
+    const std::vector<ShownClick> clicks = this->shownClicks();
+    if (!lab || m_click >= clicks.size()) return;
+    const ShownClick& chosen = clicks[m_click];
+    const auto place = static_cast<std::size_t>(std::max(0, chosen.rating.click));
+    if (place >= chosen.pattern->clicks.size()) return;
+    const ClickStat& click = chosen.pattern->clicks[place];
+    m_message = lab->tagCue({click.kind, click.centreX, nextSense(chosen.rating.cue)});
+    // The tag changes the estimate, so the patterns are compared again.
+    this->refreshBoard();
+}
+
 void LabPopup::rebuild() {
     for (auto& node : m_built) node->removeFromParent();
     m_built.clear();
@@ -125,64 +285,45 @@ void LabPopup::rebuild() {
         this->place(paragraph("The lab works in practice mode.", kWidth - 60.f, 0.7f), {kWidth / 2.f, kHeight / 2.f});
         return;
     }
-    const Session& session = lab->session();
+
+    // Switches between the sweeps and the patterns, beside the title.
+    const bool sweeps = m_view == View::Sweeps;
+    auto* sprite = ButtonSprite::create(
+        sweeps ? "Patterns" : "Sweeps", 56, true, "bigFont.fnt", "GJ_button_04.png", 22.f, 0.4f
+    );
+    auto* viewSwitch = CCMenuItemExt::createSpriteExtra(sprite, [this, sweeps](CCMenuItemSpriteExtra*) {
+        m_message.clear();
+        m_view = sweeps ? View::Patterns : View::Sweeps;
+        if (sweeps) this->refreshBoard();
+        this->rebuildLater();
+    });
+    viewSwitch->setID("view-switch"_spr);
+    this->placeItem(viewSwitch, {kWidth - kMargin - 34.f, kHeight - 20.f});
+
+    switch (m_view) {
+        case View::Sweeps: this->buildSweeps(*lab); break;
+        case View::Patterns: this->buildPatterns(); break;
+        case View::Clicks: this->buildClicks(); break;
+    }
+}
+
+void LabPopup::buildSweeps(Lab& lab) {
+    const Session& session = lab.session();
     const Progress progress = session.progress();
 
-    this->place(darkPanel({kWidth - 2.f * kMargin, 50.f}, 80), {kWidth / 2.f, kHeight - 64.f});
-    this->place(label(stateText(progress), "goldFont.fnt", 0.5f, kWidth - 44.f), {kWidth / 2.f, kHeight - 48.f});
     std::string note = m_message;
     if (note.empty()) note = std::string(noticeText(progress.notice));
-    if (!note.empty()) {
-        this->place(paragraph(note, kWidth - 48.f, 0.55f), {kWidth / 2.f, kHeight - 71.f});
-    }
+    this->head(stateText(progress), note);
 
     // What the sweeps found, or how to get there.
-    const CCPoint listCentre = {kWidth / 2.f, kListBottom + kListHeight / 2.f};
-    this->place(darkPanel({kListWidth + 4.f, kListHeight + 4.f}, 60), listCentre);
-    std::vector<FindingText> lines;
+    std::vector<Row> rows;
     for (const Finding& finding : session.findings()) {
-        auto found = describe(session.recording(), finding);
-        lines.insert(lines.end(), std::make_move_iterator(found.begin()), std::make_move_iterator(found.end()));
-    }
-    if (lines.empty()) {
-        auto* howTo = paragraph(kHowTo, kListWidth - 30.f, 0.6f);
-        howTo->setColor({200, 200, 200});
-        this->place(howTo, listCentre);
-    } else {
-        auto* scroll = ScrollLayer::create({kListWidth, kListHeight});
-        scroll->setID("finding-list"_spr);
-        const float contentHeight = std::max(kListHeight, static_cast<float>(lines.size()) * kRowHeight);
-        scroll->m_contentLayer->setContentSize({kListWidth, contentHeight});
-        for (std::size_t row = 0; row < lines.size(); ++row) {
-            const float y = contentHeight - static_cast<float>(row + 1) * kRowHeight;
-            if (row % 2 == 1) {
-                auto* stripe = CCLayerColor::create({0, 0, 0, 40}, kListWidth, kRowHeight);
-                stripe->setPosition({0.f, y});
-                scroll->m_contentLayer->addChild(stripe);
-            }
-            auto* title = label(lines[row].title, "chatFont.fnt", 0.6f, kListWidth - 16.f);
-            title->setAnchorPoint({0.f, 0.5f});
-            title->setPosition({8.f, y + kRowHeight - 8.f});
-            scroll->m_contentLayer->addChild(title);
-            auto* detail = label(lines[row].detail, "chatFont.fnt", 0.5f, kListWidth - 16.f);
-            detail->setAnchorPoint({0.f, 0.5f});
-            detail->setColor({190, 190, 190});
-            detail->setPosition({8.f, y + 7.f});
-            scroll->m_contentLayer->addChild(detail);
+        for (FindingText& text : describe(session.recording(), finding)) {
+            rows.push_back({std::move(text.title), std::move(text.detail), "", false});
         }
-        scroll->scrollToTop();
-        this->place(scroll, listCentre);
     }
+    this->list(rows, kHowTo);
 
-    // Actions.
-    const float buttonY = 22.f;
-    const auto button = [&](const char* caption, const char* id, float x, std::function<void()> action) {
-        auto* item = CCMenuItemExt::createSpriteExtra(
-            buttonSprite(caption), [action = std::move(action)](CCMenuItemSpriteExtra*) { action(); }
-        );
-        item->setID(id);
-        this->placeItem(item, {x, buttonY});
-    };
     const auto toggle = [this] {
         m_message.clear();
         if (Lab* current = Lab::active()) current->toggle();
@@ -190,27 +331,121 @@ void LabPopup::rebuild() {
     };
     switch (progress.state) {
         case State::Disarmed:
-            button("Arm", "arm-button"_spr, kWidth / 2.f, toggle);
+            this->button("Arm", "arm-button"_spr, kWidth / 2.f, toggle);
             break;
         case State::Armed:
-            button("Disarm", "arm-button"_spr, kWidth / 2.f - 130.f, toggle);
-            button("Sweep flagged clicks", "sweep-flagged-button"_spr, kWidth / 2.f, [this] {
+            this->button("Disarm", "arm-button"_spr, kWidth / 2.f - 130.f, toggle);
+            this->button("Sweep flagged clicks", "sweep-flagged-button"_spr, kWidth / 2.f, [this] {
                 this->onStart(Scope::Flagged);
             });
-            button("Sweep every click", "sweep-every-button"_spr, kWidth / 2.f + 130.f, [this] {
+            this->button("Sweep every click", "sweep-every-button"_spr, kWidth / 2.f + 130.f, [this] {
                 this->onStart(Scope::Every);
             });
             break;
         case State::Verifying:
         case State::Sweeping:
-            button("Disarm", "arm-button"_spr, kWidth / 2.f - 70.f, toggle);
-            button("Stop", "stop-button"_spr, kWidth / 2.f + 70.f, [this] {
+            this->button("Disarm", "arm-button"_spr, kWidth / 2.f - 70.f, toggle);
+            this->button("Stop", "stop-button"_spr, kWidth / 2.f + 70.f, [this] {
                 m_message.clear();
                 if (Lab* current = Lab::active()) current->stopPlayback();
                 this->rebuildLater();
             });
             break;
     }
+}
+
+void LabPopup::buildPatterns() {
+    const Comparison* comparison = this->shown();
+    const SectionClicks* section = this->shownSection();
+    if (!comparison || !section || comparison->duels.empty()) {
+        this->head("Click patterns", "");
+        this->list({}, m_board.message);
+        return;
+    }
+
+    const Duel& deciding = comparison->duels.front();
+    const std::string where = formatPct(section->fromPct) + " to " + formatPct(section->toPct) + ": ";
+    // Without a recommendation the verdict names no pattern, so the reason
+    // names the one it speaks of.
+    this->head(
+        where + verdictText(*comparison), comparison->recommends() ? reasonText(deciding) : standingText(deciding)
+    );
+
+    // The leading pattern, then each other pattern with where it stands
+    // against the leading one and what would settle it.
+    std::vector<Row> rows;
+    const auto add = [&](const Side& side, std::string note) {
+        const ClickPattern* pattern = patternAt(*section, side.which);
+        if (!pattern) return;
+        SideText text = describe(*pattern, side);
+        rows.push_back({std::move(text.title), std::move(text.parts), std::move(note), false});
+    };
+    add(deciding.of(comparison->leading), "");
+    for (const Duel& duel : comparison->duels) {
+        std::string note = &duel == &deciding ? "" : standingText(duel);
+        if (const std::string settle = settleText(duel); !settle.empty()) note += (note.empty() ? "" : " ") + settle;
+        add(duel.against(comparison->leading), std::move(note));
+    }
+    this->list(rows, m_board.message);
+
+    const std::size_t count = m_board.comparisons.size();
+    if (count > 1) {
+        const auto step = [this, count](std::size_t by) {
+            m_comparison = (m_comparison + by) % count;
+            m_click = 0;
+            this->rebuildLater();
+        };
+        this->arrow(false, "previous-section"_spr, 36.f, [step, count] { step(count - 1); });
+        this->arrow(true, "next-section"_spr, kWidth - 36.f, [step] { step(1); });
+    }
+    this->button("Cue tags", "cue-tags-button"_spr, kWidth / 2.f, [this] {
+        m_message.clear();
+        m_view = View::Clicks;
+        m_click = 0;
+        this->rebuildLater();
+    });
+}
+
+void LabPopup::buildClicks() {
+    const SectionClicks* section = this->shownSection();
+    const std::vector<ShownClick> clicks = this->shownClicks();
+    const std::string where =
+        section ? formatPct(section->fromPct) + " to " + formatPct(section->toPct) + ": cue tags" : "Cue tags";
+    this->head(where, m_message.empty() ? kHowToTag : m_message);
+
+    std::vector<Row> rows;
+    for (std::size_t i = 0; i < clicks.size(); ++i) {
+        const ShownClick& click = clicks[i];
+        const auto place = static_cast<std::size_t>(std::max(0, click.rating.click));
+        const bool beat = m_board.beat && place < click.pattern->clicks.size()
+            && onBeat(*m_board.beat, click.pattern->clicks[place].songMs);
+        ClickText text = describe(*click.pattern, click.rating, beat);
+        std::string name = patternName(click.which);
+        if (!name.empty()) name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
+        rows.push_back({name + ", " + text.title, std::move(text.detail), "", i == m_click});
+    }
+    this->list(rows, "These patterns have no click that the others do not have.");
+
+    this->button("Back", "back-button"_spr, 60.f, [this] {
+        m_message.clear();
+        m_view = View::Patterns;
+        this->rebuildLater();
+    });
+    if (clicks.empty()) return;
+    const std::size_t count = clicks.size();
+    this->button("Previous click", "previous-click-button"_spr, 160.f, [this, count] {
+        m_click = (m_click + count - 1) % count;
+        this->rebuildLater();
+    });
+    this->button("Next click", "next-click-button"_spr, 260.f, [this, count] {
+        m_click = (m_click + 1) % count;
+        this->rebuildLater();
+    });
+    const std::string caption = "Cue: " + std::string(cueName(clicks[std::min(m_click, count - 1)].rating.cue));
+    this->button(caption.c_str(), "cue-button"_spr, 360.f, [this] {
+        this->cycleCue();
+        this->rebuildLater();
+    });
 }
 
 } // namespace engram::lab::gd

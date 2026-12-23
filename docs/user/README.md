@@ -2,7 +2,7 @@
 
 Engram watches how you practise a level, works out which parts of it you start from, and tells you which part to practise next. In practice mode it also logs your clicks, shows which of them kill you, and can mark where a click belongs. It never changes how the game plays: none of your inputs and no physics, speed or hitbox is touched.
 
-Engram Lab is a separate add-on that replays your own practice runs to measure how much room a click has. It is described [at the end of this guide](#engram-lab).
+Engram Lab is a separate add-on that replays your own practice runs to measure how much room a click has, and compares the different ways you click through a section to say which is the easiest for you. It is described [at the end of this guide](#engram-lab).
 
 ## Install
 
@@ -129,7 +129,7 @@ The second line of a row says what the deaths were: early, late, missing, extra,
 
 A click with 15% of a section's deaths or more, and at least three deaths, is a **killer click**. Its row is tinted.
 
-If you play a section with different click orders, for example with and without an extra tap, Engram keeps them apart as patterns and judges each death against the pattern it follows the longest.
+If you play a section with different click orders, for example with and without an extra tap, Engram keeps them apart as patterns and judges each death against the pattern it follows the longest. Engram Lab can [compare the patterns](#compare-click-patterns) and say which one to play.
 
 ## The cue helper
 
@@ -216,7 +216,7 @@ Engram's settings are in Geode's mod list.
 
 ## Engram Lab
 
-Engram Lab measures how much room a click has. You play a part of a level once, and the lab plays your run back from the same checkpoint again and again, each time with one click a little earlier or later, and notes which replays survive.
+Engram Lab measures how much room a click has. You play a part of a level once, and the lab plays your run back from the same checkpoint again and again, each time with one click a little earlier or later, and notes which replays survive. With that it also [compares the ways you click through a section](#compare-click-patterns).
 
 The lab works in practice mode only, on a tracked level that is not a platformer. Outside practice mode it does not exist: its button is not in the pause menu, its key does nothing, and nothing is shown.
 
@@ -243,6 +243,52 @@ A **step** is the game's own time unit, 240 to the second at normal speed. Click
 
 Engram's cue helper uses the lab's timings from then on: its line and tick move to the timing the lab recommends.
 
+### Compare click patterns
+
+Many parts of a level can be played in more than one way: one long hold or two taps, three slow clicks or six fast ones. Each way you have passed a section with is a **click pattern**. The lab compares them and tells you which is the easiest for you to hit consistently. It only compares patterns you have played yourself. To try a new one, pass the section with it a few times in practice mode.
+
+Pause in practice mode, select the pink **L** button, then **Patterns** beside the panel's title. You do not have to arm the lab for this, and nothing is played back. The view shows one section at a time, and the arrows at the bottom go to the next section that has more than one pattern.
+
+The top of the view gives the verdict and the reason:
+
+| Verdict | Meaning |
+| --- | --- |
+| **Play pattern 2 (confident)** | You have played both enough, and you pass this one clearly more often. |
+| **Play pattern 2 (leaning)** | It looks easier, from fewer attempts or from the estimate alone. More play can still change it. |
+| **Close call** | You have played both enough and pass them about as often. Play the one you like. |
+| **Too early to tell** | There is not enough to go on yet. The lab names no winner on a handful of attempts. |
+
+The reason is one line, such as "Less room, but you hit it more consistently", "Fewer clicks to get right: 3 against 7", or "You pass it more often: 41 of the last 50 against 30 of the last 50".
+
+Under it, each pattern has a row with what the verdict is made of:
+
+- **Passes**: how many of your latest attempts on the pattern passed. Only the part where the two patterns differ counts. A death before they part belongs to neither.
+- **Estimate**: the chance of passing that part, worked out from the points below. It stands in while you have few attempts, and your real pass rate takes over as attempts come in.
+- **Clicks**: every click is one more thing to get right, so more clicks lower the estimate by themselves.
+- **Presses a second**: fast clicking costs consistency even when each click has room. A pattern loses for every press a second above what you find comfortable.
+- **Tightest click**: its **room**, the stretch of time in which the click works, and your **spread**, how much your timing of it varies. A narrow click that you place within a few milliseconds beats a roomy click that you scatter.
+
+A pattern you have passed only once or twice is listed as a **new pattern**. It has no pass rate yet.
+
+Under each of the other patterns the lab says what would settle the comparison: about how many more attempts on which pattern, or a sweep. A click's room is only measured once the lab has swept it. Before that the lab goes by where your deaths show the room ends, and where no death shows that, it does not count the click against the pattern. To measure a new pattern, [record a run](#measure-a-click) on it and select **Sweep every click**.
+
+The comparison is fair to a pattern you have only just started. A pattern you have played 500 times has had practice that one with 40 attempts has not, so the lab also looks at how the older one did in its own first 40 attempts. A pattern has to be ahead both ways to be recommended. When the new one is ahead of where the old one was, and behind where the old one is now, the verdict is **Too early to tell** and the lab asks for more attempts on the new one.
+
+#### Cue tags
+
+What makes a click easy is often its cue: an object that lines up, or a beat in the song. The lab cannot see or hear the level, so it does not guess. A good cue shows in your spread, and your spread is what the lab measures.
+
+You can tell the lab what you time a click by. Select **Cue tags** in the Patterns view, move to a click with **Previous click** and **Next click**, and select **Cue** to change its tag: **visual** for something you see, **audio** for something you hear, **none** when you time it by feel. A tag changes what the lab assumes about a click while it has few of your timings: a click with a cue is assumed to be easier to place, one without a cue harder. Once the lab has around 20 of your own timings for the click, they count and the tag hardly matters.
+
+When a click falls on the beat that your own clicks keep through the level, the list says so and suggests an audio cue. This is the rhythm of your clicks, not the song itself: the lab cannot hear the song, but in a level built on its music the two are the same. The suggestion changes nothing until you tag the click.
+
+#### What the comparison does not know
+
+- It rates what you have played. It cannot say that a way you never tried would be better.
+- Where two patterns start with the same clicks, those clicks are left out, even if one pattern needs them placed more exactly.
+- The estimate assumes that you aim at the middle of a click's room. If you are early or late by habit, the cue helper is the tool for that.
+- The numbers the estimate is built from, such as how much a tag counts or what each press a second costs, are starting values that have not been tuned on real play.
+
 ### When the lab refuses
 
 - **The run did not replay the same way twice.** The level has something random in it, or an option or a mod changes when inputs are applied. The lab measures nothing on a run it cannot repeat.
@@ -258,3 +304,5 @@ Engram's cue helper uses the lab's timings from then on: its line and tick move 
 - **Arm or disarm the lab**: the key.
 - **Steps to try for one click** and **Steps to try for chained clicks**: how far the lab moves clicks. A window that reaches this far is shown as "or more".
 - **Replays for one sweep**: where a sweep gives up and reports what it has.
+- **Comfortable presses a second**: the fastest you can keep pressing without losing consistency. Patterns that ask for more lose for it when they are compared. A short burst counts from one and a half times this rate.
+- **Strain penalty (%)**: how much a pattern loses for being faster than that. 100 is the lab's own weight, and 0 turns the penalty off.

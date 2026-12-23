@@ -90,3 +90,178 @@ TEST_CASE("a finding for a chain names the clicks moved together and their room"
     CHECK(lines[1].detail
         == "Window 8 ms. Moved with 1 other click, all good within 1 step. The sweep stopped at its replay limit.");
 }
+
+namespace {
+
+// A duel with the leader passing 45 of its last 50 and the other 25 of 50.
+Duel duelOf(Confidence confidence, Basis basis, Reason reason, Concession concession) {
+    Duel duel;
+    duel.leader.which = {true, 1};
+    duel.leader.attempts = 50;
+    duel.leader.passed = 45;
+    duel.leader.totalClicks = 4;
+    duel.leader.sustainedCps = 3;
+    duel.other.which = {true, 0};
+    duel.other.attempts = 50;
+    duel.other.passed = 25;
+    duel.other.totalClicks = 10;
+    duel.other.sustainedCps = 9;
+    duel.confidence = confidence;
+    duel.basis = basis;
+    duel.reason = reason;
+    duel.concession = concession;
+    return duel;
+}
+
+} // namespace
+
+TEST_CASE("a comparison reads as what to play and how sure the lab is") {
+    Comparison comparison;
+    comparison.leading = {true, 1};
+    comparison.confidence = Confidence::Confident;
+    CHECK(verdictText(comparison) == "Play pattern 2 (confident)");
+    comparison.confidence = Confidence::Leaning;
+    CHECK(verdictText(comparison) == "Play pattern 2 (leaning)");
+    // Without a winner no pattern is named.
+    comparison.confidence = Confidence::CloseCall;
+    CHECK(verdictText(comparison) == "Close call");
+    comparison.confidence = Confidence::TooEarly;
+    CHECK(verdictText(comparison) == "Too early to tell");
+
+    CHECK(patternName({false, 0}) == "new pattern 1");
+}
+
+TEST_CASE("the reason names what the leader is ahead by, and what it gives up for it") {
+    const auto reason = [](Basis basis, Reason why, Concession concession) {
+        return reasonText(duelOf(Confidence::Leaning, basis, why, concession));
+    };
+
+    CHECK(reason(Basis::Estimate, Reason::Timing, Concession::LessRoom)
+        == "Less room, but you hit it more consistently.");
+    CHECK(reason(Basis::Estimate, Reason::Timing, Concession::None) == "Its clicks are easier to time.");
+    CHECK(reason(Basis::Estimate, Reason::Timing, Concession::MoreClicks)
+        == "More clicks, but its clicks are easier to time.");
+    CHECK(reason(Basis::Estimate, Reason::Clicks, Concession::None) == "Fewer clicks to get right: 4 against 10.");
+    CHECK(reason(Basis::Estimate, Reason::Strain, Concession::LessRoom)
+        == "Less room, but easier on the hand: up to 3 presses a second against 9.");
+    CHECK(reason(Basis::Results, Reason::PassRate, Concession::None)
+        == "You pass it more often: 45 of the last 50 against 25 of the last 50.");
+    CHECK(reason(Basis::Results, Reason::PassRate, Concession::Timing)
+        == "Harder to time by the estimate, but you pass it more often: 45 of the last 50 against 25 of the last 50.");
+    CHECK(reason(Basis::Results, Reason::PassRate, Concession::LessPractice)
+        == "You pass it more often already, with less practice: 45 of the last 50 against 25 of the last 50.");
+    CHECK(reason(Basis::Results, Reason::PassRate, Concession::MoreStrain)
+        == "Faster, but you pass it more often: 45 of the last 50 against 25 of the last 50.");
+}
+
+TEST_CASE("without a winner the reason says what is known of each pattern") {
+    Duel close = duelOf(Confidence::CloseCall, Basis::Results, Reason::PassRate, Concession::None);
+    CHECK(reasonText(close) == "Pattern 2 passes 45 of the last 50, and pattern 1 25 of the last 50.");
+    // Both patterns are named already, so a standing adds nothing.
+    CHECK(standingText(close) == reasonText(close));
+    // A reason that says "it" gets the pattern it speaks of.
+    CHECK(standingText(duelOf(Confidence::Leaning, Basis::Estimate, Reason::Timing, Concession::None))
+        == "Pattern 2 is ahead (leaning). Its clicks are easier to time.");
+
+    Duel early = duelOf(Confidence::TooEarly, Basis::Estimate, Reason::Timing, Concession::None);
+    early.leader.attempts = 1;
+    early.other.which = {false, 0};
+    early.other.passes = 2;
+    CHECK(reasonText(early)
+        == "Pattern 2 has 1 attempt that counts, and new pattern 1 has 2 passes, too few for its deaths to be read.");
+
+    Duel split = duelOf(Confidence::TooEarly, Basis::Results, Reason::PassRate, Concession::None);
+    split.split = true;
+    CHECK(reasonText(split)
+        == "Pattern 1 is ahead of where pattern 2 was after as much practice, and behind where pattern 2 is now.");
+}
+
+TEST_CASE("what would settle a comparison is attempts, a sweep, or nothing") {
+    Duel duel = duelOf(Confidence::Confident, Basis::Results, Reason::PassRate, Concession::None);
+    CHECK(settleText(duel).empty());
+
+    duel.confidence = Confidence::TooEarly;
+    duel.leaderAttempts = 12;
+    duel.otherAttempts = 30;
+    CHECK(settleText(duel) == "About 12 more attempts on pattern 2 and 30 on pattern 1 would settle it.");
+    duel.leaderAttempts = 0;
+    duel.otherAttempts = 1;
+    duel.sweepOther = true;
+    CHECK(settleText(duel)
+        == "About 1 more attempt on pattern 1 would settle it. A lab sweep of pattern 1 would measure the room of its "
+           "clicks.");
+    duel.otherAttempts = 0;
+    duel.sweepLeader = true;
+    CHECK(settleText(duel)
+        == "The latest attempts on each decide: keep playing both. A lab sweep of both patterns would measure the room "
+           "of their clicks.");
+
+    Duel even = duelOf(Confidence::CloseCall, Basis::Results, Reason::PassRate, Concession::None);
+    even.even = true;
+    CHECK(settleText(even) == "More attempts are unlikely to part them: play the one you prefer.");
+
+    // A leaning that no pass rate backs says so.
+    Duel estimated = duelOf(Confidence::Leaning, Basis::Estimate, Reason::Timing, Concession::None);
+    estimated.otherAttempts = 30;
+    CHECK(settleText(estimated)
+        == "This rests on the estimate, and pass rates can overturn it. About 30 more attempts on pattern 1 would "
+           "settle it.");
+}
+
+TEST_CASE("a pattern's side reads as its pass rate, its estimate and its tightest click") {
+    // One unit of x is a little over four milliseconds at this speed.
+    ClickPattern pattern;
+    pattern.clicks.push_back(stat(press(), 100, 105));
+    pattern.clicks.push_back(stat(release(), 130, 140));
+    for (ClickStat& click : pattern.clicks) {
+        click.speed = 240;
+        click.pct = click.centreX / 10;
+    }
+
+    Side side;
+    side.which = {true, 1};
+    side.attempts = 50;
+    side.passed = 41;
+    side.totalClicks = 2;
+    side.sustainedCps = 5;
+    side.estimate = 0.872;
+    ClickRating rating;
+    rating.click = 1;
+    rating.room = Room::Sweep;
+    rating.roomX = 6;
+    rating.spreadX = 2.4;
+    rating.cue = CueSense::Visual;
+    rating.hit = 0.92;
+    side.clicks.push_back(rating);
+    side.hardest = 0;
+
+    SideText text = describe(pattern, side);
+    CHECK(text.title == "Pattern 2: passes 41 of the last 50, estimate 87%");
+    CHECK(text.parts
+        == "2 clicks, up to 5 presses a second. Tightest click: release at 13.5%, 25 ms of room, spread 10 ms, cue "
+           "visual.");
+
+    ClickText click = describe(pattern, rating, true);
+    CHECK(click.title == "Release at 13.5%: 25 ms of room (lab sweep), spread 10 ms");
+    CHECK(click.detail == "Timed right 92% of the time. Cue: visual.");
+
+    // An untagged click on the beat gets the hint, and one off it does not.
+    rating.cue = CueSense::Unset;
+    rating.room = Room::Deaths;
+    rating.chained = true;
+    CHECK(describe(pattern, rating, true).title
+        == "Release at 13.5%: 25 ms of room after the click before it (surviving range), spread 10 ms");
+    CHECK(describe(pattern, rating, true).detail
+        == "Timed right 92% of the time. On the beat your clicks keep: try an audio cue.");
+    CHECK(describe(pattern, rating, false).detail == "Timed right 92% of the time. Cue: not set.");
+
+    // A pattern with too few passes has no pass rate, and a part with no
+    // click of its own has no estimate.
+    side.which = {false, 0};
+    side.passes = 2;
+    side.clicks.clear();
+    side.hardest = -1;
+    text = describe(pattern, side);
+    CHECK(text.title == "New pattern 1: passed 2 times");
+    CHECK(text.parts == "2 clicks, up to 5 presses a second. No click that the other pattern does not have.");
+}

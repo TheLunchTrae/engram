@@ -206,11 +206,11 @@ Engram logs what the game applied: the step counter at that moment, the position
 
 **Entries.** Each attempt is classified into sections as for pass rates. A section's inputs are the clicks whose percent lies in it. An attempt that started on the section's anchor spawned within a tolerance of it, so everything it did before the next anchor belongs to the section; an attempt that entered running leaves out what it did before the anchor.
 
-**Patterns.** Passes with the same inputs in the same order, by button, direction and player, are one click pattern. A pattern that at least `clickPatternMinPasses` passes share is a reference; passes outside every reference are counted as other. A section has statistics once `clickMinPasses` of its passes have a click track. Until then the panel shows nothing for it.
+**Patterns.** Passes with the same inputs in the same order, by button, direction and player, are one click pattern. A pattern that at least `clickPatternMinPasses` passes share is a reference; passes outside every reference are counted as other, and kept as other patterns with their passes and no deaths, for [the lab's comparison](lab.md#comparing-click-patterns). A section has statistics once `clickMinPasses` of its passes have a click track. Until then the panel shows nothing for it.
 
 **Per click of a pattern**, over the passes: the range of x it survived in, the median as the centre of the surviving timings, and the median percent, song time and x speed. Over every run that reached the click on the pattern, passes and deaths: the median as the typical timing, and the median distance from it, scaled by 1.4826 to read as a standard deviation, as the spread. The bias is typical minus centre: negative is early.
 
-**Deaths.** A death is read against each pattern, input by input, and belongs to the pattern it follows the longest. Of patterns it follows equally long, one that it never leaves comes before one that it leaves, and then the most used comes first. The first input that leaves the pattern decides:
+**Deaths.** A death is read against each pattern, input by input, and belongs to the pattern it follows the longest. Of patterns it follows equally long, one that it never leaves comes before one that it leaves. Two patterns' **shared clicks** are their leading clicks of the same kind whose surviving ranges meet. Past them, a pattern whose own click the stray input was, at another time, comes before one for which it was another input, and then the pattern whose click the input was nearer. Among the shared clicks, and where all of that is equal, the most used pattern comes first. The first input that leaves the pattern decides:
 
 | What the input is | Verdict |
 | --- | --- |
@@ -221,11 +221,13 @@ Engram logs what the game applied: the step counter at that moment, the position
 
 When no input leaves the pattern, the death is put down to a missing click if the run ended past the range of the next click that was due, and otherwise to the last input before the death, as in range. A death before any input, with no click overdue, is put down to no click. A click's share of deaths is its deaths over all of the section's deaths that have a click track.
 
+**Runs.** A pattern keeps its passes and its deaths in the order they were played. Each death carries the patterns it does not tell this one from: those it ended among the shared clicks of, and those that explain it as well. The lab reads a pattern's pass rate against another pattern from the runs that tell the two apart. A pattern's shared deaths are its deaths that leave at least one other pattern open.
+
 A click that passes make in two patterns has a row in each, and each pattern counts only the deaths that follow it. A section the player both starts in and runs into with a button held is the common case: the runs that come in holding begin with a release, the others with a press, and the two are different patterns. The click's deaths are then split between the two rows, and either share can stay under the killer threshold.
 
 **Killer clicks.** A click is a killer click when its share is at least `killerShare` and it has at least `killerMinDeaths` deaths. The panel ranks every click with a death, most deaths first.
 
-**Chains.** For two neighbouring clicks, the gap is the x from the first to the second, and its range over the passes is kept with their correlation. When a death has every input in range and its last input is the second click, the gap is compared with that range. Such deaths with a gap that no pass has are the evidence that the second click depends on the first: the link is dependent when there are at least `chainMinDeaths` of them and they are at least half of the in-range deaths at the second click. Dependent links that share a click form one chain.
+**Chains.** For two neighbouring clicks, the gap is the x from the first to the second, and its range over the passes is kept with their correlation, and with its spread over every run that made both clicks, measured as a click's spread is. When a death has every input in range and its last input is the second click, the gap is compared with that range. Such deaths with a gap that no pass has are the evidence that the second click depends on the first: the link is dependent when there are at least `chainMinDeaths` of them and they are at least half of the in-range deaths at the second click. Dependent links that share a click form one chain.
 
 ## The cue helper
 
@@ -249,8 +251,13 @@ At each spawn in practice mode the play layer asks `cuesForAttempt` (core) for t
 | `attemptClicks` | out | The click track of the attempt in progress, or of the attempt that ended last when none is. |
 | `markPlayback` | in | Marks the attempt in progress as a playback attempt. |
 | `submitTimings` | in | Timings the lab found. Engram stores them in `lab.json` and plans its cues with them. |
+| `labTimings` | out | The timings Engram keeps for the level. |
+| `cueTags` | out | The cue tags the player gave the level's clicks. |
+| `tagCue` | in | A cue tag for one click, in place of the one it has. Engram stores it in `lab.json`. |
 
 The types are the core's, passed by value, so both mods must be built from the same sources. The lab compares `version` with its own before it does anything else.
+
+A **cue tag** is the player's note on what a click is timed by: something seen, something heard, or neither. Engram only keeps it. It finds a tag's click the way it finds a timing's: the tag lies in the click's surviving range. The lab reads the tags for its comparison, and the cue helper does not use them.
 
 Linking the lab against Engram's mod was the alternative. It needs an import library at build time and makes the lab fail to load, without a message of its own, when the two packages do not match.
 
