@@ -160,6 +160,7 @@ These need published releases to read: at least one of Engram and one of the ins
 
 - With the installer's package in `geode/mods` under another file name, such as `thelunchtrae.engram-installer (1).geode`, an update of the installer leaves one package of it in the folder, under that same file name, and no file whose name ends in `.part`. After a restart, Geode's mod list shows the newer version and reports no problem.
 - With Engram not installed when the game starts: after installing an older Engram package with Geode's button for installing a mod from a file, from a folder other than `geode/mods`, keeping the file when Geode asks, and selecting **Update** in the installer's list in the same run, the file in that other folder is unchanged and has no `.part` file next to it. After a restart, Geode's mod list shows the newer version.
+- With Engram's package in `geode/mods` under another file name, such as `thelunchtrae.engram (1).geode`: after replacing Engram with an older package through Geode's button for installing a mod from a file, and selecting **Update** in the installer's list in the same run, `geode/mods` holds one package of Engram. After a restart, Geode's mod list shows the newer version and reports no problem.
 - With Engram's package replaced by a file that is not a package, such as an empty file named `thelunchtrae.engram.geode`, the main menu offers Engram, and installing it and restarting loads Engram.
 
 ### Declining
