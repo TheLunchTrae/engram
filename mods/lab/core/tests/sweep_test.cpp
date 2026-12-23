@@ -30,7 +30,7 @@ TEST_CASE("a sweep of one click finds its window and recommends the middle") {
     CHECK(result.complete);
     CHECK(result.trusted());
     // Every shift that passes, and the one beyond it on each side.
-    CHECK(result.runs == 10);
+    CHECK(sweep.runs() == 10);
 }
 
 TEST_CASE("of two middles a sweep recommends the one nearer the recording") {
@@ -55,6 +55,38 @@ TEST_CASE("a window that reaches the sweep's edge is open there") {
     CHECK_FALSE(window.lowOpen);
     CHECK(window.high == 4);
     CHECK(window.highOpen);
+    // What lies past the edge is not known to pass, so the room is counted
+    // up to the edge: the middle of what was seen, not its far end.
+    CHECK(window.best == 1);
+}
+
+TEST_CASE("a click that is best left where it was keeps its recorded position") {
+    const Recording recording = recordingOf({{press(), 20}}, 60);
+    Sweep sweep(recording, {{0}}, 12, 300);
+    runSweep(sweep, recording, [](const Shifts& shifts) { return std::abs(shifts[0]) <= 2; });
+
+    const ClickWindow window = sweep.result().clicks[0];
+    CHECK(window.best == 0);
+    CHECK(window.x == 20);
+}
+
+TEST_CASE("of shift sets with the same room and the same movement the earliest first click wins") {
+    const Recording recording = recordingOf({{press(), 20}, {release(), 40}}, 80);
+    // Two blocks of passing shifts, one around (2, -2) and one around
+    // (-2, 2), that meet at the recording.
+    const auto near = [](const Shifts& shifts, int first, int second) {
+        return std::abs(shifts[0] - first) <= 1 && std::abs(shifts[1] - second) <= 1;
+    };
+    const auto passes = [&](const Shifts& shifts) {
+        return (shifts[0] == 0 && shifts[1] == 0) || near(shifts, 2, -2) || near(shifts, -2, 2);
+    };
+    Sweep sweep(recording, {{0, 1}}, 6, 300);
+    runSweep(sweep, recording, passes);
+
+    const SweepResult result = sweep.result();
+    CHECK(result.margin == 1);
+    CHECK(result.clicks[0].best == -2);
+    CHECK(result.clicks[1].best == 2);
 }
 
 TEST_CASE("a move the recording cannot make bounds a window without a replay") {
@@ -69,7 +101,7 @@ TEST_CASE("a move the recording cannot make bounds a window without a replay") {
     CHECK(result.clicks[0].high == 3);
     CHECK_FALSE(result.clicks[0].highOpen);
     // Shifts 1 to 3 and -1 pass and -2 dies: five replays, none for shift 4.
-    CHECK(result.runs == 5);
+    CHECK(sweep.runs() == 5);
 }
 
 TEST_CASE("a sweep stops at its replay limit and says so") {
@@ -78,13 +110,13 @@ TEST_CASE("a sweep stops at its replay limit and says so") {
 
     Sweep limited(recording, {{0}}, 12, 6);
     runSweep(limited, recording, always);
-    CHECK(limited.result().runs == 6);
+    CHECK(limited.runs() == 6);
     CHECK_FALSE(limited.result().complete);
     CHECK(limited.result().clicks[0].highOpen);
 
     Sweep whole(recording, {{0}}, 12, 300);
     runSweep(whole, recording, always);
-    CHECK(whole.result().runs == 24);
+    CHECK(whole.runs() == 24);
     CHECK(whole.result().complete);
 }
 
@@ -159,7 +191,7 @@ TEST_CASE("a joint sweep moves off the recording when that gives every click mor
     CHECK(result.clicks[1].lowX == 37);
     CHECK(result.clicks[1].highX == 41);
     // The 25 sets of shifts that pass and the 24 around them.
-    CHECK(result.runs == 48);
+    CHECK(sweep.runs() == 48);
 }
 
 TEST_CASE("a sweep's result becomes one timing for each click") {
@@ -210,6 +242,28 @@ TEST_CASE("the chains Engram flags are swept first, then its killer clicks") {
     CHECK(targets[1] == Target{{0}});
 }
 
+TEST_CASE("a click is swept in one chain only") {
+    const Recording recording = recordingOf({{press(), 10}, {release(), 20}, {press(), 30}}, 60);
+    const ClickAnalysis analysis = analysisOf(
+        {stat(press(), 8, 12), stat(release(), 18, 22), stat(press(), 28, 32)}, {{0, 1}, {1, 2}}
+    );
+
+    CHECK(planTargets(recording, analysis, Scope::Flagged) == std::vector<Target>{{{0, 1}}});
+}
+
+TEST_CASE("a chain is swept whole or not at all, with its clicks in the run's order") {
+    const ClickAnalysis analysis = analysisOf({stat(press(), 8, 12), stat(release(), 18, 22)}, {{0, 1}});
+
+    // The run has the chain's press and no release for it.
+    const Recording half = recordingOf({{press(), 10}}, 60);
+    CHECK(planTargets(half, analysis, Scope::Flagged).empty());
+
+    // A release before the press is nearer the chain's release than the one
+    // after it, and is still not the chain's.
+    const Recording ordered = recordingOf({{press(), 0}, {release(), 9}, {press(), 10}, {release(), 32}}, 60);
+    CHECK(planTargets(ordered, analysis, Scope::Flagged) == std::vector<Target>{{{2, 3}}});
+}
+
 TEST_CASE("a killer click inside a flagged chain is swept with the chain only") {
     const Recording recording = recordingOf({{press(), 10}, {release(), 20}}, 60);
     const ClickAnalysis chained = analysisOf({stat(press(), 8, 12, true), stat(release(), 18, 22)}, {{0, 1}});
@@ -225,6 +279,10 @@ TEST_CASE("a flagged click is the recording's input of its kind near its survivi
     // Of two presses the nearer one is the click.
     const Recording two = recordingOf({{press(), 24}, {release(), 26}, {press(), 31}}, 60);
     CHECK(planTargets(two, analysis, Scope::Flagged) == std::vector<Target>{{{2}}});
+
+    // A press a little outside the range is still the click.
+    const Recording near = recordingOf({{press(), 35}}, 60);
+    CHECK(planTargets(near, analysis, Scope::Flagged) == std::vector<Target>{{{0}}});
 
     // A press far from the range is another click, and so is a release in it.
     const Recording far = recordingOf({{press(), 10}, {release(), 30}}, 60);

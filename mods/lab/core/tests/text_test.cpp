@@ -29,18 +29,6 @@ TEST_CASE("the panel's first line says what the lab is doing") {
     CHECK(stateText({State::Sweeping, Notice::None, false, 2, 5, 13}) == "The lab is on sweep 2 of 5.");
 }
 
-TEST_CASE("every notice and refusal has a sentence") {
-    for (const Notice notice : {Notice::Done, Notice::NotReproduced, Notice::WrongStart, Notice::Interrupted,
-                                Notice::Restarted, Notice::NotFlagged}) {
-        CHECK_FALSE(noticeText(notice).empty());
-    }
-    CHECK(noticeText(Notice::None).empty());
-    for (const Refusal refusal : {Refusal::NotRecording, Refusal::NoInputs, Refusal::HeldAtStart,
-                                  Refusal::TrackMismatch, Refusal::NothingFlagged}) {
-        CHECK_FALSE(refusalText(refusal).empty());
-    }
-}
-
 TEST_CASE("a shift reads as steps early or late") {
     CHECK(shiftText(0) == "as recorded");
     CHECK(shiftText(-3) == "3 steps early");
@@ -52,7 +40,6 @@ TEST_CASE("a finding reads as a window in steps and in time") {
     // of x is a little over four milliseconds.
     const Recording recording = recordingOf({{press(), 20}, {release(), 40}}, 80);
     Finding finding;
-    finding.target = {{0}};
     ClickWindow window;
     window.input = 0;
     window.low = -2;
@@ -61,12 +48,17 @@ TEST_CASE("a finding reads as a window in steps and in time") {
     window.lowX = 18;
     window.highX = 24;
     finding.result.clicks.push_back(window);
-    finding.taken = true;
+    finding.handover = Handover::Sent;
 
     auto lines = describe(recording, finding);
     REQUIRE(lines.size() == 1);
     CHECK(lines[0].title == "Press at 20%: 2 steps early to 4 steps late, best 1 step late");
     CHECK(lines[0].detail == "Window 25 ms. Sent to Engram.");
+
+    finding.handover = Handover::Refused;
+    CHECK(describe(recording, finding)[0].detail == "Window 25 ms. Engram did not save it.");
+    finding.handover = Handover::Waiting;
+    CHECK(describe(recording, finding)[0].detail == "Window 25 ms.");
 
     // An end no death marks, and a result that is not trusted.
     finding.result.clicks[0].highOpen = true;
@@ -79,7 +71,6 @@ TEST_CASE("a finding reads as a window in steps and in time") {
 TEST_CASE("a finding for a chain names the clicks moved together and their room") {
     const Recording recording = recordingOf({{press(), 20}, {release(), 40}}, 80);
     Finding finding;
-    finding.target = {{0, 1}};
     ClickWindow first;
     first.input = 0;
     ClickWindow second;

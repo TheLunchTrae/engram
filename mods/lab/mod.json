@@ -20,7 +20,7 @@
 		"arm-key": {
 			"type": "keybind",
 			"name": "Arm or disarm the lab",
-			"description": "Arms the lab in practice mode, and disarms it again. The key does nothing in normal mode. The pause menu's lab button does the same.",
+			"description": "Arms the lab in practice mode, and disarms it again. The key does nothing outside practice mode or on a platformer level. Arm and Disarm in the lab's panel do the same.",
 			"default": [],
 			"category": "gameplay"
 		},

@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <vector>
@@ -27,6 +28,7 @@ enum class Notice {
     Interrupted,        // the player made an input during playback
     Restarted,          // the level restarted in the middle of a replay
     NotFlagged,         // Engram could not mark a replay as a playback attempt
+    LevelEnded,         // a replay reached the end of the level
 };
 
 struct Limits {
@@ -35,12 +37,18 @@ struct Limits {
     int maxRuns = 300;      // replays one sweep may make
 };
 
+// Where a finished sweep's timings are. Only a trusted result is handed to
+// Engram.
+enum class Handover {
+    Waiting,    // not handed over yet
+    Sent,       // Engram has them
+    Refused,    // Engram did not keep them
+};
+
 // One sweep that is finished.
 struct Finding {
-    Target target;
     SweepResult result;
-    // The timings were handed over for Engram. Only a trusted result is.
-    bool taken = false;
+    Handover handover = Handover::Waiting;
 };
 
 // What the indicator and the panel say.
@@ -72,7 +80,6 @@ struct Releases {
 // step the game applies inputs, so verification tries both.
 class Session {
 public:
-    State state() const { return m_state; }
     bool armed() const { return m_state != State::Disarmed; }
     // Replays are being made. The attempts they run in are playback attempts.
     bool playing() const { return m_state == State::Verifying || m_state == State::Sweeping; }
@@ -83,7 +90,9 @@ public:
     // The level respawned and the players are at `at`.
     void spawned(const Frame& at);
     // Around every step, in this order. Each returns the inputs to apply
-    // now, valid until the next call on the session.
+    // now, valid until the next call on the session. A replay has passed
+    // when the step after the recording's last one begins and no player has
+    // died: the recorded run lived through its last step too.
     std::span<const Input> beforeStep();
     std::span<const Input> afterStep(const Frame& frame);
     // A player died.
@@ -103,11 +112,17 @@ public:
     void runTrack(const ClickTrack* track);
 
     // What the session asks of the game. Each reads and clears its request.
+    // A replay is about to play in the attempt at hand, which Engram must
+    // mark as a playback attempt first. Asked before the attempt's first
+    // step, and not at all when the player took the attempt over by then.
+    bool takeMark();
     bool takeReset();
     bool takePause();
     Releases takeReleases();
-    // The timings of finished, trusted sweeps not handed over before.
-    std::vector<LabTiming> takeTimings(std::int64_t nowMs);
+    // Gives `send` the timings of finished, trusted sweeps that were not
+    // handed over before, if there are any. `send` returns whether Engram
+    // kept them. They are offered once.
+    void handOver(std::int64_t nowMs, const std::function<bool(std::vector<LabTiming>)>& send);
 
     Progress progress() const;
     const Recording& recording() const { return m_recording; }
@@ -122,6 +137,7 @@ private:
     void closeSweep();
     std::span<const Input> due(int step);
     void endRun();
+    void passed();
     void verified(bool same);
     void letGo();
 
@@ -145,9 +161,13 @@ private:
 
     // The replay in progress.
     bool m_running = false;
+    // It has reached the recording's last step and waits to have lived
+    // through it.
+    bool m_ended = false;
     Schedule m_schedule;
     std::size_t m_next = 0;
     int m_step = 0;
+    // The earliest step a moved input is applied at, recorded or moved.
     // Frames up to this step must equal the recording's: no moved input can
     // have had an effect yet.
     int m_trustedUntil = 0;
@@ -158,6 +178,7 @@ private:
     // A player has died since the last respawn. The game then respawns by
     // itself, and the session asks for no restart of its own.
     bool m_dead = false;
+    bool m_markWanted = false;
     bool m_wantsTrack = false;
     bool m_resetWanted = false;
     bool m_pauseWanted = false;

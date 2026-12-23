@@ -57,8 +57,9 @@ struct ClickWindow {
     int best = 0;
     int low = 0;
     int high = 0;
-    // No death marks this end of the window: it reaches the sweep's edge, a
-    // run the sweep did not make, or a run that was not trusted.
+    // Neither a death nor a move the recording cannot make marks this end of
+    // the window: it reaches the sweep's edge, a run the sweep did not make,
+    // or a run that was not trusted.
     bool lowOpen = false;
     bool highOpen = false;
     // Where the click was, as Engram measures clicks, at the three shifts.
@@ -72,7 +73,6 @@ struct SweepResult {
     // Every click can be this many steps off its recommended shift, each in
     // either direction and all at once, and the run still passes.
     int margin = 0;
-    int runs = 0;
     int untrustedRuns = 0;
     // False when the sweep stopped at its run limit.
     bool complete = true;

@@ -49,6 +49,10 @@ bool Lab::inPractice() const {
     return m_layer->m_isPracticeMode;
 }
 
+bool Lab::available() const {
+    return this->inPractice() && m_layer->m_level && !m_layer->m_level->isPlatformer();
+}
+
 Frame Lab::frame() const {
     Frame frame;
     if (auto* player = m_layer->m_player1) {
@@ -90,11 +94,13 @@ void Lab::letGo() {
 }
 
 void Lab::toggle() {
+    // The key is answered in practice mode only.
     if (!this->inPractice()) return;
     if (m_session.armed()) {
         this->disarm();
         return;
     }
+    if (!this->available()) return;
     const auto version = engram::api::version();
     if (version.isErr() || version.unwrap() != engram::api::kVersion) {
         Notification::create(kVersionsDiffer, NotificationIcon::Error)->show();
@@ -107,14 +113,12 @@ void Lab::toggle() {
 void Lab::disarm() {
     m_session.disarm();
     this->letGo();
-    m_markPending = false;
     this->refresh();
 }
 
 void Lab::stopPlayback() {
     m_session.stop(Notice::None);
     this->letGo();
-    m_markPending = false;
     this->refresh();
 }
 
@@ -154,16 +158,12 @@ void Lab::beforeReset() {
 void Lab::spawned() {
     m_resetting = false;
     m_deathSeen = false;
-    m_markPending = false;
     if (!m_session.armed()) return;
     if (!this->inPractice()) {
         this->disarm();
         return;
     }
     m_session.spawned(this->frame());
-    // Engram opens the attempt in its own hook on the same function, which
-    // may run after this one, so the mark waits for the replay's first step.
-    m_markPending = m_session.playing();
     this->handOver();
     this->refresh();
 }
@@ -172,12 +172,13 @@ void Lab::handOver() {
     const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::system_clock::now().time_since_epoch()
     ).count();
-    auto timings = m_session.takeTimings(now);
-    if (timings.empty()) return;
-    if (const auto sent = engram::api::submitTimings(std::move(timings)); sent.isErr()) {
+    m_session.handOver(now, [](std::vector<LabTiming> timings) {
+        const auto sent = engram::api::submitTimings(std::move(timings));
+        if (sent.isOk()) return true;
         log::error("Engram did not keep the lab's timings: {}", sent.unwrapErr());
         Notification::create("Engram could not save the lab's timings", NotificationIcon::Error)->show();
-    }
+        return false;
+    });
 }
 
 void Lab::betweenFrames() {
@@ -187,6 +188,12 @@ void Lab::betweenFrames() {
         return;
     }
     if (this->dead()) this->noteDeath();
+    // At the level's end the game shows its own screen: there is nothing to
+    // restart into, and the next replay would never begin.
+    if (m_session.playing() && (m_layer->m_levelEndAnimationStarted || m_layer->m_hasCompletedLevel)) {
+        m_session.stop(Notice::LevelEnded);
+        this->letGo();
+    }
     if (m_session.takeReset()) m_layer->resetLevel();
     if (m_session.takePause()) m_layer->pauseGame(false);
     this->refresh();
@@ -200,8 +207,9 @@ void Lab::beforeStep() {
         this->disarm();
         return;
     }
-    if (m_markPending) {
-        m_markPending = false;
+    // Engram opens the attempt in its own hook on resetLevel, which may run
+    // after the lab's, so the attempt is marked here, before its first step.
+    if (m_session.takeMark()) {
         if (const auto marked = engram::api::markPlayback(); marked.isErr()) {
             // An attempt that Engram would count must not be played in.
             log::error("Engram did not mark the playback attempt: {}", marked.unwrapErr());

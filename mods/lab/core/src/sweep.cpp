@@ -276,7 +276,6 @@ SweepResult Sweep::result() const {
 
     SweepResult result;
     result.margin = std::max(bestReach - 1, 0);
-    result.runs = m_runs;
     result.untrustedRuns = m_untrusted;
     result.complete = m_complete;
     for (std::size_t i = 0; i < dims; ++i) {

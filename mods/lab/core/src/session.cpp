@@ -53,7 +53,8 @@ void Session::stop(Notice why) {
     m_sweep.reset();
     m_wantsTrack = false;
     m_resetWanted = false;
-    // The player was watching the level play itself: say why it stopped.
+    // The player was watching the level play itself: say why it stopped. At
+    // the level's end the game shows its own screen.
     m_pauseWanted = why == Notice::Done || why == Notice::NotReproduced || why == Notice::WrongStart
         || why == Notice::NotFlagged;
 }
@@ -113,7 +114,7 @@ bool Session::nextShifts() {
 }
 
 void Session::closeSweep() {
-    m_findings.push_back({m_sweep->target(), m_sweep->result(), false});
+    m_findings.push_back({m_sweep->result(), Handover::Waiting});
     m_sweep.reset();
     ++m_target;
     if (m_target >= m_targets.size()) return;
@@ -137,6 +138,8 @@ void Session::beginRun() {
     m_next = 0;
     m_step = 0;
     m_running = true;
+    m_ended = false;
+    m_markWanted = true;
 }
 
 std::span<const Input> Session::due(int step) {
@@ -151,6 +154,14 @@ std::span<const Input> Session::due(int step) {
 
 std::span<const Input> Session::beforeStep() {
     if (!m_running) return {};
+    if (m_ended) {
+        // Alive after the recording's last step, as the recorded run was.
+        // What is left of the schedule was made at this count and belongs
+        // to no later step.
+        const auto rest = this->due(std::numeric_limits<int>::max());
+        this->passed();
+        return rest;
+    }
     // Before the first step there is no step to come after.
     if (m_phase == Phase::Before || m_step == 0) return this->due(m_step);
     return {};
@@ -167,6 +178,11 @@ std::span<const Input> Session::afterStep(const Frame& frame) {
         return {};
     }
     if (!m_running) return {};
+    if (m_ended) {
+        // A step began without the session hearing of it.
+        this->passed();
+        return {};
+    }
 
     ++m_step;
     const bool mustMatch = m_state == State::Verifying || m_step <= m_trustedUntil;
@@ -180,20 +196,19 @@ std::span<const Input> Session::afterStep(const Frame& frame) {
         return {};
     }
 
-    if (m_step == m_recording.steps()) {
-        // The recording's end, alive. What is left of the schedule belongs
-        // to no later step.
-        const auto rest = this->due(std::numeric_limits<int>::max());
-        if (m_state == State::Verifying) {
-            this->verified(true);
-        } else {
-            m_running = false;
-            this->letGo();
-            m_wantsTrack = true;
-        }
-        return rest;
-    }
+    if (m_step == m_recording.steps()) m_ended = true;
     return m_phase == Phase::After ? this->due(m_step) : std::span<const Input>{};
+}
+
+void Session::passed() {
+    m_ended = false;
+    if (m_state == State::Verifying) {
+        this->verified(true);
+        return;
+    }
+    m_running = false;
+    this->letGo();
+    m_wantsTrack = true;
 }
 
 void Session::endRun() {
@@ -237,7 +252,12 @@ void Session::died() {
         this->verified(false);
         return;
     }
-    m_sweep->report(m_step <= m_trustedUntil ? RunOutcome::Untrusted : RunOutcome::Died, {});
+    // An input of step T is applied before the game's work between steps T
+    // and T + 1 when inputs go in right after a step, and after that work
+    // when they go in before the next one. A death at count T is therefore
+    // the moved input's doing in the first case and not in the second.
+    const bool beforeMoved = m_phase == Phase::After ? m_step < m_trustedUntil : m_step <= m_trustedUntil;
+    m_sweep->report(beforeMoved ? RunOutcome::Untrusted : RunOutcome::Died, {});
     this->endRun();
 }
 
@@ -313,6 +333,10 @@ void Session::runTrack(const ClickTrack* track) {
     m_sweep->report(RunOutcome::Passed, std::span<const double>(xs.data(), clicks.size()));
 }
 
+bool Session::takeMark() {
+    return std::exchange(m_markWanted, false) && m_running;
+}
+
 bool Session::takeReset() {
     // The game respawns a dead player by itself, and a restart on top of
     // that would cut the next replay short when the game's own arrives.
@@ -330,15 +354,21 @@ Releases Session::takeReleases() {
     return releases;
 }
 
-std::vector<LabTiming> Session::takeTimings(std::int64_t nowMs) {
+void Session::handOver(std::int64_t nowMs, const std::function<bool(std::vector<LabTiming>)>& send) {
+    const auto waiting = [](const Finding& finding) {
+        return finding.handover == Handover::Waiting && finding.result.trusted();
+    };
     std::vector<LabTiming> timings;
-    for (Finding& finding : m_findings) {
-        if (finding.taken || !finding.result.trusted()) continue;
-        finding.taken = true;
+    for (const Finding& finding : m_findings) {
+        if (!waiting(finding)) continue;
         const auto found = toTimings(m_recording, finding.result, nowMs);
         timings.insert(timings.end(), found.begin(), found.end());
     }
-    return timings;
+    if (timings.empty()) return;
+    const Handover outcome = send(std::move(timings)) ? Handover::Sent : Handover::Refused;
+    for (Finding& finding : m_findings) {
+        if (waiting(finding)) finding.handover = outcome;
+    }
 }
 
 Progress Session::progress() const {

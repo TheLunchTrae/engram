@@ -16,12 +16,13 @@ std::string count(int number, std::string_view one, std::string_view many) {
 std::string_view indicatorNotice(Notice notice) {
     switch (notice) {
         case Notice::None: return "";
-        case Notice::Done: return "Done. Pause for the results";
+        case Notice::Done: return "Done. The results are in the lab's panel";
         case Notice::NotReproduced: return "Stopped: the run did not repeat";
         case Notice::WrongStart: return "Stopped: a replay began elsewhere";
         case Notice::Interrupted: return "Stopped: you took over";
         case Notice::Restarted: return "Stopped: the level restarted";
         case Notice::NotFlagged: return "Stopped: Engram could not mark the replay";
+        case Notice::LevelEnded: return "Stopped: a replay reached the level's end";
     }
     return "";
 }
@@ -71,6 +72,9 @@ std::string_view noticeText(Notice notice) {
         case Notice::Restarted: return "The level restarted in the middle of a replay, so the lab stopped.";
         case Notice::NotFlagged:
             return "Engram could not mark a replay as a playback attempt, so the lab stopped.";
+        case Notice::LevelEnded:
+            return "A replay reached the end of the level, so the lab stopped. Record a run that ends before "
+                   "the level does.";
     }
     return "";
 }
@@ -126,8 +130,10 @@ std::vector<FindingText> describe(const Recording& recording, const Finding& fin
         if (!result.trusted()) {
             text.detail += " Not trusted: " + count(result.untrustedRuns, "replay", "replays")
                 + " left the run's course before the moved click.";
-        } else if (finding.taken) {
+        } else if (finding.handover == Handover::Sent) {
             text.detail += " Sent to Engram.";
+        } else if (finding.handover == Handover::Refused) {
+            text.detail += " Engram did not save it.";
         }
         lines.push_back(std::move(text));
     }

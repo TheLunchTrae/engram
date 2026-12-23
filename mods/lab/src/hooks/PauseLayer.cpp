@@ -12,12 +12,10 @@ class $modify(LabPauseLayer, PauseLayer) {
     void customSetup() {
         PauseLayer::customSetup();
 
-        // The lab's button is part of practice mode. In normal mode the
-        // pause menu has nothing of the lab.
+        // The lab's button is part of practice mode. Outside it the pause
+        // menu has nothing of the lab.
         Lab* lab = Lab::active();
-        auto* playLayer = PlayLayer::get();
-        if (!lab || !playLayer || !lab->inPractice()) return;
-        if (!playLayer->m_level || playLayer->m_level->isPlatformer()) return;
+        if (!lab || !lab->available()) return;
 
         auto* sprite = CircleButtonSprite::create(
             CCLabelBMFont::create("L", "bigFont.fnt"), CircleBaseColor::Pink, CircleBaseSize::Medium

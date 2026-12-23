@@ -27,9 +27,12 @@ public:
 
     const Session& session() const { return m_session; }
     bool inPractice() const;
+    // Whether the lab can be used here: in practice mode, on a level that is
+    // not a platformer. Its button and its key are for nowhere else.
+    bool available() const;
 
-    // From the pause menu and the key. Each does nothing outside practice
-    // mode.
+    // From the panel and the key. Does nothing where the lab is not
+    // available.
     void toggle();
     // Starts the sweeps from the run in progress. Returns what to tell the
     // player when it does not start, and nothing when it does.
@@ -67,8 +70,6 @@ private:
     bool m_injecting = false;
     // The game is restarting the level, and lets go of buttons itself.
     bool m_resetting = false;
-    // The replay that has just begun is not yet marked in Engram.
-    bool m_markPending = false;
     bool m_deathSeen = false;
     int m_destroying = 0;
 };

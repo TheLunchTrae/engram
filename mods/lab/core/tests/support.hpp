@@ -77,6 +77,8 @@ struct Bench {
     std::function<void(Bench&, int)> duringReplay;
     // Engram has no click track for the replays.
     bool loseTracks = false;
+    // Changes what Engram logged of a replay before the session reads it.
+    std::function<void(ClickTrack&)> spoilTrack;
     // The game runs this many steps between two looks at the session's
     // requests, as it does at a low frame rate.
     int stepsPerFrame = 1;
@@ -88,6 +90,10 @@ struct Bench {
     int steps = 0;
     int attempts = 0;
     int playbackAttempts = 0;
+    // Whether Engram was asked to mark the attempt in progress, and how many
+    // inputs the session applied in an attempt that was not marked.
+    bool marked = false;
+    int unmarkedInputs = 0;
     bool paused = false;
     // Frames until the game respawns a dead player by itself. A restart in
     // between does not call it off.
@@ -109,13 +115,19 @@ struct Bench {
         if (kind.player == 1 && kind.button == 1) down = kind.push;
     }
 
+    // An input the session makes, as opposed to the player.
+    void inject(const ClickKind& kind) {
+        if (!marked) ++unmarkedInputs;
+        this->apply(kind);
+    }
+
     void applyAll(std::span<const Input> inputs) {
-        for (const Input& input : inputs) this->apply(input.kind);
+        for (const Input& input : inputs) this->inject(input.kind);
     }
 
     void letGo() {
         const Releases releases = session.takeReleases();
-        for (std::size_t i = 0; i < releases.count; ++i) this->apply(releases.kinds[i]);
+        for (std::size_t i = 0; i < releases.count; ++i) this->inject(releases.kinds[i]);
     }
 
     void own(const ClickKind& kind) {
@@ -132,6 +144,7 @@ struct Bench {
         down = false;
         dead = false;
         steps = 0;
+        marked = false;
         ++attempts;
         if (onSpawn) onSpawn(*this, attempts);
         session.spawned(this->frame());
@@ -143,9 +156,14 @@ struct Bench {
         if (!lateInputs) {
             for (const ClickKind& kind : inputs) this->own(kind);
         }
+        if (session.takeMark()) marked = true;
         this->applyAll(session.beforeStep());
         this->applyAll(session.afterStep(this->frame()));
-        if (session.wantsTrack()) session.runTrack(loseTracks ? nullptr : &track);
+        if (session.wantsTrack()) {
+            ClickTrack logged = track;
+            if (spoilTrack) spoilTrack(logged);
+            session.runTrack(loseTracks ? nullptr : &logged);
+        }
         this->letGo();
         if (lateInputs) {
             for (const ClickKind& kind : inputs) this->own(kind);
@@ -192,6 +210,17 @@ struct Bench {
         if (session.takePause()) paused = true;
     }
 };
+
+// The timings the session hands over, as Engram receives them. `kept` is
+// Engram's answer.
+inline std::vector<LabTiming> handOver(Session& session, std::int64_t nowMs = 0, bool kept = true) {
+    std::vector<LabTiming> received;
+    session.handOver(nowMs, [&](std::vector<LabTiming> timings) {
+        received = std::move(timings);
+        return kept;
+    });
+    return received;
+}
 
 // An analysis with one ready section holding one pattern of `clicks`.
 inline ClickAnalysis analysisOf(std::vector<ClickStat> clicks, std::vector<ClickChain> chains = {}) {
