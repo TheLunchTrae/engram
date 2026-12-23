@@ -176,6 +176,9 @@ void Installer::showStartupOffer() {
 }
 
 void Installer::install(std::size_t mod) {
+    // An uninstall in Geode that comes before the request is not one that
+    // withdraws it.
+    this->readGeode();
     if (m_session.request(mod)) this->startNextDownload();
 }
 
@@ -243,14 +246,15 @@ std::optional<std::string> Installer::installPackage(
 
     // The package replaces the one Geode loaded the mod from, whatever its
     // file name, so that the folder never holds two packages of one mod.
-    // Only a package in the mods folder is replaced: for a mod that Geode
-    // installed from a file since the game started, Geode reports that file,
-    // which is elsewhere, and not its copy in the folder.
+    // Only a package that is there, in the mods folder, is replaced: for a
+    // mod that Geode installed from a file since the game started, Geode
+    // reports a file elsewhere, or one it deleted, and not its copy in the
+    // folder.
     const asp::fs::Path mods = dirs::getModsDir();
     asp::fs::Path package = mods / fmt::format("{}.geode", managed.id);
     if (auto* loaded = Loader::get()->getInstalledMod(managed.id)) {
         const asp::fs::Path from = loaded->getPackagePath();
-        if (const auto folder = from.parent(); folder && folder->equivalent(mods)) package = from;
+        if (const auto folder = from.parent(); from.exists() && folder && folder->equivalent(mods)) package = from;
     }
     // Written next to its final place, under a name the game does not load,
     // so that the package in use is replaced only by one that passed every
