@@ -74,7 +74,7 @@ Engram is not on the Geode index. It is installed from a package file: the one a
 
 The tag starts both gates again. When they pass, the `Release` job publishes a GitHub release with the package and the version's changelog section. A version with a hyphen, such as `v0.2.0-beta.1`, is published as a prerelease, which the latest-release link skips.
 
-The job fails and publishes nothing when the tagged commit is not on `main`, when the tag differs from the version in `mod.json`, or when `changelog.md` has no text for that version. To correct such a tag, delete it in both places, fix the files in a pull request, and tag the merged commit:
+The job fails and publishes nothing when the tagged commit is not on `main`, when the tag differs from the version in `mod.json`, or when `changelog.md` has no text for that version. To correct such a tag, delete it in both places, correct the files in a pull request if they are wrong, and tag the commit on `main`:
 
 ```sh
 git push --delete origin v0.1.0

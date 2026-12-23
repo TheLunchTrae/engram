@@ -58,7 +58,7 @@ jobs:
           fetch-depth: 0
       - name: Check the commit and the version, and take the changelog section
         run: |
-          if ! git merge-base --is-ancestor HEAD origin/main; then
+          if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
             echo "::error::The tagged commit is not on main."
             exit 1
           fi
