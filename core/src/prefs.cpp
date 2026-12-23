@@ -1,0 +1,106 @@
+#include "engram/prefs.hpp"
+
+#include <nlohmann/json.hpp>
+
+#include <fstream>
+#include <system_error>
+
+namespace engram {
+
+namespace {
+
+using Json = nlohmann::ordered_json;
+
+constexpr int kPrefsVersion = 1;
+
+std::map<std::string, LevelPrefs, std::less<>> parse(const Json& root) {
+    std::map<std::string, LevelPrefs, std::less<>> levels;
+    const auto found = root.find("levels");
+    if (found == root.end() || !found->is_object()) return levels;
+    for (const auto& [key, value] : found->items()) {
+        if (!value.is_object()) continue;
+        LevelPrefs prefs;
+        if (const auto it = value.find("tracked"); it != value.end() && it->is_boolean()) {
+            prefs.tracked = it->get<bool>();
+        }
+        if (const auto it = value.find("scheduler"); it != value.end() && it->is_string()) {
+            prefs.scheduler = schedulerModeFromString(it->get<std::string>());
+        }
+        if (const auto it = value.find("name"); it != value.end() && it->is_string()) {
+            prefs.name = it->get<std::string>();
+        }
+        levels.emplace(key, std::move(prefs));
+    }
+    return levels;
+}
+
+} // namespace
+
+PrefsStore PrefsStore::load(const std::filesystem::path& path) {
+    PrefsStore store;
+    store.m_path = path;
+
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return store;
+    const Json root = Json::parse(in, nullptr, false);
+    in.close();
+    if (!root.is_object()) {
+        std::error_code ignored;
+        auto aside = path;
+        aside += ".corrupt";
+        std::filesystem::rename(path, aside, ignored);
+        return store;
+    }
+    store.m_levels = parse(root);
+    return store;
+}
+
+LevelPrefs PrefsStore::get(std::string_view levelKey) const {
+    const auto it = m_levels.find(levelKey);
+    return it == m_levels.end() ? LevelPrefs{} : it->second;
+}
+
+void PrefsStore::setTracked(std::string_view levelKey, bool tracked, std::string_view levelName) {
+    auto& prefs = m_levels[std::string(levelKey)];
+    prefs.tracked = tracked;
+    if (!levelName.empty()) prefs.name = std::string(levelName);
+}
+
+void PrefsStore::setScheduler(std::string_view levelKey, SchedulerMode mode) {
+    m_levels[std::string(levelKey)].scheduler = mode;
+}
+
+bool PrefsStore::save() const {
+    if (m_path.empty()) return false;
+
+    Json levels = Json::object();
+    for (const auto& [key, prefs] : m_levels) {
+        Json entry = Json::object();
+        entry["tracked"] = prefs.tracked;
+        if (prefs.scheduler) entry["scheduler"] = std::string(nameOf(*prefs.scheduler));
+        if (!prefs.name.empty()) entry["name"] = prefs.name;
+        levels[key] = std::move(entry);
+    }
+    Json root = Json::object();
+    root["v"] = kPrefsVersion;
+    root["levels"] = std::move(levels);
+
+    std::error_code error;
+    if (m_path.has_parent_path()) std::filesystem::create_directories(m_path.parent_path(), error);
+
+    auto temporary = m_path;
+    temporary += ".tmp";
+    {
+        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        // A level name is whatever its author typed: replace bytes that are
+        // not UTF-8 instead of failing the whole save.
+        out << root.dump(2, ' ', false, Json::error_handler_t::replace) << '\n';
+        out.flush();
+        if (!out) return false;
+    }
+    std::filesystem::rename(temporary, m_path, error);
+    return !error;
+}
+
+} // namespace engram

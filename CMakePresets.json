@@ -1,0 +1,35 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "core",
+      "displayName": "Core library and tests",
+      "description": "Builds the core and its tests for the host. No Geode SDK needed.",
+      "binaryDir": "${sourceDir}/build/core",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "ENGRAM_BUILD_MOD": "OFF",
+        "ENGRAM_BUILD_TESTS": "ON"
+      }
+    },
+    {
+      "name": "core-sanitize",
+      "displayName": "Core library and tests, with sanitizers",
+      "description": "The same with AddressSanitizer and UndefinedBehaviorSanitizer. GCC or Clang on Linux.",
+      "inherits": "core",
+      "binaryDir": "${sourceDir}/build/core-sanitize",
+      "cacheVariables": {
+        "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-sanitize-recover=all"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "core", "configurePreset": "core" },
+    { "name": "core-sanitize", "configurePreset": "core-sanitize" }
+  ],
+  "testPresets": [
+    { "name": "core", "configurePreset": "core", "output": { "outputOnFailure": true } },
+    { "name": "core-sanitize", "configurePreset": "core-sanitize", "output": { "outputOnFailure": true } }
+  ]
+}

@@ -1,0 +1,97 @@
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace engram {
+
+// How the game was being played when an attempt started. Practice wins over
+// StartPos: a practice attempt that spawns on a start position is Practice.
+// Unknown is for imported runs whose source does not record the mode.
+enum class Mode { Normal, Practice, StartPos, Unknown };
+
+// Aborted covers every attempt that ended without a death or a completion:
+// a manual restart, leaving the level, or switching checkpoints mid-run.
+enum class Outcome { Died, Completed, Aborted };
+
+enum class Source { Live, DeathTracker, GdNative };
+
+// The names records carry in the log and in exports.
+std::string_view nameOf(Mode mode);
+std::string_view nameOf(Outcome outcome);
+std::string_view nameOf(Source source);
+std::optional<Mode> modeFromString(std::string_view text);
+std::optional<Outcome> outcomeFromString(std::string_view text);
+std::optional<Source> sourceFromString(std::string_view text);
+
+// One run of the level, from a spawn to a death, a completion or an abort.
+// Percent is the game's own progress measure and the coordinate every
+// calculation uses; x is kept for fidelity where it is known.
+struct Attempt {
+    std::int64_t levelId = 0;
+    std::string session;
+    std::int64_t timeMs = 0;    // attempt start, milliseconds since the Unix epoch (UTC)
+    int tzOffsetMin = 0;        // local offset from UTC at that time, for calendar days
+    std::int64_t durationMs = 0;
+    Mode mode = Mode::Normal;
+    Outcome outcome = Outcome::Died;
+    double startPct = 0;
+    double endPct = 0;
+    std::optional<double> startX;
+    std::optional<double> endX;
+    std::optional<double> levelLength;
+    // Width of the bucket a percent value was floored into: 0 for exact live
+    // values, 1 for the integer percents of imported history.
+    double pctResolution = 0;
+    bool speedhack = false;
+    bool noclip = false;
+    Source source = Source::Live;
+
+    bool flagged() const { return speedhack || noclip; }
+    bool imported() const { return source != Source::Live; }
+};
+
+// Imported runs that carry a count but no timestamps. They add to all-time
+// tallies and anchor support, and never to cold rates or mastery gates.
+struct Aggregate {
+    std::int64_t levelId = 0;
+    Mode mode = Mode::Normal;
+    Outcome outcome = Outcome::Died;
+    double startPct = 0;
+    double endPct = 0;
+    double pctResolution = 1;
+    int count = 0;
+    Source source = Source::GdNative;
+};
+
+// Written once per level when history is imported; its presence blocks a
+// second import.
+struct ImportMarker {
+    Source source = Source::GdNative;
+    std::int64_t timeMs = 0;
+    int attempts = 0;
+    int aggregates = 0;
+    int aggregateRuns = 0;
+    int skippedCheated = 0;
+    int skippedOverlap = 0;
+    std::string note;
+};
+
+struct LevelLog {
+    std::vector<Attempt> attempts;
+    std::vector<Aggregate> aggregates;
+    std::vector<ImportMarker> imports;
+    int malformedLines = 0;
+
+    bool hasImport() const { return !imports.empty(); }
+    // Start of the earliest attempt the mod recorded itself.
+    std::optional<std::int64_t> firstLiveMs() const;
+};
+
+// Calendar day number in the attempt's own local time.
+std::int64_t localDay(std::int64_t timeMs, int tzOffsetMin);
+
+} // namespace engram

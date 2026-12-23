@@ -1,0 +1,95 @@
+#include "engram/prefs.hpp"
+
+#include <doctest/doctest.h>
+
+#include <filesystem>
+#include <fstream>
+
+using namespace engram;
+
+namespace {
+
+std::filesystem::path scratchFile(const char* name) {
+    const auto dir = std::filesystem::temp_directory_path() / "engram-core-tests" / "prefs" / name;
+    std::filesystem::remove_all(dir);
+    return dir / "levels.json";
+}
+
+} // namespace
+
+TEST_CASE("no level is tracked until the player turns tracking on") {
+    const PrefsStore store = PrefsStore::load(scratchFile("empty"));
+
+    CHECK_FALSE(store.tracked("123"));
+    CHECK_FALSE(store.get("123").scheduler);
+}
+
+TEST_CASE("choices survive a save and a reload") {
+    const auto path = scratchFile("round-trip");
+    {
+        PrefsStore store = PrefsStore::load(path);
+        store.setTracked("123", true, "Stereo Madness");
+        store.setTracked("456", true);
+        store.setTracked("456", false);
+        store.setScheduler("123", SchedulerMode::BackwardChain);
+        REQUIRE(store.save());
+    }
+
+    const PrefsStore store = PrefsStore::load(path);
+    CHECK(store.tracked("123"));
+    CHECK(store.get("123").scheduler == SchedulerMode::BackwardChain);
+    CHECK(store.get("123").name == "Stereo Madness");
+    CHECK_FALSE(store.tracked("456"));
+    CHECK_FALSE(store.tracked("789"));
+    CHECK_FALSE(std::filesystem::exists(path.string() + ".tmp"));
+}
+
+TEST_CASE("choosing a scheduler does not turn tracking on") {
+    PrefsStore store = PrefsStore::load(scratchFile("scheduler-only"));
+    store.setScheduler("123", SchedulerMode::Interleaved);
+
+    CHECK_FALSE(store.tracked("123"));
+}
+
+TEST_CASE("a file that cannot be read tracks nothing and is kept aside") {
+    const auto path = scratchFile("corrupt");
+    std::filesystem::create_directories(path.parent_path());
+    {
+        std::ofstream out(path, std::ios::binary);
+        out << "{\"levels\": {\"123\": {\"tracked\": tr";
+    }
+
+    PrefsStore store = PrefsStore::load(path);
+    CHECK_FALSE(store.tracked("123"));
+    CHECK(std::filesystem::exists(path.string() + ".corrupt"));
+
+    store.setTracked("9", true);
+    REQUIRE(store.save());
+    CHECK(PrefsStore::load(path).tracked("9"));
+}
+
+TEST_CASE("entries of the wrong shape are ignored") {
+    const auto path = scratchFile("odd");
+    std::filesystem::create_directories(path.parent_path());
+    {
+        std::ofstream out(path, std::ios::binary);
+        out << R"({"v": 1, "levels": {"1": true, "2": {"tracked": "yes", "scheduler": "nonsense"},
+                   "3": {"tracked": true, "scheduler": 4}}})";
+    }
+
+    const PrefsStore store = PrefsStore::load(path);
+    CHECK_FALSE(store.tracked("1"));
+    CHECK_FALSE(store.tracked("2"));
+    CHECK_FALSE(store.get("2").scheduler);
+    CHECK(store.tracked("3"));
+    CHECK_FALSE(store.get("3").scheduler);
+}
+
+TEST_CASE("a level name that is not UTF-8 does not fail the save") {
+    const auto path = scratchFile("bytes");
+    PrefsStore store = PrefsStore::load(path);
+    store.setTracked("1", true, "caf\xe9");
+
+    REQUIRE(store.save());
+    CHECK(PrefsStore::load(path).tracked("1"));
+}

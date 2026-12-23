@@ -1,0 +1,212 @@
+#include "engram/import.hpp"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <charconv>
+#include <cmath>
+
+namespace engram {
+
+namespace {
+
+using Json = nlohmann::json;
+
+constexpr double kUnitsPerPercent = 1'000'000.0;
+constexpr std::int64_t kMaxUnits = 100'000'000;
+
+bool wholePercent(std::int64_t units) {
+    return units % 1'000'000 == 0;
+}
+
+std::optional<std::int64_t> integer(const Json& json, const char* key) {
+    const auto it = json.find(key);
+    if (it == json.end() || !it->is_number()) return std::nullopt;
+    if (it->is_number_float()) return static_cast<std::int64_t>(std::llround(it->get<double>()));
+    return it->get<std::int64_t>();
+}
+
+std::optional<double> number(std::string_view text) {
+    // Trim, then parse as much as is numeric: "12.5" and "12" both appear.
+    const auto first = text.find_first_not_of(" \t");
+    if (first == std::string_view::npos) return std::nullopt;
+    text.remove_prefix(first);
+    double value = 0;
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (error != std::errc() || end == text.data()) return std::nullopt;
+    return value;
+}
+
+struct Reader {
+    std::int64_t levelId;
+    int tzOffsetMin;
+    std::optional<std::int64_t> beforeMs;
+    ImportResult result;
+
+    // True for a run stamped at or after the cutoff: the mod's own log covers
+    // that time, so the run is already there.
+    bool overlaps(std::optional<std::int64_t> unixSeconds) const {
+        return beforeMs && unixSeconds && *unixSeconds * 1000 >= *beforeMs;
+    }
+
+    void aggregate(Mode mode, double startPct, double endPct, double resolution, std::int64_t count) {
+        if (count <= 0) return;
+        Aggregate entry;
+        entry.levelId = levelId;
+        entry.mode = mode;
+        entry.outcome = endPct >= 100.0 ? Outcome::Completed : Outcome::Died;
+        entry.startPct = startPct;
+        entry.endPct = std::min(endPct, 100.0);
+        entry.pctResolution = resolution;
+        entry.count = static_cast<int>(std::min<std::int64_t>(count, 1'000'000'000));
+        entry.source = Source::DeathTracker;
+        result.aggregates.push_back(entry);
+    }
+
+    // An entry of the current format: fixed-point percents, a total count and
+    // the subset of that count that carries timestamps.
+    void entry(const Json& json, bool fromZero) {
+        const auto endUnits = integer(json, "endUnits");
+        const auto total = integer(json, "deaths");
+        const auto startUnits = fromZero ? std::optional<std::int64_t>(0) : integer(json, "startUnits");
+        const std::int64_t start = startUnits.value_or(0);
+        if (!json.is_object() || !endUnits || !total || *total <= 0 || *endUnits < 0
+            || *endUnits > kMaxUnits || start < 0 || start > *endUnits) {
+            ++result.skippedInvalid;
+            return;
+        }
+
+        const double startPct = static_cast<double>(start) / kUnitsPerPercent;
+        const double endPct = static_cast<double>(*endUnits) / kUnitsPerPercent;
+        // Deaths from 0% are normal mode. Runs mix start positions and
+        // practice, and the file does not say which.
+        const Mode mode = fromZero ? Mode::Normal : Mode::Unknown;
+
+        std::int64_t listed = 0;
+        std::int64_t untimed = 0;
+        const auto occurrences = json.find("occurrences");
+        if (occurrences != json.end() && occurrences->is_array()) {
+            for (const auto& occurrence : *occurrences) {
+                ++listed;
+                if (!occurrence.is_object()) continue;
+                const auto cheated = occurrence.find("cheated");
+                if (cheated != occurrence.end() && cheated->is_boolean() && cheated->get<bool>()) {
+                    ++result.skippedCheated;
+                    continue;
+                }
+                const auto began = integer(occurrence, "runStartTimestamp");
+                const auto ended = integer(occurrence, "runEndTimestamp");
+                if (overlaps(began ? began : ended)) {
+                    ++result.skippedOverlap;
+                    continue;
+                }
+                // Deaths from 0% are stamped in batches when the game saves,
+                // with no start time: their order is unknown, so they cannot
+                // be replayed and stay counts.
+                if (!began) {
+                    ++untimed;
+                    continue;
+                }
+                Attempt attempt;
+                attempt.levelId = levelId;
+                attempt.session = std::string(kImportedSession);
+                attempt.timeMs = *began * 1000;
+                attempt.tzOffsetMin = tzOffsetMin;
+                attempt.durationMs = ended && *ended >= *began ? (*ended - *began) * 1000 : 0;
+                attempt.mode = mode;
+                attempt.outcome = endPct >= 100.0 ? Outcome::Completed : Outcome::Died;
+                attempt.startPct = startPct;
+                attempt.endPct = endPct;
+                attempt.source = Source::DeathTracker;
+                result.attempts.push_back(std::move(attempt));
+            }
+        }
+
+        // Whole percents with no timestamps are converted or ported counts,
+        // which were floored to integers; anything else is an exact value.
+        const double resolution = wholePercent(*endUnits) && wholePercent(start) ? 1.0 : 0.0;
+        aggregate(mode, startPct, endPct, resolution, std::max<std::int64_t>(0, *total - listed) + untimed);
+    }
+
+    // The older format: {"57": count} for deaths, {"50-63": count} for runs.
+    void legacy(const Json& map, bool fromZero) {
+        for (const auto& [key, value] : map.items()) {
+            if (!value.is_number()) {
+                ++result.skippedInvalid;
+                continue;
+            }
+            const auto count = static_cast<std::int64_t>(value.get<double>());
+            std::optional<double> start = 0.0;
+            std::optional<double> end;
+            if (fromZero) {
+                end = number(key);
+            } else {
+                const auto dash = key.find('-');
+                if (dash != std::string::npos) {
+                    start = number(std::string_view(key).substr(0, dash));
+                    end = number(std::string_view(key).substr(dash + 1));
+                }
+            }
+            if (!start || !end || count <= 0 || *start < 0 || *end > 100 || *start > *end) {
+                ++result.skippedInvalid;
+                continue;
+            }
+            aggregate(fromZero ? Mode::Normal : Mode::Unknown, std::floor(*start), std::floor(*end), 1.0, count);
+        }
+    }
+
+    void deathMap(const Json& root, const char* key, bool fromZero) {
+        const auto it = root.find(key);
+        if (it == root.end() || !it->is_object()) return;
+        const auto entries = it->find("entries");
+        if (entries != it->end() && entries->is_array()) {
+            for (const auto& item : *entries) entry(item, fromZero && !item.contains("startUnits"));
+        } else {
+            legacy(*it, fromZero);
+        }
+    }
+};
+
+} // namespace
+
+int ImportResult::aggregateRuns() const {
+    std::int64_t total = 0;
+    for (const auto& aggregate : aggregates) total += aggregate.count;
+    return static_cast<int>(std::min<std::int64_t>(total, 2'000'000'000));
+}
+
+ImportResult importDeathTracker(
+    std::string_view generalJson, std::int64_t levelId, int tzOffsetMin, std::optional<std::int64_t> beforeMs
+) {
+    Reader reader{levelId, tzOffsetMin, beforeMs, {}};
+    const Json root = Json::parse(generalJson, nullptr, false);
+    if (!root.is_object()) {
+        reader.result.error = "general.dt is not a JSON object";
+        return reader.result;
+    }
+    reader.deathMap(root, "deaths", true);
+    reader.deathMap(root, "runs", false);
+
+    std::stable_sort(
+        reader.result.attempts.begin(), reader.result.attempts.end(),
+        [](const Attempt& a, const Attempt& b) {
+            if (a.timeMs != b.timeMs) return a.timeMs < b.timeMs;
+            return a.durationMs < b.durationMs;
+        }
+    );
+    return reader.result;
+}
+
+ImportMarker makeImportMarker(const ImportResult& result, Source source, std::int64_t nowMs) {
+    ImportMarker marker;
+    marker.source = source;
+    marker.timeMs = nowMs;
+    marker.attempts = static_cast<int>(result.attempts.size());
+    marker.aggregates = static_cast<int>(result.aggregates.size());
+    marker.aggregateRuns = result.aggregateRuns();
+    marker.skippedCheated = result.skippedCheated;
+    marker.skippedOverlap = result.skippedOverlap;
+    return marker;
+}
+
+} // namespace engram
