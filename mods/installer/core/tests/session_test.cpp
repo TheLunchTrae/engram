@@ -17,25 +17,59 @@ constexpr ManagedMod kMods[] = {
     {"extra", "dev.extra", "Extra", false},
 };
 
+// Three mods shaped like the repository's: the app needs the base, and the
+// add-on, which is not installed by default, needs the app.
+constexpr std::size_t kBase = 0;
+constexpr std::size_t kApp = 1;
+constexpr std::size_t kAddon = 2;
+constexpr ManagedMod kTrio[] = {
+    {"base", "dev.base", "Base", true},
+    {"app", "dev.app", "App", true},
+    {"addon", "dev.addon", "Addon", false},
+};
+
 Version version(const char* text) {
     const auto parsed = Version::parse(text);
     REQUIRE_MESSAGE(parsed.has_value(), text);
     return *parsed;
 }
 
-Release release(std::size_t mod, const char* versionText) {
-    Release made;
+Need need(std::size_t mod, const char* requirement) {
+    const auto parsed = Requirement::parse(requirement);
+    REQUIRE_MESSAGE(parsed.has_value(), requirement);
+    return {mod, *parsed};
+}
+
+Package release(std::size_t mod, const char* versionText, std::vector<Need> needs = {}) {
+    Package made;
     made.mod = mod;
     made.version = version(versionText);
-    made.tag = std::string(kMods[mod].slug) + "-" + versionText;
+    made.source = Package::Source::Release;
+    made.location = "mod" + std::to_string(mod) + "-" + versionText;
     made.sha256 = std::string(64, 'a');
     made.size = 1000;
+    made.needs = std::move(needs);
     return made;
 }
 
-void check(Session& session, std::vector<Release> releases) {
+Package beta(std::size_t mod, const char* versionText, std::vector<Need> needs = {}) {
+    Package made = release(mod, versionText, std::move(needs));
+    made.source = Package::Source::Beta;
+    made.location = std::string(40, 'c');
+    return made;
+}
+
+Installed has(const char* versionText, std::vector<Need> needs = {}) {
+    return Installed{version(versionText), true, std::move(needs)};
+}
+
+Installed disabled(const char* versionText) {
+    return Installed{version(versionText), false, {}};
+}
+
+void check(Session& session, std::vector<Package> releases, std::optional<std::vector<Package>> betas = std::nullopt) {
     REQUIRE(session.beginCheck());
-    session.finishCheck(std::move(releases));
+    session.finishCheck(std::move(releases), std::move(betas));
 }
 
 std::optional<Version> offered(const Session& session, std::size_t mod) {
@@ -43,7 +77,65 @@ std::optional<Version> offered(const Session& session, std::size_t mod) {
     return offer ? std::optional(offer->version) : std::nullopt;
 }
 
+// Asks for the set that installs the mod's offer, as its button does.
+bool requestOffer(Session& session, std::size_t mod) {
+    const Session::Entry& entry = session.entries()[mod];
+    return entry.offer && entry.blocked.empty() && session.request(entry.plan);
+}
+
+// Downloads the next package of the running set, with the requirements that
+// were published for it.
+void download(Session& session) {
+    const auto next = session.startNext();
+    REQUIRE(next.has_value());
+    session.finishDownload(std::nullopt, next->package.needs);
+}
+
+// Downloads every package of the running set and puts the set in place.
+std::vector<std::pair<std::size_t, Version>> install(Session& session) {
+    while (!session.readyToInstall()) download(session);
+    return session.finishSet(std::nullopt);
+}
+
 using Mods = std::vector<std::size_t>;
+
+// The versions a set installs, by mod.
+std::vector<std::pair<std::size_t, Version>> changes(const Plan& plan) {
+    std::vector<std::pair<std::size_t, Version>> versions;
+    for (const Change& change : plan.changes) versions.emplace_back(change.package.mod, change.package.version);
+    return versions;
+}
+
+using Versions = std::vector<std::pair<std::size_t, Version>>;
+
+// The trio with a release of each mod installed, and the releases found.
+Session trioOnReleases() {
+    Session session(kTrio);
+    session.setInstalled(kBase, has("v1.0.0"));
+    session.setInstalled(kApp, has("v1.0.0", {need(kBase, ">=v1.0.0")}));
+    session.setInstalled(kAddon, has("v1.0.0", {need(kApp, ">=v1.0.0")}));
+    return session;
+}
+
+std::vector<Package> trioReleases() {
+    return {
+        release(kBase, "v1.0.0"),
+        release(kApp, "v1.0.0", {need(kBase, ">=v1.0.0")}),
+        release(kAddon, "v1.0.0", {need(kApp, ">=v1.0.0")}),
+    };
+}
+
+// The beta set after those releases: every mod needs the others at the
+// versions of the same build.
+std::vector<Package> trioBetas(const char* number = "57") {
+    const std::string suffix = std::string("v1.0.1-beta.") + number;
+    const std::string atLeast = ">=" + suffix;
+    return {
+        beta(kBase, suffix.c_str()),
+        beta(kApp, suffix.c_str(), {need(kBase, atLeast.c_str())}),
+        beta(kAddon, suffix.c_str(), {need(kApp, atLeast.c_str())}),
+    };
+}
 
 } // namespace
 
@@ -58,8 +150,8 @@ TEST_CASE("a missing mod is brought up at startup only when it is installed by d
 
 TEST_CASE("an installed mod is brought up at startup when it has an update, whatever its default") {
     Session session(kMods);
-    session.setInstalled(kMain, Installed{version("v1.0.0")});
-    session.setInstalled(kExtra, Installed{version("v1.0.0")});
+    session.setInstalled(kMain, has("v1.0.0"));
+    session.setInstalled(kExtra, has("v1.0.0"));
     check(session, {release(kMain, "v1.0.0"), release(kExtra, "v1.1.0")});
 
     CHECK(session.startupOffers() == Mods{kExtra});
@@ -67,24 +159,24 @@ TEST_CASE("an installed mod is brought up at startup when it has an update, what
 
 TEST_CASE("the offer is the newest release that is newer than what is installed") {
     Session session(kMods);
-    const std::vector<Release> releases = {release(kMain, "v1.0.0"), release(kMain, "v1.2.0"), release(kMain, "v1.1.0")};
+    const std::vector<Package> releases = {release(kMain, "v1.0.0"), release(kMain, "v1.2.0"), release(kMain, "v1.1.0")};
 
     SUBCASE("nothing installed") {
         check(session, releases);
         CHECK(offered(session, kMain) == version("v1.2.0"));
     }
     SUBCASE("an older version installed") {
-        session.setInstalled(kMain, Installed{version("v1.1.0")});
+        session.setInstalled(kMain, has("v1.1.0"));
         check(session, releases);
         CHECK(offered(session, kMain) == version("v1.2.0"));
     }
     SUBCASE("the newest installed") {
-        session.setInstalled(kMain, Installed{version("v1.2.0")});
+        session.setInstalled(kMain, has("v1.2.0"));
         check(session, releases);
         CHECK_FALSE(offered(session, kMain));
     }
     SUBCASE("something newer than any release installed") {
-        session.setInstalled(kMain, Installed{version("v2.0.0")});
+        session.setInstalled(kMain, has("v2.0.0"));
         check(session, releases);
         CHECK_FALSE(offered(session, kMain));
     }
@@ -95,29 +187,6 @@ TEST_CASE("another mod's releases are not this mod's offer") {
     check(session, {release(kExtra, "v3.0.0")});
 
     CHECK_FALSE(offered(session, kMain));
-}
-
-TEST_CASE("prereleases are offered only when allowed") {
-    Session session(kMods);
-    const std::vector<Release> releases = {release(kMain, "v1.0.0"), release(kMain, "v1.1.0-beta.1")};
-
-    SUBCASE("not allowed") {
-        check(session, releases);
-        CHECK(offered(session, kMain) == version("v1.0.0"));
-    }
-    SUBCASE("allowed") {
-        session.setAllowPrereleases(true);
-        check(session, releases);
-        CHECK(offered(session, kMain) == version("v1.1.0-beta.1"));
-    }
-}
-
-TEST_CASE("the final release replaces a prerelease of the same numbers") {
-    Session session(kMods);
-    session.setInstalled(kMain, Installed{version("v1.1.0-beta.1")});
-    check(session, {release(kMain, "v1.1.0")});
-
-    CHECK(offered(session, kMain) == version("v1.1.0"));
 }
 
 TEST_CASE("a declined version is not brought up again, and a newer one is") {
@@ -135,7 +204,7 @@ TEST_CASE("a declined version is not brought up again, and a newer one is") {
 
 TEST_CASE("declining the startup offers says what to remember and stops bringing them up") {
     Session session(kMods);
-    session.setInstalled(kExtra, Installed{version("v1.0.0")});
+    session.setInstalled(kExtra, has("v1.0.0"));
     check(session, {release(kMain, "v1.0.0"), release(kExtra, "v1.1.0")});
 
     const auto declined = session.declineStartupOffers();
@@ -146,109 +215,198 @@ TEST_CASE("declining the startup offers says what to remember and stops bringing
     CHECK(session.startupOffers().empty());
 }
 
-TEST_CASE("downloads run one at a time, in the order they were asked for") {
-    Session session(kMods);
-    check(session, {release(kMain, "v1.0.0"), release(kExtra, "v1.0.0")});
-
-    REQUIRE(session.request(kExtra));
-    REQUIRE(session.request(kMain));
-    CHECK(session.entries()[kMain].activity == Session::Activity::Queued);
-
-    CHECK(session.startNext() == kExtra);
-    CHECK(session.downloading() == kExtra);
-    CHECK(session.entries()[kExtra].activity == Session::Activity::Downloading);
-    CHECK_FALSE(session.startNext());
-
-    session.finishDownload(std::nullopt);
-    CHECK(session.busy());
-    CHECK(session.startNext() == kMain);
-
-    session.finishDownload(std::nullopt);
-    CHECK_FALSE(session.busy());
-    CHECK_FALSE(session.startNext());
-}
-
 TEST_CASE("an installed package counts as installed and waits for a restart") {
     Session session(kMods);
     check(session, {release(kMain, "v1.0.0")});
-    REQUIRE(session.request(kMain));
-    REQUIRE(session.startNext() == kMain);
+    REQUIRE(requestOffer(session, kMain));
+    CHECK(session.busy());
     CHECK_FALSE(session.restartPending());
 
-    session.finishDownload(std::nullopt);
+    install(session);
 
     const auto& entry = session.entries()[kMain];
     CHECK(entry.installed == version("v1.0.0"));
     CHECK(entry.restartPending);
     CHECK(entry.activity == Session::Activity::None);
     CHECK_FALSE(entry.offer);
+    CHECK_FALSE(session.busy());
     CHECK(session.restartPending());
     CHECK(session.startupOffers().empty());
 }
 
-TEST_CASE("a failed download keeps its offer and can be asked for again") {
-    Session session(kMods);
-    check(session, {release(kMain, "v1.0.0")});
-    REQUIRE(session.request(kMain));
-    REQUIRE(session.startNext() == kMain);
+TEST_CASE("the packages of a set download one at a time, and the set is installed when all are there") {
+    Session session(kTrio);
+    session.setInstalled(kBase, has("v1.0.0"));
+    check(session, {release(kBase, "v1.1.0"), release(kApp, "v1.1.0", {need(kBase, ">=v1.1.0")})});
+    REQUIRE(requestOffer(session, kApp));
+    CHECK(session.entries()[kBase].activity == Session::Activity::Queued);
+    CHECK(session.entries()[kApp].activity == Session::Activity::Queued);
 
-    session.finishDownload("No connection");
+    const auto first = session.startNext();
+    REQUIRE(first.has_value());
+    CHECK(first->mod == kBase);
+    CHECK(first->package.version == version("v1.1.0"));
+    CHECK(session.downloading() == kBase);
+    CHECK(session.entries()[kBase].activity == Session::Activity::Downloading);
+    CHECK_FALSE(session.startNext().has_value());
+    CHECK_FALSE(session.readyToInstall());
 
-    const auto& entry = session.entries()[kMain];
-    CHECK(entry.activity == Session::Activity::Failed);
-    CHECK(entry.error == "No connection");
-    CHECK_FALSE(entry.installed);
-    CHECK_FALSE(entry.restartPending);
+    session.finishDownload(std::nullopt);
+    // Downloaded, and not installed: the app's package is still to come.
+    CHECK(session.entries()[kBase].activity == Session::Activity::Ready);
+    CHECK(session.entries()[kBase].installed == version("v1.0.0"));
+    CHECK_FALSE(session.readyToInstall());
+    CHECK(session.finishSet(std::nullopt).empty());
+    CHECK(session.busy());
+
+    const auto second = session.startNext();
+    REQUIRE(second.has_value());
+    CHECK(second->mod == kApp);
+    session.finishDownload(std::nullopt, {need(kBase, ">=v1.1.0")});
+    CHECK(session.readyToInstall());
+
+    session.finishSet(std::nullopt);
+    CHECK(session.entries()[kBase].installed == version("v1.1.0"));
+    CHECK(session.entries()[kApp].installed == version("v1.1.0"));
     CHECK_FALSE(session.busy());
-
-    CHECK(session.request(kMain));
-    CHECK(entry.activity == Session::Activity::Queued);
-    CHECK(entry.error.empty());
 }
 
-TEST_CASE("a failed download does not hold up the one after it") {
-    Session session(kMods);
-    check(session, {release(kMain, "v1.0.0"), release(kExtra, "v1.0.0")});
-    REQUIRE(session.request(kMain));
-    REQUIRE(session.request(kExtra));
-    REQUIRE(session.startNext() == kMain);
+TEST_CASE("a download that fails in the middle of a set installs none of it") {
+    Session session(kTrio);
+    session.setInstalled(kBase, has("v1.0.0"));
+    check(session, {release(kBase, "v1.1.0"), release(kApp, "v1.1.0", {need(kBase, ">=v1.1.0")})});
+    REQUIRE(requestOffer(session, kApp));
+    download(session);
+    REQUIRE(session.startNext().has_value());
 
     session.finishDownload("No connection");
 
-    CHECK(session.startNext() == kExtra);
+    const auto& base = session.entries()[kBase];
+    const auto& app = session.entries()[kApp];
+    CHECK(base.installed == version("v1.0.0"));
+    CHECK_FALSE(base.restartPending);
+    CHECK_FALSE(app.installed.has_value());
+    CHECK_FALSE(session.busy());
+    CHECK_FALSE(session.readyToInstall());
+    // The mod whose package failed says why, and the other one says whose.
+    CHECK(app.activity == Session::Activity::Failed);
+    CHECK(app.error == "No connection");
+    CHECK(base.activity == Session::Activity::Failed);
+    CHECK(base.error == "App v1.1.0 could not be installed, so nothing was.");
+
+    SUBCASE("and the set can be asked for again as a whole") {
+        const Planned again = session.retryPlan();
+        REQUIRE(again.ok());
+        REQUIRE(session.request(again.plan));
+        CHECK(base.error.empty());
+        install(session);
+        CHECK(base.installed == version("v1.1.0"));
+        CHECK(app.installed == version("v1.1.0"));
+    }
 }
 
-TEST_CASE("only a mod with an offer that is not already on its way can be asked for") {
+TEST_CASE("a set that cannot be put in place installs nothing") {
+    Session session(kTrio);
+    session.setInstalled(kBase, has("v1.0.0"));
+    check(session, {release(kBase, "v1.1.0"), release(kApp, "v1.1.0", {need(kBase, ">=v1.1.0")})});
+    REQUIRE(requestOffer(session, kApp));
+    download(session);
+    download(session);
+    REQUIRE(session.readyToInstall());
+
+    session.finishSet("The package in the mods folder could not be replaced.");
+
+    CHECK(session.entries()[kBase].installed == version("v1.0.0"));
+    CHECK_FALSE(session.entries()[kApp].installed.has_value());
+    CHECK_FALSE(session.restartPending());
+    CHECK(session.entries()[kBase].activity == Session::Activity::Failed);
+    CHECK(session.entries()[kApp].error == "The package in the mods folder could not be replaced.");
+}
+
+// What is published next to a package plans the set. What the package's own
+// mod.json says is what Geode goes by.
+TEST_CASE("a set is not installed when a downloaded package needs more than the set has") {
+    Session session(kTrio);
+    session.setInstalled(kBase, has("v1.0.0"));
+    // Published without its requirement on the base.
+    check(session, {release(kBase, "v1.1.0"), release(kApp, "v1.1.0")});
+    REQUIRE(requestOffer(session, kApp));
+    REQUIRE(changes(session.entries()[kApp].plan) == Versions{{kApp, version("v1.1.0")}});
+    REQUIRE(session.startNext().has_value());
+
+    SUBCASE("the package needs a newer base") {
+        session.finishDownload(std::nullopt, {need(kBase, ">=v1.1.0")});
+        CHECK(session.entries()[kApp].activity == Session::Activity::Failed);
+        CHECK(session.entries()[kApp].error == "App v1.1.0 needs Base v1.1.0 or later.");
+        CHECK_FALSE(session.entries()[kApp].installed.has_value());
+    }
+    SUBCASE("the package needs what is installed") {
+        session.finishDownload(std::nullopt, {need(kBase, ">=v1.0.0")});
+        CHECK(session.readyToInstall());
+    }
+}
+
+TEST_CASE("only one set runs at a time") {
     Session session(kMods);
-    session.setInstalled(kExtra, Installed{version("v1.0.0")});
     check(session, {release(kMain, "v1.0.0"), release(kExtra, "v1.0.0")});
 
-    CHECK_FALSE(session.request(kExtra));
-    CHECK_FALSE(session.request(std::size(kMods)));
+    REQUIRE(requestOffer(session, kMain));
+    CHECK_FALSE(requestOffer(session, kExtra));
+    CHECK(session.entries()[kExtra].activity == Session::Activity::None);
 
-    CHECK(session.request(kMain));
-    CHECK_FALSE(session.request(kMain));
-    REQUIRE(session.startNext() == kMain);
-    CHECK_FALSE(session.request(kMain));
+    install(session);
+    CHECK(requestOffer(session, kExtra));
 }
 
-TEST_CASE("checks and downloads do not overlap") {
+TEST_CASE("a set with nothing to change is not started") {
+    Session session(kMods);
+    session.setInstalled(kMain, has("v1.0.0"));
+    check(session, {release(kMain, "v1.0.0")});
+
+    CHECK_FALSE(session.request(session.entries()[kMain].plan));
+    CHECK_FALSE(session.request(session.planFor(release(kMain, "v1.0.0")).plan));
+    CHECK_FALSE(session.busy());
+}
+
+// The player sees a set before it is installed. What is installed can change
+// between the look and the answer.
+TEST_CASE("a set is not started when it is no longer what its packages need") {
+    Session session(kTrio);
+    session.setInstalled(kBase, has("v1.1.0"));
+    check(session, {release(kBase, "v1.1.0"), release(kApp, "v1.1.0", {need(kBase, ">=v1.1.0")})});
+    const Plan seen = session.entries()[kApp].plan;
+    REQUIRE(changes(seen) == Versions{{kApp, version("v1.1.0")}});
+
+    SUBCASE("nothing changed") {
+        CHECK(session.request(seen));
+    }
+    SUBCASE("the base was replaced by an older one") {
+        session.setInstalled(kBase, has("v1.0.0"));
+        CHECK_FALSE(session.request(seen));
+        // The set that is right now also updates the base.
+        CHECK(changes(session.entries()[kApp].plan) == Versions{{kBase, version("v1.1.0")}, {kApp, version("v1.1.0")}});
+    }
+}
+
+TEST_CASE("checks and sets do not overlap") {
     Session session(kMods);
     check(session, {release(kMain, "v1.0.0")});
 
-    SUBCASE("no download is asked for during a check") {
+    SUBCASE("no set is started during a check") {
         REQUIRE(session.beginCheck());
         CHECK_FALSE(session.beginCheck());
-        CHECK_FALSE(session.request(kMain));
-        session.finishCheck(std::vector<Release>{release(kMain, "v1.0.0")});
-        CHECK(session.request(kMain));
+        CHECK_FALSE(requestOffer(session, kMain));
+        session.finishCheck(std::vector<Package>{release(kMain, "v1.0.0")});
+        CHECK(requestOffer(session, kMain));
     }
-    SUBCASE("no check starts while a download is queued or running") {
-        REQUIRE(session.request(kMain));
+    SUBCASE("no check starts while a set is running") {
+        REQUIRE(requestOffer(session, kMain));
         CHECK_FALSE(session.beginCheck());
-        REQUIRE(session.startNext() == kMain);
+        REQUIRE(session.startNext().has_value());
         CHECK_FALSE(session.beginCheck());
         session.finishDownload(std::nullopt);
+        CHECK_FALSE(session.beginCheck());
+        session.finishSet(std::nullopt);
         CHECK(session.beginCheck());
     }
 }
@@ -274,23 +432,27 @@ TEST_CASE("a failed check keeps what the check before it found") {
     }
 }
 
-TEST_CASE("a failure is forgotten once a check offers a different release") {
+TEST_CASE("a failure is forgotten once a check finds other packages") {
     Session session(kMods);
     check(session, {release(kMain, "v1.0.0")});
-    REQUIRE(session.request(kMain));
-    REQUIRE(session.startNext() == kMain);
+    REQUIRE(requestOffer(session, kMain));
+    REQUIRE(session.startNext().has_value());
     session.finishDownload("Hash mismatch");
+    REQUIRE(session.entries()[kMain].target.has_value());
 
-    SUBCASE("the same release is still failed") {
+    SUBCASE("the same packages: still failed") {
         check(session, {release(kMain, "v1.0.0")});
         CHECK(session.entries()[kMain].activity == Session::Activity::Failed);
         CHECK(session.entries()[kMain].error == "Hash mismatch");
+        CHECK(session.retryPlan().ok());
     }
     SUBCASE("a newer release starts clean") {
         check(session, {release(kMain, "v1.0.0"), release(kMain, "v1.0.1")});
         CHECK(session.entries()[kMain].activity == Session::Activity::None);
         CHECK(session.entries()[kMain].error.empty());
+        CHECK_FALSE(session.entries()[kMain].target.has_value());
         CHECK(offered(session, kMain) == version("v1.0.1"));
+        CHECK_FALSE(session.retryPlan().ok());
     }
 }
 
@@ -300,7 +462,7 @@ TEST_CASE("a mod the player took out is not brought up at startup, and stays in 
     SUBCASE("never seen installed: brought up") {
         session.setInstalled(kMain, std::nullopt);
         check(session, {release(kMain, "v1.0.0")});
-        CHECK(session.startupOffers() == std::vector<std::size_t>{kMain});
+        CHECK(session.startupOffers() == Mods{kMain});
         CHECK(session.presence(kMain) == Presence::Unknown);
     }
     SUBCASE("installed when the game last ran, and gone: not brought up") {
@@ -309,8 +471,7 @@ TEST_CASE("a mod the player took out is not brought up at startup, and stays in 
         check(session, {release(kMain, "v1.0.0"), release(kMain, "v1.1.0")});
         CHECK(session.startupOffers().empty());
         CHECK(session.presence(kMain) == Presence::Removed);
-        REQUIRE(session.entries()[kMain].offer.has_value());
-        CHECK(session.entries()[kMain].offer->version == version("v1.1.0"));
+        CHECK(offered(session, kMain) == version("v1.1.0"));
     }
     SUBCASE("removed in an earlier run: still not brought up") {
         session.setPresence(kMain, Presence::Removed);
@@ -320,7 +481,7 @@ TEST_CASE("a mod the player took out is not brought up at startup, and stays in 
         CHECK(session.presence(kMain) == Presence::Removed);
     }
     SUBCASE("taken out while the game runs: not brought up") {
-        session.setInstalled(kMain, Installed{version("v1.0.0")});
+        session.setInstalled(kMain, has("v1.0.0"));
         CHECK(session.presence(kMain) == Presence::Installed);
         session.setInstalled(kMain, std::nullopt);
         check(session, {release(kMain, "v1.0.0")});
@@ -344,136 +505,163 @@ TEST_CASE("a package Geode cannot read is not a removal, and the mod is offered"
         check(session, {release(kMain, "v1.0.0")});
         CHECK(session.presence(kMain) == Presence::Installed);
         CHECK_FALSE(session.entries()[kMain].installed.has_value());
-        CHECK(session.startupOffers() == std::vector<std::size_t>{kMain});
+        CHECK(session.startupOffers() == Mods{kMain});
     }
 }
 
 TEST_CASE("a version that does not fit is not brought up, next to the one the player declined") {
     Session session(kMods);
-    session.setInstalled(kMain, Installed{version("v1.0.0")});
-    session.setDeclined(kMain, version("v1.1.0"));
-    session.setUnfit(kMain, version("v1.2.0-beta.1"));
+    session.setInstalled(kMain, has("v1.0.0"));
 
     SUBCASE("the declined version") {
-        check(session, {release(kMain, "v1.1.0"), release(kMain, "v1.2.0-beta.1")});
+        session.setDeclined(kMain, version("v1.1.0"));
+        check(session, {release(kMain, "v1.1.0")});
         CHECK(session.startupOffers().empty());
     }
     SUBCASE("the version that does not fit") {
-        session.setAllowPrereleases(true);
-        check(session, {release(kMain, "v1.1.0"), release(kMain, "v1.2.0-beta.1")});
+        session.setUnfit(kMain, version("v1.1.0"));
+        check(session, {release(kMain, "v1.1.0")});
         CHECK(session.startupOffers().empty());
     }
     SUBCASE("any other version") {
+        session.setDeclined(kMain, version("v1.1.0"));
+        session.setUnfit(kMain, version("v1.1.0"));
         check(session, {release(kMain, "v1.1.0"), release(kMain, "v1.2.0")});
-        CHECK(session.startupOffers() == std::vector<std::size_t>{kMain});
+        CHECK(session.startupOffers() == Mods{kMain});
     }
 }
 
-TEST_CASE("uninstalling a mod withdraws the download that was asked for before") {
-    Session session(kMods);
-    session.setInstalled(kMain, Installed{version("v1.0.0")});
-    session.setInstalled(kExtra, Installed{version("v1.0.0")});
-    check(session, {release(kMain, "v1.1.0"), release(kExtra, "v1.1.0")});
-    REQUIRE(session.request(kMain));
-    REQUIRE(session.request(kExtra));
-    REQUIRE(session.startNext() == kMain);
+// An offer whose set would fail the same way every time is not brought up.
+TEST_CASE("an offer is not brought up when its set needs a version that does not fit") {
+    Session session(kTrio);
+    session.setInstalled(kBase, has("v1.0.0"));
+    session.setInstalled(kApp, has("v1.0.0", {need(kBase, ">=v1.0.0")}));
+    session.setDeclined(kBase, version("v1.1.0"));
 
-    SUBCASE("the one that is downloading is not installed") {
-        session.setInstalled(kMain, std::nullopt);
-        CHECK(session.downloadWithdrawn());
+    SUBCASE("the base fits") {
+        check(session, {release(kBase, "v1.1.0"), release(kApp, "v1.1.0", {need(kBase, ">=v1.1.0")})});
+        CHECK(session.startupOffers() == Mods{kApp});
+    }
+    SUBCASE("the base does not fit") {
+        session.setUnfit(kBase, version("v1.1.0"));
+        check(session, {release(kBase, "v1.1.0"), release(kApp, "v1.1.0", {need(kBase, ">=v1.1.0")})});
+        CHECK(session.startupOffers().empty());
+    }
+}
+
+TEST_CASE("uninstalling a mod of the running set withdraws the whole set") {
+    Session session(kTrio);
+    session.setInstalled(kBase, has("v1.0.0"));
+    session.setInstalled(kApp, has("v1.0.0", {need(kBase, ">=v1.0.0")}));
+    check(session, {release(kBase, "v1.1.0"), release(kApp, "v1.1.0", {need(kBase, ">=v1.1.0")})});
+    REQUIRE(requestOffer(session, kApp));
+    REQUIRE(session.startNext().has_value());
+
+    SUBCASE("the one that is downloading") {
+        session.setInstalled(kBase, std::nullopt);
+        CHECK(session.withdrawn());
 
         session.finishDownload(std::nullopt);
-        CHECK_FALSE(session.entries()[kMain].installed.has_value());
-        CHECK_FALSE(session.entries()[kMain].restartPending);
-        CHECK(session.entries()[kMain].activity == Session::Activity::Failed);
-        CHECK(session.presence(kMain) == Presence::Removed);
+        CHECK_FALSE(session.entries()[kBase].installed.has_value());
+        CHECK(session.entries()[kBase].activity == Session::Activity::Failed);
+        CHECK(session.entries()[kBase].error == "It was uninstalled while it downloaded.");
+        CHECK(session.presence(kBase) == Presence::Removed);
+        // Nothing of the set is installed without it.
+        CHECK(session.entries()[kApp].installed == version("v1.0.0"));
+        CHECK(session.entries()[kApp].error == "Base was uninstalled, so nothing was installed.");
+        CHECK_FALSE(session.busy());
 
-        SUBCASE("and the next download is its own") {
-            REQUIRE(session.startNext() == kExtra);
-            CHECK_FALSE(session.downloadWithdrawn());
-            session.finishDownload(std::nullopt);
-            CHECK(session.entries()[kExtra].installed == version("v1.1.0"));
+        SUBCASE("and the next set is its own") {
+            REQUIRE(requestOffer(session, kBase));
+            CHECK_FALSE(session.withdrawn());
+            install(session);
+            CHECK(session.entries()[kBase].installed == version("v1.1.0"));
         }
     }
-    SUBCASE("the one that is waiting is not downloaded") {
-        session.setInstalled(kExtra, std::nullopt);
-        CHECK(session.entries()[kExtra].activity == Session::Activity::None);
-        CHECK_FALSE(session.downloadWithdrawn());
+    SUBCASE("one that is waiting") {
+        session.setInstalled(kApp, std::nullopt);
+        CHECK(session.withdrawn());
 
         session.finishDownload(std::nullopt);
+        CHECK(session.entries()[kBase].installed == version("v1.0.0"));
+        CHECK(session.entries()[kApp].activity == Session::Activity::Failed);
         CHECK_FALSE(session.startNext().has_value());
-        CHECK(session.entries()[kMain].installed == version("v1.1.0"));
+    }
+    SUBCASE("one that is downloaded already") {
+        session.finishDownload(std::nullopt);
+        download(session);
+        REQUIRE(session.readyToInstall());
+        session.setInstalled(kBase, std::nullopt);
+
+        CHECK(session.finishSet(std::nullopt).empty());
+        CHECK(session.entries()[kApp].installed == version("v1.0.0"));
+        CHECK_FALSE(session.restartPending());
     }
     SUBCASE("disabling it withdraws nothing") {
-        session.setInstalled(kMain, Installed{version("v1.0.0"), false});
-        CHECK_FALSE(session.downloadWithdrawn());
+        session.setInstalled(kBase, disabled("v1.0.0"));
+        CHECK_FALSE(session.withdrawn());
 
         session.finishDownload(std::nullopt);
-        CHECK(session.entries()[kMain].installed == version("v1.1.0"));
+        install(session);
+        CHECK(session.entries()[kBase].installed == version("v1.1.0"));
+    }
+    SUBCASE("uninstalling a mod that is not in the set withdraws nothing") {
+        session.setInstalled(kAddon, has("v1.0.0"));
+        session.setInstalled(kAddon, std::nullopt);
+        CHECK_FALSE(session.withdrawn());
     }
 }
 
-TEST_CASE("a download is withdrawn only for a mod that Geode had a package of") {
+TEST_CASE("a set is withdrawn only for a mod that Geode had a package of") {
     Session session(kMods);
 
     SUBCASE("a mod that was never there keeps downloading while Geode reports nothing") {
         session.setInstalled(kMain, std::nullopt);
         check(session, {release(kMain, "v1.0.0")});
-        REQUIRE(session.request(kMain));
-        REQUIRE(session.startNext() == kMain);
+        REQUIRE(requestOffer(session, kMain));
+        REQUIRE(session.startNext().has_value());
 
         session.setInstalled(kMain, std::nullopt);
-        CHECK_FALSE(session.downloadWithdrawn());
+        CHECK_FALSE(session.withdrawn());
     }
-    SUBCASE("an unreadable package that is uninstalled withdraws the download") {
+    SUBCASE("an unreadable package that is uninstalled withdraws the set") {
         session.setUnreadable(kMain);
         check(session, {release(kMain, "v1.0.0")});
-        REQUIRE(session.request(kMain));
-        REQUIRE(session.startNext() == kMain);
+        REQUIRE(requestOffer(session, kMain));
+        REQUIRE(session.startNext().has_value());
 
         session.setInstalled(kMain, std::nullopt);
-        CHECK(session.downloadWithdrawn());
+        CHECK(session.withdrawn());
     }
 }
 
 TEST_CASE("a second update of a mod is withdrawn when the mod is uninstalled") {
     Session session(kMods);
-    session.setInstalled(kMain, Installed{version("v1.0.0")});
+    session.setInstalled(kMain, has("v1.0.0"));
     check(session, {release(kMain, "v1.1.0")});
-    REQUIRE(session.request(kMain));
-    REQUIRE(session.startNext() == kMain);
-    session.finishDownload(std::nullopt);
+    REQUIRE(requestOffer(session, kMain));
+    install(session);
     check(session, {release(kMain, "v1.2.0")});
-    REQUIRE(session.request(kMain));
+    REQUIRE(requestOffer(session, kMain));
+    REQUIRE(session.startNext().has_value());
 
-    SUBCASE("while it waits") {
-        const unsigned before = session.revision();
-        session.setInstalled(kMain, std::nullopt);
-        CHECK(session.entries()[kMain].activity == Session::Activity::None);
-        CHECK_FALSE(session.startNext().has_value());
-        CHECK(session.revision() != before);
-    }
-    SUBCASE("while it downloads") {
-        REQUIRE(session.startNext() == kMain);
-        session.setInstalled(kMain, std::nullopt);
-        CHECK(session.downloadWithdrawn());
+    session.setInstalled(kMain, std::nullopt);
+    CHECK(session.withdrawn());
 
-        session.finishDownload(std::nullopt);
-        CHECK(session.entries()[kMain].activity == Session::Activity::Failed);
-        CHECK(session.entries()[kMain].installed == version("v1.1.0"));
-    }
+    session.finishDownload(std::nullopt);
+    CHECK(session.entries()[kMain].activity == Session::Activity::Failed);
+    CHECK(session.entries()[kMain].installed == version("v1.1.0"));
 }
 
 TEST_CASE("a mod that is taken out while it is up to date is offered in the list at once") {
     Session session(kMods);
-    session.setInstalled(kMain, Installed{version("v1.0.0")});
+    session.setInstalled(kMain, has("v1.0.0"));
     check(session, {release(kMain, "v1.0.0")});
     REQUIRE_FALSE(session.entries()[kMain].offer.has_value());
 
     session.setInstalled(kMain, std::nullopt);
 
-    REQUIRE(session.entries()[kMain].offer.has_value());
-    CHECK(session.entries()[kMain].offer->version == version("v1.0.0"));
+    CHECK(offered(session, kMain) == version("v1.0.0"));
 }
 
 TEST_CASE("a removed mod that is installed again is brought up for updates again") {
@@ -484,15 +672,14 @@ TEST_CASE("a removed mod that is installed again is brought up for updates again
     REQUIRE(session.startupOffers().empty());
 
     SUBCASE("from the list") {
-        REQUIRE(session.request(kMain));
-        REQUIRE(session.startNext() == kMain);
-        session.finishDownload(std::nullopt);
+        REQUIRE(requestOffer(session, kMain));
+        install(session);
         CHECK(session.presence(kMain) == Presence::Installed);
     }
     SUBCASE("by hand") {
-        session.setInstalled(kMain, Installed{version("v0.9.0")});
+        session.setInstalled(kMain, has("v0.9.0"));
         CHECK(session.presence(kMain) == Presence::Installed);
-        CHECK(session.startupOffers() == std::vector<std::size_t>{kMain});
+        CHECK(session.startupOffers() == Mods{kMain});
     }
 }
 
@@ -505,35 +692,33 @@ TEST_CASE("a saved presence is read back, and other text is unknown") {
 
 TEST_CASE("an update of a disabled mod is offered, and installing it leaves the mod disabled") {
     Session session(kMods);
-    session.setInstalled(kMain, Installed{version("v1.0.0"), false});
+    session.setInstalled(kMain, disabled("v1.0.0"));
     check(session, {release(kMain, "v1.1.0")});
 
     CHECK(session.entries()[kMain].disabled);
-    CHECK(session.startupOffers() == std::vector<std::size_t>{kMain});
+    CHECK(session.startupOffers() == Mods{kMain});
 
-    REQUIRE(session.request(kMain));
-    REQUIRE(session.startNext() == kMain);
-    session.finishDownload(std::nullopt);
+    REQUIRE(requestOffer(session, kMain));
+    install(session);
     CHECK(session.entries()[kMain].disabled);
 }
 
 // Geode keeps reporting the package it loaded when the game started.
 TEST_CASE("what Geode reports does not undo a package installed since the game started") {
     Session session(kMods);
-    session.setInstalled(kMain, Installed{version("v1.0.0")});
+    session.setInstalled(kMain, has("v1.0.0"));
     check(session, {release(kMain, "v1.1.0")});
-    REQUIRE(session.request(kMain));
-    REQUIRE(session.startNext() == kMain);
-    session.finishDownload(std::nullopt);
+    REQUIRE(requestOffer(session, kMain));
+    install(session);
 
-    session.setInstalled(kMain, Installed{version("v1.0.0")});
+    session.setInstalled(kMain, has("v1.0.0"));
     CHECK(session.entries()[kMain].installed == version("v1.1.0"));
     CHECK_FALSE(session.entries()[kMain].offer.has_value());
     CHECK(session.entries()[kMain].restartPending);
 
     SUBCASE("its switch in Geode is still followed, and the list shows the change") {
         const unsigned before = session.revision();
-        session.setInstalled(kMain, Installed{version("v1.0.0"), false});
+        session.setInstalled(kMain, disabled("v1.0.0"));
         CHECK(session.entries()[kMain].disabled);
         CHECK(session.entries()[kMain].installed == version("v1.1.0"));
         CHECK(session.revision() != before);
@@ -548,6 +733,30 @@ TEST_CASE("what Geode reports does not undo a package installed since the game s
         CHECK(session.entries()[kMain].installed == version("v1.1.0"));
         CHECK(session.presence(kMain) == Presence::Installed);
     }
+}
+
+// Geode reports what the package it loaded needs. The package installed since
+// then may need something else, and later sets go by that.
+TEST_CASE("what a package installed since the game started needs is what its own mod.json said") {
+    Session session(kTrio);
+    session.setInstalled(kApp, has("v1.0.0"));
+    session.setInstalled(kAddon, has("v1.0.0", {need(kApp, ">=v1.0.0")}));
+    check(session, {release(kApp, "v1.0.0"), release(kApp, "v1.1.0"), release(kAddon, "v1.0.0"), release(kAddon, "v1.1.0")});
+    REQUIRE(requestOffer(session, kAddon));
+    REQUIRE(session.startNext().has_value());
+    // The package says more than was published for it.
+    session.finishDownload(std::nullopt, {need(kApp, ">=v1.0.0")});
+    session.finishSet(std::nullopt);
+    session.setInstalled(kAddon, has("v1.0.0", {}));
+    REQUIRE(requestOffer(session, kApp));
+    install(session);
+
+    // Going back with the app now takes the add-on along only if the add-on
+    // needs the newer app, and it needs v1.0.0 or later.
+    const Planned back = session.planFor(release(kApp, "v1.0.0"));
+
+    REQUIRE(back.ok());
+    CHECK(changes(back.plan) == Versions{{kApp, version("v1.0.0")}});
 }
 
 TEST_CASE("the main menu asks once the check made for it has offers to bring up") {
@@ -565,14 +774,14 @@ TEST_CASE("the main menu asks once the check made for it has offers to bring up"
         CHECK(session.startupQuestion() == Question::Waiting);
 
         SUBCASE("it found something to bring up") {
-            session.finishCheck(std::vector<Release>{release(kMain, "v1.0.0")});
+            session.finishCheck(std::vector<Package>{release(kMain, "v1.0.0")});
             CHECK(session.startupQuestion() == Question::Due);
 
             session.dropStartupQuestion();
             CHECK(session.startupQuestion() == Question::None);
         }
         SUBCASE("it found nothing to bring up") {
-            session.finishCheck(std::vector<Release>{release(kExtra, "v1.0.0")});
+            session.finishCheck(std::vector<Package>{release(kExtra, "v1.0.0")});
             CHECK(session.startupQuestion() == Question::None);
         }
         SUBCASE("it failed") {
@@ -582,33 +791,10 @@ TEST_CASE("the main menu asks once the check made for it has offers to bring up"
     }
 }
 
-TEST_CASE("a download keeps its release when the offers are worked out again") {
-    Session session(kMods);
-    session.setAllowPrereleases(true);
-    check(session, {release(kMain, "v1.0.0"), release(kMain, "v1.1.0-beta.1")});
-    REQUIRE(session.request(kMain));
-    REQUIRE(session.startNext() == kMain);
-    REQUIRE(session.entries()[kMain].offer->version == version("v1.1.0-beta.1"));
-
-    session.setAllowPrereleases(false);
-
-    CHECK(session.entries()[kMain].offer->version == version("v1.1.0-beta.1"));
-}
-
-TEST_CASE("allowing prereleases offers one that was found already") {
-    Session session(kMods);
-    check(session, {release(kMain, "v1.0.0"), release(kMain, "v1.1.0-beta.1")});
-    REQUIRE(session.entries()[kMain].offer->version == version("v1.0.0"));
-
-    session.setAllowPrereleases(true);
-
-    CHECK(session.entries()[kMain].offer->version == version("v1.1.0-beta.1"));
-}
-
 TEST_CASE("an answer that no check is waiting for is ignored") {
     Session session(kMods);
 
-    session.finishCheck(std::vector<Release>{release(kMain, "v1.0.0")});
+    session.finishCheck(std::vector<Package>{release(kMain, "v1.0.0")});
 
     CHECK(session.check() == Session::Check::NotRun);
     CHECK_FALSE(session.entries()[kMain].offer.has_value());
@@ -618,15 +804,17 @@ TEST_CASE("an answer that no check is waiting for is ignored") {
 // it tells the session what Geode has many times a second.
 TEST_CASE("telling the session what it knows already does not move the revision") {
     Session session(kMods);
-    session.setInstalled(kMain, Installed{version("v1.0.0")});
+    session.setInstalled(kMain, has("v1.0.0", {need(kExtra, ">=v1.0.0")}));
     session.setInstalled(kExtra, std::nullopt);
+    session.setBetas(false);
     const unsigned before = session.revision();
 
-    session.setInstalled(kMain, Installed{version("v1.0.0")});
+    session.setInstalled(kMain, has("v1.0.0", {need(kExtra, ">=v1.0.0")}));
     session.setInstalled(kExtra, std::nullopt);
+    session.setBetas(false);
     CHECK(session.revision() == before);
 
-    session.setInstalled(kMain, Installed{version("v1.0.0"), false});
+    session.setInstalled(kMain, disabled("v1.0.0"));
     CHECK(session.revision() != before);
 }
 
@@ -642,14 +830,374 @@ TEST_CASE("every change a view shows moves the revision") {
 
     REQUIRE(session.beginCheck());
     CHECK(moved());
-    session.finishCheck(std::vector<Release>{release(kMain, "v1.0.0"), release(kExtra, "v1.0.0")});
+    session.finishCheck(std::vector<Package>{release(kMain, "v1.0.0"), release(kExtra, "v1.0.0")});
     CHECK(moved());
-    REQUIRE(session.request(kMain));
+    REQUIRE(requestOffer(session, kMain));
     CHECK(moved());
-    REQUIRE(session.startNext() == kMain);
+    REQUIRE(session.startNext().has_value());
     CHECK(moved());
-    session.finishDownload("No connection");
+    session.finishDownload(std::nullopt);
+    CHECK(moved());
+    session.finishSet("The package could not be written.");
     CHECK(moved());
     session.declineStartupOffers();
     CHECK(moved());
+    session.setBetas(true);
+    CHECK(moved());
+}
+
+// --- Sets between mods that need each other ---
+
+TEST_CASE("an update brings in the versions of the other mods it needs, and says so before it happens") {
+    Session session = trioOnReleases();
+    check(session, {
+        release(kBase, "v1.1.0"),
+        release(kApp, "v1.1.0", {need(kBase, ">=v1.1.0")}),
+        release(kAddon, "v1.1.0", {need(kApp, ">=v1.1.0")}),
+    });
+
+    // The add-on's update is a set of all three.
+    CHECK(changes(session.entries()[kAddon].plan) == Versions{{kBase, version("v1.1.0")}, {kApp, version("v1.1.0")}, {kAddon, version("v1.1.0")}});
+    // The base's is the base alone.
+    CHECK(changes(session.entries()[kBase].plan) == Versions{{kBase, version("v1.1.0")}});
+
+    REQUIRE(requestOffer(session, kAddon));
+    install(session);
+    for (const std::size_t mod : {kBase, kApp, kAddon}) {
+        CHECK(session.entries()[mod].installed == version("v1.1.0"));
+        CHECK(session.entries()[mod].restartPending);
+    }
+}
+
+TEST_CASE("an offer that needs a version that is not published is blocked, and not brought up") {
+    Session session = trioOnReleases();
+
+    SUBCASE("the base it needs is published") {
+        check(session, {release(kBase, "v1.1.0"), release(kApp, "v1.1.0", {need(kBase, ">=v1.1.0")})});
+        CHECK(session.entries()[kApp].blocked.empty());
+        CHECK(session.startupOffers() == Mods{kBase, kApp});
+    }
+    SUBCASE("the base it needs is not") {
+        check(session, {release(kApp, "v1.1.0", {need(kBase, ">=v1.1.0")})});
+        CHECK(offered(session, kApp) == version("v1.1.0"));
+        CHECK(session.entries()[kApp].blocked == "App v1.1.0 needs Base v1.1.0 or later, and no such version is available.");
+        CHECK(session.entries()[kApp].plan.changes.empty());
+        CHECK(session.startupOffers().empty());
+        CHECK_FALSE(requestOffer(session, kApp));
+    }
+}
+
+TEST_CASE("the startup offers are installed as one set") {
+    Session session = trioOnReleases();
+    session.expectStartupQuestion();
+    check(session, {
+        release(kBase, "v1.1.0"),
+        release(kApp, "v1.1.0", {need(kBase, ">=v1.1.0")}),
+        release(kAddon, "v1.1.0", {need(kApp, ">=v1.1.0")}),
+    });
+    REQUIRE(session.startupQuestion() == Session::StartupQuestion::Due);
+
+    const Planned planned = session.startupPlan();
+
+    REQUIRE(planned.ok());
+    CHECK(changes(planned.plan) == Versions{{kBase, version("v1.1.0")}, {kApp, version("v1.1.0")}, {kAddon, version("v1.1.0")}});
+    REQUIRE(session.request(planned.plan));
+    install(session);
+    CHECK(session.startupOffers().empty());
+}
+
+// The add-on reaches a player only by their own choice.
+TEST_CASE("the game does not bring up a set that installs a mod the player does not have") {
+    Session session(kTrio);
+    session.setInstalled(kBase, has("v1.0.0"));
+    const std::vector<Package> releases = {
+        release(kBase, "v1.0.0"),
+        release(kApp, "v1.1.0", {need(kBase, ">=v1.0.0")}),
+        release(kAddon, "v1.1.0", {need(kApp, ">=v1.1.0")}),
+    };
+
+    SUBCASE("a mod that is installed by default is brought up while it was never there") {
+        check(session, releases);
+        CHECK(session.startupOffers() == Mods{kApp});
+    }
+    SUBCASE("an installed mod whose update needs a mod the player removed is not") {
+        session.setInstalled(kAddon, has("v1.0.0", {need(kApp, ">=v1.0.0")}));
+        session.setPresence(kApp, Presence::Removed);
+        check(session, releases);
+        CHECK(session.startupOffers().empty());
+        // The list still has it, and shows the app as part of the set.
+        CHECK(changes(session.entries()[kAddon].plan) == Versions{{kApp, version("v1.1.0")}, {kAddon, version("v1.1.0")}});
+    }
+}
+
+// --- Going back ---
+
+TEST_CASE("every other published version of a mod can be asked for, newest first") {
+    Session session(kMods);
+    session.setInstalled(kMain, has("v1.1.0"));
+    check(session, {release(kMain, "v1.0.0"), release(kMain, "v1.2.0"), release(kMain, "v1.1.0"), release(kExtra, "v3.0.0")});
+
+    const auto versions = session.versions(kMain);
+
+    REQUIRE(versions.size() == 2);
+    CHECK(versions[0].version == version("v1.2.0"));
+    CHECK(versions[1].version == version("v1.0.0"));
+}
+
+TEST_CASE("going back installs the earlier version, and the version left is not brought up again") {
+    Session session(kMods);
+    session.setInstalled(kMain, has("v1.1.0"));
+    const std::vector<Package> releases = {release(kMain, "v1.0.0"), release(kMain, "v1.1.0")};
+    check(session, releases);
+    const Planned back = session.planFor(releases[0]);
+    REQUIRE(back.ok());
+    CHECK(back.plan.goesBack());
+    REQUIRE(session.request(back.plan));
+
+    const auto declined = install(session);
+
+    CHECK(session.entries()[kMain].installed == version("v1.0.0"));
+    // What to remember: the version that was left.
+    CHECK(declined == Versions{{kMain, version("v1.1.0")}});
+    // It stays in the list, and the game does not bring it up.
+    CHECK(offered(session, kMain) == version("v1.1.0"));
+    CHECK(session.startupOffers().empty());
+
+    SUBCASE("a newer version is brought up") {
+        check(session, {release(kMain, "v1.0.0"), release(kMain, "v1.1.0"), release(kMain, "v1.2.0")});
+        CHECK(session.startupOffers() == Mods{kMain});
+    }
+}
+
+TEST_CASE("an update leaves nothing to remember as declined") {
+    Session session(kMods);
+    session.setInstalled(kMain, has("v1.0.0"));
+    check(session, {release(kMain, "v1.1.0")});
+    REQUIRE(requestOffer(session, kMain));
+
+    CHECK(install(session).empty());
+}
+
+TEST_CASE("going back with a mod takes the mods that need the newer version back with it") {
+    Session session(kTrio);
+    session.setInstalled(kBase, has("v1.1.0"));
+    session.setInstalled(kApp, has("v1.1.0", {need(kBase, ">=v1.1.0")}));
+    session.setInstalled(kAddon, has("v1.1.0", {need(kApp, ">=v1.1.0")}));
+    std::vector<Package> releases = trioReleases();
+    releases.push_back(release(kBase, "v1.1.0"));
+    releases.push_back(release(kApp, "v1.1.0", {need(kBase, ">=v1.1.0")}));
+    releases.push_back(release(kAddon, "v1.1.0", {need(kApp, ">=v1.1.0")}));
+    check(session, releases);
+
+    const Planned back = session.planFor(releases[1]);
+
+    REQUIRE(back.ok());
+    CHECK(changes(back.plan) == Versions{{kApp, version("v1.0.0")}, {kAddon, version("v1.0.0")}});
+    REQUIRE(session.request(back.plan));
+    CHECK(install(session) == Versions{{kApp, version("v1.1.0")}, {kAddon, version("v1.1.0")}});
+    CHECK(session.entries()[kBase].installed == version("v1.1.0"));
+}
+
+// --- Betas ---
+
+TEST_CASE("betas are offered only while betas are on") {
+    Session session = trioOnReleases();
+
+    SUBCASE("off: the beta set is not offered, even when it was read") {
+        check(session, trioReleases(), trioBetas());
+        for (const std::size_t mod : {kBase, kApp, kAddon}) CHECK_FALSE(offered(session, mod));
+        CHECK(session.versions(kApp).empty());
+    }
+    SUBCASE("on: every mod's beta is offered") {
+        session.setBetas(true);
+        check(session, trioReleases(), trioBetas());
+        for (const std::size_t mod : {kBase, kApp, kAddon}) CHECK(offered(session, mod) == version("v1.0.1-beta.57"));
+    }
+    SUBCASE("turned on after the check: what was read is offered at once") {
+        check(session, trioReleases(), trioBetas());
+        session.setBetas(true);
+        CHECK(offered(session, kApp) == version("v1.0.1-beta.57"));
+    }
+}
+
+TEST_CASE("with betas on, the installed mods are updated to the beta set together") {
+    Session session = trioOnReleases();
+    session.setBetas(true);
+    session.expectStartupQuestion();
+    check(session, trioReleases(), trioBetas());
+
+    // A beta needs the others from its own build, so one mod's beta is a set.
+    CHECK(changes(session.entries()[kApp].plan) == Versions{{kBase, version("v1.0.1-beta.57")}, {kApp, version("v1.0.1-beta.57")}});
+
+    REQUIRE(session.startupQuestion() == Session::StartupQuestion::Due);
+    const Planned planned = session.startupPlan();
+    REQUIRE(planned.ok());
+    REQUIRE(session.request(planned.plan));
+    install(session);
+    for (const std::size_t mod : {kBase, kApp, kAddon}) {
+        CHECK(session.entries()[mod].installed == version("v1.0.1-beta.57"));
+    }
+
+    SUBCASE("and to the next beta set after it") {
+        check(session, trioReleases(), trioBetas("58"));
+        CHECK(session.startupOffers() == Mods{kBase, kApp, kAddon});
+        CHECK(offered(session, kAddon) == version("v1.0.1-beta.58"));
+    }
+    SUBCASE("the same beta set offers nothing") {
+        check(session, trioReleases(), trioBetas());
+        CHECK(session.startupOffers().empty());
+    }
+}
+
+TEST_CASE("the beta set does not add a mod the player has not installed") {
+    Session session(kTrio);
+    session.setInstalled(kBase, has("v1.0.0"));
+    session.setInstalled(kApp, has("v1.0.0", {need(kBase, ">=v1.0.0")}));
+    session.setBetas(true);
+    check(session, trioReleases(), trioBetas());
+
+    CHECK(session.startupOffers() == Mods{kBase, kApp});
+    const Planned planned = session.startupPlan();
+    REQUIRE(planned.ok());
+    CHECK(planned.plan.changeOf(kAddon) == nullptr);
+    // It is in the list for the player to ask for.
+    CHECK(offered(session, kAddon) == version("v1.0.1-beta.57"));
+}
+
+TEST_CASE("a release that is newer than the beta set is offered while betas are on") {
+    Session session = trioOnReleases();
+    session.setBetas(true);
+    std::vector<Package> releases = trioReleases();
+    releases.push_back(release(kBase, "v1.0.1"));
+
+    check(session, releases, trioBetas());
+
+    CHECK(offered(session, kBase) == version("v1.0.1"));
+    CHECK(session.entries()[kBase].offer->source == Package::Source::Release);
+}
+
+// Betas are on and their list did not arrive, or could not be used.
+TEST_CASE("without a beta list the releases stand alone, and nothing goes back") {
+    Session session(kTrio);
+    session.setInstalled(kBase, has("v1.0.1-beta.57"));
+    session.setInstalled(kApp, has("v1.0.1-beta.57", {need(kBase, ">=v1.0.1-beta.57")}));
+    session.setBetas(true);
+    session.expectStartupQuestion();
+
+    check(session, trioReleases(), std::nullopt);
+
+    CHECK(session.check() == Session::Check::Done);
+    CHECK_FALSE(offered(session, kBase));
+    CHECK_FALSE(offered(session, kApp));
+    CHECK(session.startupQuestion() == Session::StartupQuestion::None);
+
+    SUBCASE("a release that is newer than the installed beta is still offered") {
+        std::vector<Package> releases = trioReleases();
+        releases.push_back(release(kBase, "v1.0.1"));
+        check(session, releases, std::nullopt);
+        CHECK(offered(session, kBase) == version("v1.0.1"));
+    }
+}
+
+TEST_CASE("turning betas off offers the way back to the newest releases") {
+    Session session(kTrio);
+    session.setInstalled(kBase, has("v1.0.1-beta.57"));
+    session.setInstalled(kApp, has("v1.0.1-beta.57", {need(kBase, ">=v1.0.1-beta.57")}));
+    session.setInstalled(kAddon, has("v1.0.1-beta.57", {need(kApp, ">=v1.0.1-beta.57")}));
+    session.setBetas(true);
+    check(session, trioReleases(), trioBetas());
+    REQUIRE(session.startupOffers().empty());
+
+    session.setBetas(false);
+    session.expectStartupQuestion();
+
+    for (const std::size_t mod : {kBase, kApp, kAddon}) CHECK(offered(session, mod) == version("v1.0.0"));
+    // The base's way back takes the app, and the app's the add-on: each needs
+    // the beta of the one before.
+    CHECK(changes(session.entries()[kBase].plan) == Versions{{kBase, version("v1.0.0")}, {kApp, version("v1.0.0")}, {kAddon, version("v1.0.0")}});
+    CHECK(changes(session.entries()[kAddon].plan) == Versions{{kAddon, version("v1.0.0")}});
+
+    REQUIRE(session.startupQuestion() == Session::StartupQuestion::Due);
+    const Planned planned = session.startupPlan();
+    REQUIRE(planned.ok());
+    CHECK(planned.plan.goesBack());
+    REQUIRE(session.request(planned.plan));
+    const auto declined = install(session);
+
+    for (const std::size_t mod : {kBase, kApp, kAddon}) CHECK(session.entries()[mod].installed == version("v1.0.0"));
+    CHECK(declined.size() == 3);
+    CHECK(session.startupOffers().empty());
+}
+
+TEST_CASE("declining the way back keeps the beta and stops the question") {
+    Session session(kMods);
+    session.setInstalled(kMain, has("v1.0.1-beta.57"));
+    check(session, {release(kMain, "v1.0.0")});
+    REQUIRE(session.startupOffers() == Mods{kMain});
+
+    const auto declined = session.declineStartupOffers();
+
+    CHECK(declined == Versions{{kMain, version("v1.0.0")}});
+    CHECK(session.startupOffers().empty());
+    CHECK(offered(session, kMain) == version("v1.0.0"));
+}
+
+TEST_CASE("a mod with no release keeps its beta when betas are turned off") {
+    Session session(kTrio);
+    session.setInstalled(kBase, has("v1.0.1-beta.57"));
+    session.setInstalled(kApp, has("v1.0.1-beta.57", {need(kBase, ">=v1.0.1-beta.57")}));
+    session.setInstalled(kAddon, has("v0.1.0-beta.57", {need(kApp, ">=v1.0.1-beta.57")}));
+    // The add-on was never released.
+    const std::vector<Package> releases = {release(kBase, "v1.0.0"), release(kApp, "v1.0.0", {need(kBase, ">=v1.0.0")})};
+
+    check(session, releases);
+
+    CHECK_FALSE(offered(session, kAddon));
+
+    SUBCASE("a mod it needs cannot go back under it") {
+        CHECK(offered(session, kApp) == version("v1.0.0"));
+        CHECK(
+            session.entries()[kApp].blocked
+            == "Addon v0.1.0-beta.57 needs App v1.0.1-beta.57 or later, and no earlier version of Addon works with "
+               "App v1.0.0. Uninstall Addon in Geode first."
+        );
+        CHECK(session.startupOffers().empty());
+    }
+    SUBCASE("once it is uninstalled, the others go back") {
+        session.setInstalled(kAddon, std::nullopt);
+        CHECK(session.entries()[kApp].blocked.empty());
+        CHECK(session.startupOffers() == Mods{kBase, kApp});
+    }
+}
+
+TEST_CASE("a release replaces the beta that led to it") {
+    Session session(kMods);
+    session.setInstalled(kMain, has("v1.1.0-beta.57"));
+
+    SUBCASE("betas off") {
+        check(session, {release(kMain, "v1.0.0"), release(kMain, "v1.1.0")});
+        CHECK(offered(session, kMain) == version("v1.1.0"));
+    }
+    SUBCASE("betas on") {
+        session.setBetas(true);
+        check(session, {release(kMain, "v1.0.0"), release(kMain, "v1.1.0")}, std::vector<Package>{beta(kMain, "v1.1.0-beta.57")});
+        CHECK(offered(session, kMain) == version("v1.1.0"));
+    }
+}
+
+TEST_CASE("the set that is running keeps its packages when betas are switched") {
+    Session session(kMods);
+    session.setBetas(true);
+    check(session, {release(kMain, "v1.0.0")}, std::vector<Package>{beta(kMain, "v1.0.1-beta.57")});
+    REQUIRE(requestOffer(session, kMain));
+    const auto next = session.startNext();
+    REQUIRE(next.has_value());
+
+    session.setBetas(false);
+
+    REQUIRE(session.entries()[kMain].target.has_value());
+    CHECK(session.entries()[kMain].target->version == version("v1.0.1-beta.57"));
+    session.finishDownload(std::nullopt);
+    session.finishSet(std::nullopt);
+    CHECK(session.entries()[kMain].installed == version("v1.0.1-beta.57"));
 }

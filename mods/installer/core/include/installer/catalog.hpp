@@ -8,6 +8,11 @@ namespace installer {
 // The repository whose releases hold the packages.
 inline constexpr std::string_view kRepository = "TheLunchTrae/engram";
 
+// The site that holds the betas: the newest build of every mod from the main
+// branch, published by the repository's Build workflow. It is asked only while
+// betas are on.
+inline constexpr std::string_view kBetaSite = "https://engram.traejks.dev";
+
 // One mod the installer looks after.
 struct ManagedMod {
     // The mod's directory in mods/. A release of the mod has the tag

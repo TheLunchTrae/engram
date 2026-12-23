@@ -7,7 +7,7 @@
 	"name": "Engram Installer",
 	"version": "v0.2.0",
 	"developer": "TheLunchTrae",
-	"description": "Installs Engram and keeps it up to date",
+	"description": "Installs the Engram mods and keeps their versions together",
 	"tags": ["utility", "online"],
 	"links": {
 		"source": "https://github.com/TheLunchTrae/engram"
@@ -19,13 +19,13 @@
 		"check-at-startup": {
 			"type": "bool",
 			"name": "Check for updates when the game starts",
-			"description": "Asks GitHub for the list of Engram releases each time the game starts, and offers what is new on the main menu. With this off, nothing is asked until you open the installer.",
+			"description": "Asks GitHub for the list of Engram releases each time the game starts, and offers what is new on the main menu. With betas on, it also asks engram.traejks.dev for the latest beta. With this off, nothing is asked until you open the installer.",
 			"default": true
 		},
-		"prereleases": {
+		"betas": {
 			"type": "bool",
-			"name": "Offer prereleases",
-			"description": "Also offers test versions, such as v1.2.0-beta.1. They may be less stable.",
+			"name": "Install betas",
+			"description": "Offers the latest build of the mods' main branch, such as v0.2.1-beta.57, and updates the mods you have to it together, this installer included. Betas come from engram.traejks.dev, and may be less stable than a release. Turn this off to be offered the latest releases again.",
 			"default": false
 		}
 	}

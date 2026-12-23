@@ -6,7 +6,7 @@ To watch what is recorded, open `levels/<level key>/attempts.jsonl` in the mod's
 
 ## Loading
 
-- Engram loads without an error in Geode's mod list, with `geode.node-ids` installed.
+- Engram loads without an error in Geode's mod list, with `geode.node-ids` and the Engram Installer installed.
 - Entering and leaving a level with tracking off creates no file under `levels/`, and no `levels.json`.
 
 ## Buttons and panel
@@ -214,31 +214,80 @@ These checks need Engram Lab installed, a tracked level, practice mode, and **Cl
 
 ## Installer
 
-These need published releases to read: at least one of Engram and one of the installer. To see an update offered, install a package with a lower version than the newest release, for example a test build made before the version was raised.
+These need published releases to read: at least one of each mod, released in the order installer, Engram, lab. To see an update offered, install packages with lower versions than the newest releases, for example a test build made before the versions were raised. A test build's packages require each other, so install the three of one build together.
 
 ### Loading and the button
 
 - With only `thelunchtrae.engram-installer.geode` and `geode.node-ids` in `geode/mods`, the installer loads without an error in Geode's mod list.
 - The main menu shows the round **E** button in the bottom row. The row still lays out, also with other mods that add buttons to it.
-- The button opens the list. The list shows a row for Engram and a row for the installer, each with its installed version or **Not installed**, and no text overlaps or leaves the window. The window fits on screen, also in a 4:3 window.
+- The button opens the list. The list shows a row for Engram, the installer and Engram Lab, each with its installed version or **Not installed**. The name and the buttons share the upper line of a row, and the status has the lower line to itself. No text overlaps or leaves the window, also with a long status such as a failure. The window fits on screen, also in a 4:3 window.
 - In a level, in the pause menu and on the level page, the installer adds nothing.
+
+### Engram requires the installer
+
+- With Engram's package in `geode/mods` and no package of the installer, Engram does not load: its button is not on the level page. The main menu shows Geode's notification that there were errors, and Geode's mod list shows Engram with a problem titled **Missing dependencies** that asks to install the Engram Installer. With the lab installed too, the lab has the same kind of problem, naming Engram.
+- After putting the installer's package in the folder and restarting, Engram and the lab load, and Geode reports no problem.
+- **Disable** on Geode's page for the installer names Engram, and the lab when it is installed, as mods that will fail to load, and asks first. After **Yes** and a restart, Engram does not load, and its problem asks to enable the installer. After enabling it there and restarting, Engram loads.
+- With an installer older than Engram requires, Engram does not load and its problem asks to update the installer. The installer itself loads, its list offers its own update, and after **Update** and a restart Engram loads.
+- With the installer's package replaced by a file that is not a package, such as an empty file with the same name, neither the installer nor Engram loads. After replacing the file with the installer's package from the latest release and restarting, both load.
 
 ### First install
 
 - With Engram not installed, the main menu asks within a few seconds whether to install it, naming Engram and its newest version. The question fits on screen.
 - **Install** opens the list. Engram's row counts up a download percentage, then says that the version is installed and asks for a restart. **Restart** appears.
-- `geode/mods` then holds `thelunchtrae.engram.geode`, and no file whose name ends in `.part`.
+- `geode/mods` then holds `thelunchtrae.engram.geode`, and no file whose name ends in `.part` or `.old`.
 - **Restart** restarts the game. Engram is in Geode's mod list at the version that was offered, and works.
 - Starting the game and entering a level before the answer arrives shows no question in the level. The question appears on the main menu after leaving the level.
+- With an installer older than the newest Engram requires: the question lists Engram and the installer's update together, and after **Install** and a restart both are at the new versions and Engram loads.
 
 ### Updates
 
 - With an older Engram installed, the main menu offers the newer version and names the installed one. After **Install** and a restart, Geode's mod list shows the newer version.
 - With an older installer installed, the installer is offered the same way. After a restart, Geode's mod list shows the newer installer, and it still works.
 - With both offered at once, the question lists both, and the list downloads one after the other.
-- With everything up to date, the main menu asks nothing, and the list shows each version as installed with no button.
-- During a download, the percentage in the mod's row counts up, and the buttons of the other rows can be selected.
+- With everything up to date, the main menu asks nothing, and the list shows each version as installed with no **Update** button.
 - Closing the list during a download and opening it again shows the download still running or finished.
+
+### Sets
+
+Use a release of Engram that requires a newer installer than the one installed, or a release of the lab that requires a newer Engram.
+
+- **Update** in the row of the mod that requires the other one asks first. The question lists both changes, each with the version it replaces, and fits on screen. **Cancel** changes nothing.
+- After **Install**, both rows show where they are: waiting to download, a percentage, then downloaded and waiting for the rest. No row has a button until the set has ended. Then both rows say that the version is installed and ask for a restart.
+- After a restart, Geode's mod list shows both new versions and reports no problem.
+- **Update** in the row of a mod that nothing else has to change with installs it without asking first.
+- **A failure in the middle**: cut the connection while the second package downloads. Both rows say that the version could not be installed, one with the reason and the other naming the package that failed. The packages in `geode/mods` are the ones from before, with unchanged dates, and the folder has no `.part` or `.old` file. With the connection back, **Try again** asks first again and installs both.
+- **An uninstall in the middle**: select **Uninstall** on Geode's page for one of the two mods while the set downloads. The row of the uninstalled mod says that it was uninstalled while it downloaded, and the other row says that nothing was installed. `geode/mods` holds no package of the uninstalled mod and the unchanged package of the other.
+
+### Going back
+
+Use a mod with two or more releases.
+
+- A row has a **Versions** button when the mod has a version to install other than the one its other button installs. A mod with nothing else published has none.
+- **Versions** opens the mod's versions on top of the list: newest first, each named **Release** or **Beta**, without the installed version. An earlier version has **Go back**, a later one **Update**, and a mod that is not installed has **Install**. With more than five versions, **Older** and **Newer** turn the pages, and the page number is right.
+- **Go back** asks first. The question names the mod, the version it goes back from and to, and warns that an earlier version may not read everything a newer one saved. After **Install**, the list of versions closes and the list shows the download.
+- After a restart, Geode's mod list shows the earlier version. The main menu does not ask about the version that was left, also after another restart. The installer's list still offers it with **Update**.
+- After a newer release than the one that was left is published, the main menu asks again.
+- With a lab installed that requires the newer Engram: **Go back** on an earlier Engram lists both mods in its question, and after a restart both are at the earlier versions and load.
+- With a lab installed that requires the newer Engram and has no earlier release: **Go back** on an earlier Engram shows a message that the lab has no earlier version that works and says to uninstall the lab first. Nothing is downloaded.
+- After going back with Engram, the levels that were tracked are still tracked, and their attempts and click statistics are in the panel.
+
+### Betas
+
+These need a beta set on the beta site, which a push to `main` publishes.
+
+- `https://engram.traejks.dev/beta.json` in a browser shows the list: the commit at the tip of `main`, and each mod with a version that ends in `-beta.` and a number. `https://engram.traejks.dev/beta/<commit>/thelunchtrae.engram.geode`, with the commit from the list, downloads a package.
+- **Install betas** is in the installer's settings in Geode's mod list, and is off after a first install.
+- With the setting off, the list offers releases only, also right after a new beta set is published.
+- After turning the setting on and closing Geode's pages, the installer's list shows the beta as available for each installed mod, without a restart of the game. A mod that is not installed shows the beta as available too, and the main menu does not ask about it.
+- At the next start, the main menu's question lists every installed mod with its beta, the installer included, and no mod that is not installed. After **Install**, the rows download one after the other, and after a restart Geode's mod list shows the beta versions and reports no problem. Engram, the lab and the installer work.
+- **Update** in one row while the others are still on releases asks first and lists the betas of the mods that mod requires.
+- After another push to `main` is published, the next start offers the newer set.
+- **Without the beta site**: add a line to the `hosts` file that points `engram.traejks.dev` at `127.0.0.1`. With the setting on, **Check again** leaves a note in the list that the betas could not be read, and the list still shows the releases and offers no step back. With the setting off, **Check again** shows no such note. Remove the line afterwards.
+- After turning the setting off, the installer's list shows each mod that has a beta with its latest release and a **Go back** button, without a restart of the game.
+- At the next start, the main menu asks whether to go back to the releases, lists every mod that goes back, and has the warning about saved data. **Not now** keeps the betas, and the question does not come again. **Install** and a restart put the releases back, and Geode reports no problem.
+- With the setting off and a beta of a mod that has no release: the mod's row says that there is no release to go back to and has no **Go back** button. **Go back** in the row of a mod it requires shows a message that says to uninstall that mod first.
+- After going back from the betas to the releases, the levels that were tracked are still tracked, and their attempts and click statistics are in the panel.
 
 ### Disabling and uninstalling in Geode
 
@@ -256,13 +305,15 @@ These need published releases to read: at least one of Engram and one of the ins
 - In safe mode, Engram and the installer are in Geode's mod list and can be disabled and uninstalled there.
 - After uninstalling Engram in safe mode and starting the game normally, the main menu does not ask about Engram.
 - After disabling Engram in safe mode and starting the game normally, the list says that Engram is disabled.
+- After uninstalling the installer in safe mode and starting the game normally, Engram does not load, and Geode's mod list says why. After putting the installer's package back and restarting, Engram loads with its data unchanged.
 
 ### A second package
 
-- With the installer's package in `geode/mods` under another file name, such as `thelunchtrae.engram-installer (1).geode`, an update of the installer leaves one package of it in the folder, under that same file name, and no file whose name ends in `.part`. After a restart, Geode's mod list shows the newer version and reports no problem.
+- With the installer's package in `geode/mods` under another file name, such as `thelunchtrae.engram-installer (1).geode`, an update of the installer leaves one package of it in the folder, under that same file name, and no file whose name ends in `.part` or `.old`. After a restart, Geode's mod list shows the newer version and reports no problem.
 - With Engram not installed when the game starts: after installing an older Engram package with Geode's button for installing a mod from a file, from a folder other than `geode/mods`, keeping the file when Geode asks, and selecting **Update** in the installer's list in the same run, the file in that other folder is unchanged and has no `.part` file next to it. After a restart, Geode's mod list shows the newer version.
 - With Engram's package in `geode/mods` under another file name, such as `thelunchtrae.engram (1).geode`: after replacing Engram with an older package through Geode's button for installing a mod from a file, and selecting **Update** in the installer's list in the same run, `geode/mods` holds one package of Engram. After a restart, Geode's mod list shows the newer version and reports no problem.
 - With Engram's package replaced by a file that is not a package, such as an empty file named `thelunchtrae.engram.geode`, the main menu offers Engram, and installing it and restarting loads Engram.
+- With a file named `thelunchtrae.engram.geode.part` or `thelunchtrae.engram.geode.old` in `geode/mods` when the game starts, the file is gone once the main menu shows, and Engram loads as before.
 
 ### Declining
 
@@ -278,14 +329,26 @@ These need published releases to read: at least one of Engram and one of the ins
 ### Settings
 
 - With **Check for updates when the game starts** off, the main menu asks nothing, also when a newer release is out. Opening the list checks and finds it.
-- With **Offer prereleases** off, a release with a suffix such as `-beta.1` is not offered. With it on, **Check again** offers it.
+- With **Check for updates when the game starts** off and no check made yet, turning **Install betas** on or off makes no request. Opening the list checks.
 
 ### The lab
 
-- With the installer and Engram installed and the lab not: the main menu does not offer the lab, at the first start and at later ones. The installer's list shows **Engram Lab** as not installed with an **Install** button.
+- With the installer and Engram installed and the lab not: the main menu does not offer the lab, at the first start and at later ones, with **Install betas** on and off. The installer's list shows **Engram Lab** as not installed with an **Install** button.
 - After **Install** and a restart, the lab is in Geode's mod list. A newer release of the lab is then offered on the main menu like any update.
+- With neither Engram nor the lab installed, **Install** in the lab's row asks first and lists Engram and the lab. After **Install** and a restart, both load.
 
 ### Releases
 
 - The release of each mod on GitHub has the tag `<mod>-<version>`, the mod's name and version as its title, the mod's package, and the changelog section as its text.
-- The latest-release link leads to the installer's newest full release, also right after a release of Engram.
+- The text of a release of Engram ends with a **Requires** heading and a line that names the installer's ID and a requirement. A release of the lab has one that names Engram's ID. A release of the installer has no such heading.
+- A release run for Engram while the installer has no release that meets Engram's requirement fails, names the installer, and tags nothing.
+- The latest-release link leads to the installer's newest release, also right after a release of Engram.
+
+### Publishing betas
+
+These are checked on GitHub, not in the game.
+
+- A push to `main` starts a `Build` run whose **Publish betas** job succeeds. The beta site's list then names that push's commit.
+- A pull request's `Build` run has the **Beta set** job and skips **Publish betas**. The site is unchanged.
+- Running an earlier `Build` run of `main` again skips **Publish betas**, with a notice that `main` has moved on. The site is unchanged.
+- A release run has neither job, and its packages have versions without a suffix.

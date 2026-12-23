@@ -4,12 +4,14 @@
 
 #include <Geode/loader/Dirs.hpp>
 #include <Geode/loader/ModMetadata.hpp>
+#include <Geode/loader/SettingV3.hpp>
+#include <Geode/ui/Notification.hpp>
 #include <Geode/ui/Popup.hpp>
 #include <Geode/utils/crypto.hpp>
 #include <Geode/utils/file.hpp>
 
 #include <installer/catalog.hpp>
-#include <installer/releases.hpp>
+#include <installer/packages.hpp>
 #include <installer/text.hpp>
 
 #include <asp/fs/fs.hpp>
@@ -24,6 +26,9 @@ using namespace geode::prelude;
 namespace installer::gd {
 
 namespace {
+
+constexpr const char* kTitle = "Engram Installer";
+constexpr const char* kBetasSetting = "betas";
 
 // GitHub refuses a request that names no client.
 std::string userAgent() {
@@ -59,9 +64,53 @@ void save(const std::string& key, const std::string& value) {
     }
 }
 
+void rememberDeclined(const std::vector<std::pair<std::size_t, Version>>& declined) {
+    for (const auto& [mod, version] : declined) save(declinedKey(catalog()[mod]), version.toString());
+}
+
 // The Geode and the game that a version is found to fit or not to fit.
 std::string platform() {
     return fmt::format("{} {}", Loader::get()->getVersion().toVString(), Loader::get()->getGameVersion());
+}
+
+// What a package requires of the other mods the installer looks after, as
+// its own mod.json says. Geode writes a requirement as ">=<version>" or "*",
+// which is what a Requirement reads. Nothing when one cannot be read.
+std::optional<std::vector<Need>> needsOf(const ModMetadata& metadata) {
+    const auto mods = catalog();
+    std::vector<Need> needs;
+    for (const auto& dependency : metadata.getDependencies()) {
+        // Geode loads a mod without a dependency that is not required.
+        if (!dependency.isRequired()) continue;
+        for (std::size_t mod = 0; mod < mods.size(); ++mod) {
+            if (mods[mod].id != dependency.getID()) continue;
+            const auto requirement = Requirement::parse(dependency.getVersion().toString());
+            if (!requirement) return std::nullopt;
+            needs.push_back({mod, *requirement});
+        }
+    }
+    return needs;
+}
+
+// A file of the mod's in the mods folder that the game does not load: Geode
+// loads only files whose name ends in .geode.
+asp::fs::Path besidePackages(const ManagedMod& mod, const char* ending) {
+    return dirs::getModsDir() / fmt::format("{}.geode{}", mod.id, ending);
+}
+
+// The file a package of the mod goes to. It replaces the one Geode loaded
+// the mod from, whatever its file name, so that the folder never holds two
+// packages of one mod. Only a package that is there, in the mods folder, is
+// replaced: for a mod that Geode installed from a file since the game
+// started, Geode reports a file elsewhere, or one it deleted, and not its
+// copy in the folder.
+asp::fs::Path packageFile(const ManagedMod& mod) {
+    const asp::fs::Path mods = dirs::getModsDir();
+    if (auto* loaded = Loader::get()->getInstalledMod(mod.id)) {
+        const asp::fs::Path from = loaded->getPackagePath();
+        if (const auto folder = from.parent(); from.exists() && folder && folder->equivalent(mods)) return from;
+    }
+    return mods / fmt::format("{}.geode", mod.id);
 }
 
 } // namespace
@@ -84,8 +133,20 @@ Installer::Installer() : m_session(catalog()) {
         m_session.setDeclined(mod, Version::parse(saved(declinedKey(mods[mod]))));
         m_session.setUnfit(mod, Version::parse(saved(unfitKey(mods[mod]))));
         m_session.setPresence(mod, parsePresence(saved(presenceKey(mods[mod]))));
+        // What a set left behind when the game ended in the middle of it.
+        (void)asp::fs::remove(besidePackages(mods[mod], ".part"));
+        (void)asp::fs::remove(besidePackages(mods[mod], ".old"));
     }
+    m_session.setBetas(Mod::get()->getSettingValue<bool>(kBetasSetting));
     this->readGeode();
+
+    listenForSettingChanges<bool>(kBetasSetting, [](bool on) {
+        auto& self = Installer::get();
+        self.m_session.setBetas(on);
+        // The lists are read again for the new setting, unless nothing was
+        // asked yet: then the first check reads them.
+        if (self.m_session.check() != Session::Check::NotRun) self.check();
+    });
 }
 
 void Installer::readGeode() {
@@ -100,7 +161,8 @@ void Installer::readGeode() {
             // replaces it.
             m_session.setUnreadable(mod);
         } else {
-            m_session.setInstalled(mod, Installed{*version, found->isOrWillBeEnabled()});
+            auto needs = needsOf(found->getMetadata()).value_or(std::vector<Need>());
+            m_session.setInstalled(mod, Installed{*version, found->isOrWillBeEnabled(), std::move(needs)});
         }
         save(presenceKey(mods[mod]), std::string(presenceName(m_session.presence(mod))));
     }
@@ -116,25 +178,31 @@ void Installer::checkAtStartup() {
 
 void Installer::check() {
     this->readGeode();
-    m_session.setAllowPrereleases(Mod::get()->getSettingValue<bool>("prereleases"));
-    if (!m_session.beginCheck()) return;
+    const bool betas = Mod::get()->getSettingValue<bool>(kBetasSetting);
+    m_session.setBetas(betas);
+    if (!m_session.beginCheck()) {
+        m_checkAgain = true;
+        return;
+    }
+    m_checkAgain = false;
     m_checkError.clear();
+    m_betaError.clear();
 
     auto request = web::WebRequest();
     request.userAgent(userAgent());
     request.header("Accept", "application/vnd.github+json");
     request.header("X-GitHub-Api-Version", "2022-11-28");
     request.timeout(asp::Duration::fromSecs(30));
-    m_checkTask.spawn(request.get(releaseListUrl()), [this](web::WebResponse response) {
-        this->onChecked(response);
+    m_checkTask.spawn(request.get(releaseListUrl()), [this, betas](web::WebResponse response) {
+        this->onReleasesRead(response, betas);
     });
 }
 
-void Installer::onChecked(const web::WebResponse& response) {
-    std::optional<std::vector<Release>> releases;
+void Installer::onReleasesRead(const web::WebResponse& response, bool betas) {
+    std::optional<std::vector<Package>> releases;
     try {
         if (!response.ok()) {
-            m_checkError = requestErrorText(response.code());
+            m_checkError = requestErrorText(Package::Source::Release, response.code());
             log::warn("The list of releases was not read: status {}, {}", response.code(), response.errorMessage());
         } else if (const auto body = response.string(); body.isOk()) {
             releases = parseReleases(body.unwrap(), catalog());
@@ -148,7 +216,46 @@ void Installer::onChecked(const web::WebResponse& response) {
         m_checkError = "GitHub's answer could not be read.";
         log::error("Reading the list of releases failed: {}", error.what());
     }
-    m_session.finishCheck(std::move(releases));
+    if (!releases || !betas) {
+        this->finishCheck(std::move(releases), std::nullopt);
+        return;
+    }
+
+    // The beta site is asked only while betas are on.
+    auto request = web::WebRequest();
+    request.userAgent(userAgent());
+    request.timeout(asp::Duration::fromSecs(30));
+    m_betaTask.spawn(request.get(betaListUrl()), [this, found = std::move(*releases)](web::WebResponse answer) {
+        this->onBetasRead(found, answer);
+    });
+}
+
+void Installer::onBetasRead(std::vector<Package> releases, const web::WebResponse& response) {
+    std::optional<std::vector<Package>> betas;
+    try {
+        if (!response.ok()) {
+            m_betaError = requestErrorText(Package::Source::Beta, response.code());
+            log::warn("The list of betas was not read: status {}, {}", response.code(), response.errorMessage());
+        } else if (const auto body = response.string(); body.isOk()) {
+            betas = parseBetas(body.unwrap(), catalog());
+        }
+        if (response.ok() && !betas) {
+            m_betaError = "The beta site's answer could not be read.";
+            log::warn("The list of betas is not in the form expected");
+        }
+    } catch (const std::exception& error) {
+        betas.reset();
+        m_betaError = "The beta site's answer could not be read.";
+        log::error("Reading the list of betas failed: {}", error.what());
+    }
+    // Without the betas, the releases stand alone.
+    this->finishCheck(std::move(releases), std::move(betas));
+}
+
+void Installer::finishCheck(std::optional<std::vector<Package>> releases, std::optional<std::vector<Package>> betas) {
+    m_session.finishCheck(std::move(releases), std::move(betas));
+    // The next check starts once this answer's own task has ended.
+    if (m_checkAgain) Loader::get()->queueInMainThread([] { Installer::get().check(); });
 }
 
 void Installer::showStartupOffer() {
@@ -159,17 +266,16 @@ void Installer::showStartupOffer() {
     if (text.empty()) return;
 
     createQuickPopup(
-        "Engram Installer", text + "\n\nDownload and install now?", "Not now", "Install", 380.f,
+        kTitle, text + "\n\nDownload and install now?", "Not now", "Install", 400.f,
         [](FLAlertLayer*, bool install) {
             auto& self = Installer::get();
             if (!install) {
-                for (const auto& [mod, version] : self.m_session.declineStartupOffers()) {
-                    self.rememberDeclined(mod, version);
-                }
+                rememberDeclined(self.m_session.declineStartupOffers());
                 return;
             }
-            for (const std::size_t mod : self.m_session.startupOffers()) self.m_session.request(mod);
-            self.startNextDownload();
+            // The set whose every change the question listed.
+            self.readGeode();
+            if (const Planned planned = self.m_session.startupPlan(); planned.ok()) self.start(planned.plan);
             if (auto* popup = InstallerPopup::create()) popup->show();
         }
     );
@@ -179,7 +285,50 @@ void Installer::install(std::size_t mod) {
     // An uninstall in Geode that comes before the request is not one that
     // withdraws it.
     this->readGeode();
-    if (m_session.request(mod)) this->startNextDownload();
+    const Session::Entry& entry = m_session.entries()[mod];
+    if (entry.activity == Session::Activity::Failed) {
+        this->propose(m_session.retryPlan());
+    } else if (!entry.offer) {
+        return;
+    } else if (!entry.blocked.empty()) {
+        this->propose(Planned{{}, entry.blocked});
+    } else {
+        this->propose(Planned{entry.plan, {}});
+    }
+}
+
+void Installer::installVersion(const Package& package) {
+    this->readGeode();
+    this->propose(m_session.planFor(package));
+}
+
+void Installer::propose(const Planned& planned) {
+    if (!planned.ok()) {
+        FLAlertLayer::create(kTitle, planned.problem, "OK")->show();
+        return;
+    }
+    if (planned.plan.changes.empty()) return;
+    if (!asksFirst(planned.plan)) {
+        this->start(planned.plan);
+        return;
+    }
+    createQuickPopup(
+        kTitle, planText(m_session, planned.plan) + "\n\nDownload and install now?", "Cancel", "Install", 400.f,
+        [plan = planned.plan](FLAlertLayer*, bool install) {
+            if (install) Installer::get().start(plan);
+        }
+    );
+}
+
+void Installer::start(const Plan& plan) {
+    this->readGeode();
+    if (!m_session.request(plan)) {
+        // What is installed or published is not what the player saw any
+        // more, or a check is running.
+        Notification::create("Nothing was installed. Look at the list and try again.", NotificationIcon::Warning)->show();
+        return;
+    }
+    this->startNextDownload();
 }
 
 int Installer::downloadPercent() const {
@@ -191,110 +340,165 @@ int Installer::downloadPercent() const {
 void Installer::startNextDownload() {
     const auto next = m_session.startNext();
     if (!next) return;
-    const Session::Entry& entry = m_session.entries()[*next];
-    const Release release = *entry.offer;
 
     m_downloadRequest.emplace();
     m_downloadRequest->userAgent(userAgent());
     m_downloadRequest->timeout(asp::Duration::fromSecs(300));
     m_downloadTask.spawn(
-        m_downloadRequest->get(packageUrl(release, *entry.mod)),
-        [this, mod = *next, release](web::WebResponse response) { this->onDownloaded(mod, release, response); }
+        m_downloadRequest->get(packageUrl(next->package, catalog()[next->mod])),
+        [this, download = *next](web::WebResponse response) { this->onDownloaded(download, response); }
     );
 }
 
-void Installer::onDownloaded(std::size_t mod, const Release& release, const web::WebResponse& response) {
+void Installer::onDownloaded(const Session::Download& download, const web::WebResponse& response) {
     m_downloadRequest.reset();
+    const std::string named = fmt::format("{} {}", catalog()[download.mod].name, download.package.version.toString());
 
     std::optional<std::string> error;
-    bool withdrawn = false;
+    std::vector<Need> needs;
     try {
-        // The player may have uninstalled the mod in Geode since asking for
-        // it. The session then takes the download as withdrawn.
+        // The player may have uninstalled a mod of the set in Geode since
+        // asking for it. The session then takes the set as withdrawn.
         this->readGeode();
-        withdrawn = m_session.downloadWithdrawn();
-        if (!withdrawn) error = this->installPackage(mod, release, response);
+        if (!m_session.withdrawn()) {
+            auto staged = this->stage(download, response);
+            if (staged.isOk()) {
+                needs = std::move(staged).unwrap();
+            } else {
+                error = std::move(staged).unwrapErr();
+            }
+        }
     } catch (const std::exception& thrown) {
-        error = "The package could not be installed.";
-        log::error("Installing {} failed: {}", release.tag, thrown.what());
+        error = "The package could not be checked.";
+        log::error("Checking {} failed: {}", named, thrown.what());
     }
-    if (withdrawn) {
-        log::info("{} was not installed: the mod was uninstalled while it downloaded", release.tag);
-    } else if (error) {
-        log::warn("{} was not installed: {}", release.tag, *error);
-    } else {
-        log::info("Installed {}", release.tag);
-    }
-    m_session.finishDownload(std::move(error));
-    save(presenceKey(catalog()[mod]), std::string(presenceName(m_session.presence(mod))));
+    if (error) log::warn("{} was not installed: {}", named, *error);
+    m_session.finishDownload(std::move(error), std::move(needs));
 
-    // The next download starts once this answer's own task has ended.
-    Loader::get()->queueInMainThread([] { Installer::get().startNextDownload(); });
+    if (!m_session.busy()) {
+        // The set failed, and nothing of it is installed.
+        this->endSet();
+        return;
+    }
+    if (!m_session.readyToInstall()) {
+        // The next download starts once this answer's own task has ended.
+        Loader::get()->queueInMainThread([] { Installer::get().startNextDownload(); });
+        return;
+    }
+
+    std::optional<std::string> placeError;
+    try {
+        this->readGeode();
+        if (!m_session.withdrawn()) placeError = this->placeSet();
+    } catch (const std::exception& thrown) {
+        placeError = "The packages could not be put in the mods folder.";
+        log::error("Installing the set failed: {}", thrown.what());
+    }
+    if (placeError) log::warn("The set was not installed: {}", *placeError);
+    const bool failed = placeError.has_value() || m_session.withdrawn();
+    rememberDeclined(m_session.finishSet(std::move(placeError)));
+    if (!failed) log::info("Installed the set that ends with {}", named);
+    this->endSet();
 }
 
-std::optional<std::string> Installer::installPackage(
-    std::size_t mod, const Release& release, const web::WebResponse& response
-) {
-    const ManagedMod& managed = catalog()[mod];
+Result<std::vector<Need>> Installer::stage(const Session::Download& download, const web::WebResponse& response) {
+    const ManagedMod& managed = catalog()[download.mod];
+    const Package& package = download.package;
 
     if (!response.ok()) {
-        log::warn("The download of {} ended with status {}, {}", release.tag, response.code(), response.errorMessage());
-        return requestErrorText(response.code());
+        log::warn("The download ended with status {}, {}", response.code(), response.errorMessage());
+        return Err(requestErrorText(package.source, response.code()));
     }
     const ByteVector& data = response.data();
-    if (auto problem = downloadProblem(release, data.size(), geode::sha256(data).toString())) return problem;
-
-    // The package replaces the one Geode loaded the mod from, whatever its
-    // file name, so that the folder never holds two packages of one mod.
-    // Only a package that is there, in the mods folder, is replaced: for a
-    // mod that Geode installed from a file since the game started, Geode
-    // reports a file elsewhere, or one it deleted, and not its copy in the
-    // folder.
-    const asp::fs::Path mods = dirs::getModsDir();
-    asp::fs::Path package = mods / fmt::format("{}.geode", managed.id);
-    if (auto* loaded = Loader::get()->getInstalledMod(managed.id)) {
-        const asp::fs::Path from = loaded->getPackagePath();
-        if (const auto folder = from.parent(); from.exists() && folder && folder->equivalent(mods)) package = from;
-    }
-    // Written next to its final place, under a name the game does not load,
-    // so that the package in use is replaced only by one that passed every
-    // check.
-    const asp::fs::Path part(asp::fs::PathView(package.string() + ".part"));
-    if (const auto written = file::writeBinary(part, data); written.isErr()) {
-        log::warn("Writing {} failed: {}", part, written.unwrapErr());
-        (void)asp::fs::remove(part);
-        return "The package could not be written to the mods folder.";
+    if (auto problem = downloadProblem(package, data.size(), geode::sha256(data).toString())) {
+        return Err(std::move(*problem));
     }
 
-    const auto reject = [&part](std::string reason) {
-        (void)asp::fs::remove(part);
-        return std::optional(std::move(reason));
+    // Written into the mods folder under a name the game does not load, so
+    // that a package in use is replaced only by one that passed every check,
+    // and only together with the rest of its set.
+    Staged staged{besidePackages(managed, ".part"), packageFile(managed), besidePackages(managed, ".old")};
+    if (const auto written = file::writeBinary(staged.part, data); written.isErr()) {
+        log::warn("Writing {} failed: {}", staged.part, written.unwrapErr());
+        (void)asp::fs::remove(staged.part);
+        return Err(std::string("The package could not be written to the mods folder."));
+    }
+
+    const auto reject = [&staged](std::string reason) -> Result<std::vector<Need>> {
+        (void)asp::fs::remove(staged.part);
+        return Err(std::move(reason));
     };
 
-    const ModMetadata metadata = ModMetadata::createFromGeodeFile(part);
+    const ModMetadata metadata = ModMetadata::createFromGeodeFile(staged.part);
     if (metadata.hasErrors()) return reject("The package could not be read.");
-    if (auto problem = packageProblem(release, managed, metadata.getID(), metadata.getVersion().toVString())) {
+    if (auto problem = packageProblem(package, managed, metadata.getID(), metadata.getVersion().toVString())) {
         return reject(std::move(*problem));
     }
     if (const auto fits = metadata.checkTargetVersions(); fits.isErr()) {
         // This version cannot load here, so the game stops bringing it up
         // until Geode or the game is another version.
-        m_session.setUnfit(mod, release.version);
-        save(unfitKey(managed), release.version.toString());
-        log::warn("{} does not fit this game: {}", release.tag, fits.unwrapErr());
+        m_session.setUnfit(download.mod, package.version);
+        save(unfitKey(managed), package.version.toString());
+        log::warn("{} {} does not fit this game: {}", managed.name, package.version.toString(), fits.unwrapErr());
         return reject("It is made for another version of the game or of Geode.");
     }
+    auto needs = needsOf(metadata);
+    if (!needs) return reject("What the package requires could not be read.");
 
-    if (const auto renamed = asp::fs::rename(part, package); renamed.isErr()) {
-        log::warn("Replacing {} failed: {}", package, renamed.unwrapErr());
-        return reject("The package in the mods folder could not be replaced.");
-    }
-
-    return std::nullopt;
+    m_staged.push_back(std::move(staged));
+    return Ok(std::move(*needs));
 }
 
-void Installer::rememberDeclined(std::size_t mod, const Version& version) {
-    save(declinedKey(catalog()[mod]), version.toString());
+std::optional<std::string> Installer::placeSet() {
+    // Each package in use is copied aside before it is replaced, and a
+    // rename replaces a file in one step. A set that cannot be put in place
+    // whole is taken out again, so that the folder ends up with the whole
+    // set or with what it had before.
+    std::optional<std::string> error;
+    std::size_t placed = 0;
+    for (; placed < m_staged.size(); ++placed) {
+        const Staged& staged = m_staged[placed];
+        (void)asp::fs::remove(staged.backup);
+        if (staged.package.exists()) {
+            if (const auto kept = asp::fs::copy(staged.package, staged.backup); kept.isErr()) {
+                log::warn("Copying {} failed: {}", staged.package, kept.unwrapErr());
+                error = "A package in the mods folder could not be copied.";
+                break;
+            }
+        }
+        if (const auto renamed = asp::fs::rename(staged.part, staged.package); renamed.isErr()) {
+            log::warn("Replacing {} failed: {}", staged.package, renamed.unwrapErr());
+            error = "A package in the mods folder could not be replaced.";
+            break;
+        }
+    }
+    if (!error) return std::nullopt;
+
+    while (placed > 0) {
+        const Staged& staged = m_staged[--placed];
+        const auto undone = asp::fs::exists(staged.backup) ? asp::fs::rename(staged.backup, staged.package)
+                                                           : asp::fs::remove(staged.package);
+        if (undone.isErr()) log::error("Putting {} back failed: {}", staged.package, undone.unwrapErr());
+    }
+    return error;
+}
+
+void Installer::discardStaged() {
+    for (const Staged& staged : m_staged) {
+        (void)asp::fs::remove(staged.part);
+        (void)asp::fs::remove(staged.backup);
+    }
+    m_staged.clear();
+}
+
+void Installer::endSet() {
+    this->discardStaged();
+    const auto mods = catalog();
+    for (std::size_t mod = 0; mod < mods.size(); ++mod) {
+        save(presenceKey(mods[mod]), std::string(presenceName(m_session.presence(mod))));
+    }
+    // The next check starts once this answer's own task has ended.
+    if (m_checkAgain) Loader::get()->queueInMainThread([] { Installer::get().check(); });
 }
 
 } // namespace installer::gd

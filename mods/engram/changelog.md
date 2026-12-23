@@ -5,6 +5,7 @@
 - Cue helper: in practice mode, a marker line and a tick at killer clicks, fading as the section's pass rate rises.
 - An interface for Engram Lab, and lab timings for the cue helper.
 - The export carries click statistics, cues, lab timings and every click with its song time.
+- Requires the Engram Installer, which installs Engram and keeps its version in step with Engram Lab's.
 
 # v0.1.0
 

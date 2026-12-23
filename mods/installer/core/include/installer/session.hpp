@@ -1,11 +1,11 @@
 #pragma once
 
 #include "installer/catalog.hpp"
-#include "installer/releases.hpp"
+#include "installer/packages.hpp"
+#include "installer/plan.hpp"
 #include "installer/version.hpp"
 
 #include <cstddef>
-#include <deque>
 #include <optional>
 #include <span>
 #include <string>
@@ -32,17 +32,10 @@ enum class Presence {
 std::string_view presenceName(Presence presence);
 Presence parsePresence(std::string_view name);
 
-// What Geode has of a mod.
-struct Installed {
-    Version version;
-    // False when the player disabled the mod in Geode.
-    bool enabled = true;
-};
-
-// What the installer knows and is doing while the game runs: the releases it
-// found, what is installed, and the downloads asked for. It decides and keeps
-// state, and does no input or output: the mod layer fetches the list, downloads
-// and writes the packages, and reports back.
+// What the installer knows and is doing while the game runs: the packages it
+// found, what is installed, and the set it is installing. It decides and keeps
+// state, and does no input or output: the mod layer fetches the lists,
+// downloads and writes the packages, and reports back.
 //
 // A mod is named by its place in the list of mods the session was made with.
 class Session {
@@ -57,11 +50,13 @@ public:
 
     enum class Activity {
         None,
-        // Waiting for the download before it.
+        // In the running set, waiting for the download before it.
         Queued,
         Downloading,
-        // The last try failed. `error` says why, and the offer can be asked
-        // for again.
+        // Downloaded and checked, waiting for the rest of its set.
+        Ready,
+        // The last set this mod was part of failed. `error` says why, and the
+        // set can be asked for again.
         Failed,
     };
 
@@ -85,11 +80,26 @@ public:
         // A package was installed since the game started. The game loads it
         // the next time it starts.
         bool restartPending = false;
-        // The release to install: the newest one that is newer than
-        // `installed` and that the player may get. Nothing when there is none.
-        std::optional<Release> offer;
+        // The package the list offers for the mod: the newest one that is
+        // newer than `installed`, or, with betas off and a beta installed,
+        // the newest release. Nothing when there is none.
+        std::optional<Package> offer;
+        // The set that installs the offer. Without changes when there is no
+        // offer or it is blocked.
+        Plan plan;
+        // Why the offer cannot be installed: a requirement between the mods
+        // that no available package meets. Empty otherwise.
+        std::string blocked;
         Activity activity = Activity::None;
+        // The package of the mod in the set that is running or that failed.
+        std::optional<Package> target;
         std::string error;
+    };
+
+    // One package of the running set to download.
+    struct Download {
+        std::size_t mod = 0;
+        Package package;
     };
 
     explicit Session(std::span<const ManagedMod> mods);
@@ -102,37 +112,54 @@ public:
 
     // What Geode has of the mod, or nothing when it has no package of it. A
     // mod that was installed and is gone counts as removed by the player, and
-    // a download of it that was asked for before is withdrawn. For a package
-    // installed since the game started, Geode still reports what it loaded at
-    // the start, so only `enabled` is taken.
+    // a set it is part of is withdrawn. For a package installed since the
+    // game started, Geode still reports what it loaded at the start, so only
+    // `enabled` is taken.
     void setInstalled(std::size_t mod, std::optional<Installed> installed);
     // Geode has a package of the mod that it cannot read. The mod counts as
     // not installed, so that installing it replaces the package, and not as
     // removed by the player.
     void setUnreadable(std::size_t mod);
-    // The version of the mod that the player turned down: the game does not
-    // bring it up by itself again.
+    // The version of the mod that the player turned down or went back from:
+    // the game does not bring it up by itself again.
     void setDeclined(std::size_t mod, std::optional<Version> version);
     // The version of the mod that does not fit this game. It is not brought
     // up either.
     void setUnfit(std::size_t mod, std::optional<Version> version);
-    // Whether releases with a version suffix are offered.
-    void setAllowPrereleases(bool allow);
+    // Whether betas are on: the beta set is offered next to the releases.
+    // With betas off, a mod that has a beta installed is offered its newest
+    // release, which is a step back.
+    void setBetas(bool on);
+    bool betas() const { return m_betas; }
 
     Check check() const { return m_check; }
-    // Starts a check. False, and nothing changes, while a check is running or
-    // a download is queued or running.
+    // Starts a check. False, and nothing changes, while a check or a set is
+    // running.
     bool beginCheck();
     // Ends the running check with the releases it found, or with nothing when
-    // it failed.
-    void finishCheck(std::optional<std::vector<Release>> releases);
+    // it failed. `betas` is the beta set, or nothing when betas are off or
+    // their list could not be read: the releases then stand alone.
+    void finishCheck(std::optional<std::vector<Package>> releases, std::optional<std::vector<Package>> betas = std::nullopt);
 
     std::span<const Entry> entries() const { return m_entries; }
 
+    // Every package of the mod that may be installed, without the installed
+    // version, newest first.
+    std::vector<Package> versions(std::size_t mod) const;
+
+    // The set that installs `package`.
+    Planned planFor(const Package& package) const;
+    // The set that failed last, worked out again.
+    Planned retryPlan() const;
+
     // The mods whose offers the game brings up by itself: those that are
     // installed, and those that are installed by default and that the player
-    // did not remove, unless the offered version was declined.
+    // did not remove. An offer is left out when its version was declined or
+    // does not fit, when it is blocked, and when its set would install a mod
+    // that is not installed and that the game would not bring up by itself.
     std::vector<std::size_t> startupOffers() const;
+    // The one set that installs every startup offer.
+    Planned startupPlan() const;
     // Declines every startup offer and returns what to remember: each mod and
     // the version declined.
     std::vector<std::pair<std::size_t, Version>> declineStartupOffers();
@@ -144,24 +171,35 @@ public:
     // offers there.
     void dropStartupQuestion();
 
-    // Queues the mod's offer for download. False, and nothing changes, when
-    // the mod has no offer, is queued or downloading already, or a check is
-    // running.
-    bool request(std::size_t mod);
-    // The mod to download now: the first one queued, when nothing is
-    // downloading. It is downloading from then on, until finishDownload.
-    std::optional<std::size_t> startNext();
+    // Starts installing `plan`. False, and nothing changes, when the plan has
+    // no changes, a set or a check is running, or the plan is no longer the
+    // set that installs what it was asked for: what is installed or published
+    // has changed since the player saw it.
+    bool request(const Plan& plan);
+    // The package to download now: the next one of the running set, when
+    // nothing is downloading. It is downloading from then on, until
+    // finishDownload.
+    std::optional<Download> startNext();
     // The mod that is downloading.
     std::optional<std::size_t> downloading() const { return m_downloading; }
-    // The player uninstalled the downloading mod since it was asked for. Its
-    // package is not to be installed: finishDownload takes that as the error.
-    bool downloadWithdrawn() const { return m_withdrawn; }
-    // Ends the running download: installed when `error` is nothing, failed
-    // with that reason otherwise.
-    void finishDownload(std::optional<std::string> error);
+    // The player uninstalled a mod of the running set since it was asked
+    // for. Nothing of the set is to be installed: finishDownload and
+    // finishSet take that as the error.
+    bool withdrawn() const { return m_withdrawn; }
+    // Ends the running download. With `error`, the whole set fails with that
+    // reason. Otherwise `needs` is what the downloaded package's own mod.json
+    // needs of the other mods, and the set fails when it does not meet them.
+    void finishDownload(std::optional<std::string> error, std::vector<Need> needs = {});
+    // Every package of the running set is downloaded and checked, and the
+    // set can be put in place.
+    bool readyToInstall() const;
+    // Ends the running set: installed when `error` is nothing, failed with
+    // that reason otherwise. Returns what to remember as declined: each mod
+    // that went back, and the version it went back from.
+    std::vector<std::pair<std::size_t, Version>> finishSet(std::optional<std::string> error);
 
-    // A download is queued or running.
-    bool busy() const { return m_downloading.has_value() || !m_queue.empty(); }
+    // A set is running.
+    bool busy() const { return m_set.has_value(); }
     // Some package was installed since the game started.
     bool restartPending() const;
 
@@ -173,21 +211,46 @@ private:
     // cannot read.
     void report(std::size_t mod, std::optional<Installed> installed, bool gone);
     void refreshOffers();
+    // What is installed, as the planner takes it.
+    std::vector<std::optional<Installed>> holdings() const;
+    // The packages that may be installed: the releases, and the betas while
+    // betas are on.
+    std::vector<Package> allowed() const;
+    Planned planOf(std::span<const Package> asked) const;
+    // Fails the running set. `culprit` is the mod whose package failed, with
+    // `error` as the reason; the other mods of the set say `others`. Without
+    // a culprit, every mod of the set says `error`.
+    void failSet(std::optional<std::size_t> culprit, const std::string& error, const std::string& others);
+    // Fails the running set because a mod of it was uninstalled.
+    void failWithdrawn();
+    // Forgets the set that failed, and the failure its mods show.
+    void clearFailure();
 
+    std::span<const ManagedMod> m_mods;
     std::vector<Entry> m_entries;
+    // What each installed package needs of the other mods.
+    std::vector<std::vector<Need>> m_needs;
     std::vector<std::optional<Version>> m_declined;
     std::vector<std::optional<Version>> m_unfit;
     std::vector<Presence> m_presence;
     // Whether Geode had a package of the mod, readable or not, at its last
     // report.
     std::vector<bool> m_hasPackage;
-    std::vector<Release> m_releases;
-    std::deque<std::size_t> m_queue;
+    std::vector<Package> m_packages;
+    // The set that is running, and how many of its packages are downloaded.
+    std::optional<Plan> m_set;
+    std::size_t m_downloaded = 0;
+    // What each downloaded package of the running set needs.
+    std::vector<std::vector<Need>> m_downloadedNeeds;
     std::optional<std::size_t> m_downloading;
+    // The set that failed last, to ask for again.
+    std::optional<Plan> m_failed;
     Check m_check = Check::NotRun;
-    bool m_allowPrereleases = false;
+    bool m_betas = false;
     bool m_startupQuestion = false;
     bool m_withdrawn = false;
+    // The mod of the running set that the player uninstalled.
+    std::optional<std::size_t> m_withdrawnMod;
     unsigned m_revision = 0;
 };
 

@@ -1,0 +1,98 @@
+#pragma once
+
+#include "installer/catalog.hpp"
+#include "installer/packages.hpp"
+#include "installer/version.hpp"
+
+#include <cstddef>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace installer {
+
+// What Geode has of a mod.
+struct Installed {
+    Version version;
+    // False when the player disabled the mod in Geode.
+    bool enabled = true;
+    // What the installed package needs of the other mods of the catalog, as
+    // its own mod.json says.
+    std::vector<Need> needs;
+};
+
+// One package of a set, and the version it replaces.
+struct Change {
+    Package package;
+    // The installed version. Nothing when the mod is not installed.
+    std::optional<Version> from;
+
+    // The change installs a version older than the one installed.
+    bool goesBack() const { return from && package.version < *from; }
+
+    friend bool operator==(const Change&, const Change&) = default;
+};
+
+// A set: the packages to install together so that every requirement between
+// the mods holds afterwards. It is installed whole or not at all.
+struct Plan {
+    // The packages that were asked for.
+    std::vector<Package> asked;
+    // Everything that changes: the packages asked for, and the versions of
+    // the other mods they bring in. In the order of the list of mods.
+    std::vector<Change> changes;
+
+    // The change of `mod`, when the set has one.
+    const Change* changeOf(std::size_t mod) const;
+    // Some change installs a version older than the one installed.
+    bool goesBack() const;
+
+    friend bool operator==(const Plan&, const Plan&) = default;
+};
+
+// A set, or why there is none.
+struct Planned {
+    Plan plan;
+    // Empty when `plan` can be installed.
+    std::string problem;
+
+    bool ok() const { return problem.empty(); }
+};
+
+// The set that installs `asked`.
+//
+// Geode loads a mod only next to versions of the mods it requires that meet
+// its requirements, so the set also holds:
+// - for a package of the set that needs a version of another mod that is not
+//   there, the newest of `packages` that meets the requirement;
+// - for an installed mod whose requirement held and would not hold next to
+//   the set, the nearest of `packages` in the direction the needed mod moved
+//   whose requirements hold: an earlier version when the needed mod goes
+//   back, a later one when it moves up.
+// When no such package exists, there is no set, and `problem` says why. A
+// requirement that does not hold before the set and involves none of its
+// packages is left as it is.
+//
+// `installed` has one entry for each of `mods`. `packages` are the packages
+// that may be installed.
+Planned planSet(
+    std::span<const ManagedMod> mods,
+    std::span<const std::optional<Installed>> installed,
+    std::span<const Package> packages,
+    std::span<const Package> asked
+);
+
+// The need of `needs` that is not met once `plan` is installed over
+// `installed`, as a sentence, or nothing when all are. `mod` and `version`
+// say whose needs they are.
+std::optional<std::string> unmetNeed(
+    std::span<const ManagedMod> mods,
+    std::span<const std::optional<Installed>> installed,
+    const Plan& plan,
+    std::size_t mod,
+    const Version& version,
+    std::span<const Need> needs
+);
+
+} // namespace installer

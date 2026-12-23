@@ -1,5 +1,7 @@
 #include "installer/session.hpp"
 
+#include <algorithm>
+
 namespace installer {
 
 std::string_view presenceName(Presence presence) {
@@ -18,7 +20,13 @@ Presence parsePresence(std::string_view name) {
 }
 
 Session::Session(std::span<const ManagedMod> mods)
-    : m_declined(mods.size()), m_unfit(mods.size()), m_presence(mods.size(), Presence::Unknown), m_hasPackage(mods.size(), false) {
+    : m_mods(mods),
+      m_needs(mods.size()),
+      m_declined(mods.size()),
+      m_unfit(mods.size()),
+      m_presence(mods.size(), Presence::Unknown),
+      m_hasPackage(mods.size(), false),
+      m_downloadedNeeds(mods.size()) {
     m_entries.reserve(mods.size());
     for (const ManagedMod& mod : mods) {
         Entry entry;
@@ -51,18 +59,13 @@ void Session::report(std::size_t mod, std::optional<Installed> installed, bool g
     Entry& entry = m_entries[mod];
     const bool disabled = installed && !installed->enabled;
 
-    // The player took the mod out: a download of it that was asked for
-    // before must not put it back.
+    // The player took the mod out: a set that was asked for before must not
+    // put it back, and is not installed without it.
     const bool had = m_hasPackage[mod];
     m_hasPackage[mod] = !gone;
-    if (had && gone) {
-        if (entry.activity == Activity::Queued) {
-            std::erase(m_queue, mod);
-            entry.activity = Activity::None;
-            ++m_revision;
-        } else if (entry.activity == Activity::Downloading) {
-            m_withdrawn = true;
-        }
+    if (had && gone && m_set && m_set->changeOf(mod) && !m_withdrawn) {
+        m_withdrawn = true;
+        m_withdrawnMod = mod;
     }
 
     if (entry.restartPending) {
@@ -73,6 +76,7 @@ void Session::report(std::size_t mod, std::optional<Installed> installed, bool g
     }
 
     const std::optional<Version> version = installed ? std::optional(installed->version) : std::nullopt;
+    std::vector<Need> needs = installed ? std::move(installed->needs) : std::vector<Need>();
     Presence& presence = m_presence[mod];
     const Presence before = presence;
     if (version) {
@@ -80,10 +84,11 @@ void Session::report(std::size_t mod, std::optional<Installed> installed, bool g
     } else if (gone && presence == Presence::Installed) {
         presence = Presence::Removed;
     }
-    if (entry.installed == version && entry.disabled == disabled && presence == before) return;
+    if (entry.installed == version && entry.disabled == disabled && presence == before && m_needs[mod] == needs) return;
 
     entry.installed = version;
     entry.disabled = disabled;
+    m_needs[mod] = std::move(needs);
     this->refreshOffers();
     ++m_revision;
 }
@@ -100,8 +105,10 @@ void Session::setDeclined(std::size_t mod, std::optional<Version> version) {
     ++m_revision;
 }
 
-void Session::setAllowPrereleases(bool allow) {
-    m_allowPrereleases = allow;
+void Session::setBetas(bool on) {
+    if (m_betas == on) return;
+    m_betas = on;
+    this->clearFailure();
     this->refreshOffers();
     ++m_revision;
 }
@@ -113,10 +120,15 @@ bool Session::beginCheck() {
     return true;
 }
 
-void Session::finishCheck(std::optional<std::vector<Release>> releases) {
+void Session::finishCheck(std::optional<std::vector<Package>> releases, std::optional<std::vector<Package>> betas) {
     if (m_check != Check::Running) return;
     if (releases) {
-        m_releases = std::move(*releases);
+        std::vector<Package> found = std::move(*releases);
+        if (betas) found.insert(found.end(), betas->begin(), betas->end());
+        // A failure is about the packages that were tried: it stays while
+        // the same ones are published, and goes when anything else is.
+        if (found != m_packages) this->clearFailure();
+        m_packages = std::move(found);
         m_check = Check::Done;
         this->refreshOffers();
     } else {
@@ -125,16 +137,48 @@ void Session::finishCheck(std::optional<std::vector<Release>> releases) {
     ++m_revision;
 }
 
+std::vector<Package> Session::versions(std::size_t mod) const {
+    std::vector<Package> versions;
+    if (mod >= m_entries.size()) return versions;
+    for (Package& package : this->allowed()) {
+        if (package.mod == mod && package.version != m_entries[mod].installed) versions.push_back(std::move(package));
+    }
+    std::ranges::sort(versions, [](const Package& a, const Package& b) { return a.version > b.version; });
+    return versions;
+}
+
+Planned Session::planFor(const Package& package) const {
+    return this->planOf({&package, 1});
+}
+
+Planned Session::retryPlan() const {
+    if (!m_failed) return {{}, "No set failed."};
+    return this->planOf(m_failed->asked);
+}
+
 std::vector<std::size_t> Session::startupOffers() const {
+    // Whether the game brings a mod up by itself.
+    const auto bringsUp = [this](std::size_t mod) {
+        return m_entries[mod].installed || (m_mods[mod].installedByDefault && m_presence[mod] != Presence::Removed);
+    };
+
     std::vector<std::size_t> mods;
     for (std::size_t mod = 0; mod < m_entries.size(); ++mod) {
         const Entry& entry = m_entries[mod];
-        if (!entry.offer) continue;
-        if (!entry.installed && (!entry.mod->installedByDefault || m_presence[mod] == Presence::Removed)) continue;
-        if (m_declined[mod] == entry.offer->version || m_unfit[mod] == entry.offer->version) continue;
-        mods.push_back(mod);
+        if (!entry.offer || !entry.blocked.empty() || !bringsUp(mod)) continue;
+        if (m_declined[mod] == entry.offer->version) continue;
+        const bool wanted = std::ranges::all_of(entry.plan.changes, [&](const Change& change) {
+            return bringsUp(change.package.mod) && m_unfit[change.package.mod] != change.package.version;
+        });
+        if (wanted) mods.push_back(mod);
     }
     return mods;
+}
+
+Planned Session::startupPlan() const {
+    std::vector<Package> asked;
+    for (const std::size_t mod : this->startupOffers()) asked.push_back(*m_entries[mod].offer);
+    return this->planOf(asked);
 }
 
 std::vector<std::pair<std::size_t, Version>> Session::declineStartupOffers() {
@@ -159,56 +203,107 @@ Session::StartupQuestion Session::startupQuestion() const {
         case Check::Failed: return StartupQuestion::None;
         case Check::Done: break;
     }
-    return this->startupOffers().empty() ? StartupQuestion::None : StartupQuestion::Due;
+    const Planned planned = this->startupPlan();
+    return planned.ok() && !planned.plan.changes.empty() ? StartupQuestion::Due : StartupQuestion::None;
 }
 
 void Session::dropStartupQuestion() {
     m_startupQuestion = false;
 }
 
-bool Session::request(std::size_t mod) {
-    if (mod >= m_entries.size() || m_check == Check::Running) return false;
-    Entry& entry = m_entries[mod];
-    if (!entry.offer) return false;
-    if (entry.activity == Activity::Queued || entry.activity == Activity::Downloading) return false;
-    entry.activity = Activity::Queued;
-    entry.error.clear();
-    m_queue.push_back(mod);
+bool Session::request(const Plan& plan) {
+    if (plan.changes.empty() || this->busy() || m_check == Check::Running) return false;
+    const Planned fresh = this->planOf(plan.asked);
+    if (!fresh.ok() || fresh.plan != plan) return false;
+
+    this->clearFailure();
+    m_set = plan;
+    m_downloaded = 0;
+    m_downloading.reset();
+    m_withdrawn = false;
+    m_withdrawnMod.reset();
+    for (const Change& change : plan.changes) {
+        Entry& entry = m_entries[change.package.mod];
+        entry.activity = Activity::Queued;
+        entry.target = change.package;
+        entry.error.clear();
+    }
     ++m_revision;
     return true;
 }
 
-std::optional<std::size_t> Session::startNext() {
-    if (m_downloading || m_queue.empty()) return std::nullopt;
-    const std::size_t mod = m_queue.front();
-    m_queue.pop_front();
-    m_entries[mod].activity = Activity::Downloading;
-    m_downloading = mod;
-    m_withdrawn = false;
+std::optional<Session::Download> Session::startNext() {
+    if (!m_set || m_downloading || m_downloaded >= m_set->changes.size()) return std::nullopt;
+    const Package& package = m_set->changes[m_downloaded].package;
+    m_entries[package.mod].activity = Activity::Downloading;
+    m_downloading = package.mod;
     ++m_revision;
-    return mod;
+    return Download{package.mod, package};
 }
 
-void Session::finishDownload(std::optional<std::string> error) {
-    if (!m_downloading) return;
+void Session::finishDownload(std::optional<std::string> error, std::vector<Need> needs) {
+    if (!m_set || !m_downloading) return;
     const std::size_t mod = *m_downloading;
-    Entry& entry = m_entries[mod];
+    const Version version = m_set->changes[m_downloaded].package.version;
     m_downloading.reset();
+
     if (m_withdrawn) {
-        m_withdrawn = false;
-        if (!error) error = "It was uninstalled while it downloaded.";
+        this->failWithdrawn();
+        return;
+    }
+    // The package's own requirements are the ones Geode goes by, whatever
+    // was published next to it.
+    if (!error) error = unmetNeed(m_mods, this->holdings(), *m_set, mod, version, needs);
+    if (error) {
+        const std::string others = std::string(m_mods[mod].name) + " " + version.toString() + " could not be installed, so nothing was.";
+        this->failSet(mod, *error, others);
+        return;
+    }
+    m_downloadedNeeds[mod] = std::move(needs);
+    m_entries[mod].activity = Activity::Ready;
+    ++m_downloaded;
+    ++m_revision;
+}
+
+bool Session::readyToInstall() const {
+    return m_set && !m_downloading && m_downloaded == m_set->changes.size();
+}
+
+std::vector<std::pair<std::size_t, Version>> Session::finishSet(std::optional<std::string> error) {
+    std::vector<std::pair<std::size_t, Version>> declined;
+    if (!m_set || m_downloading) return declined;
+    if (m_withdrawn) {
+        this->failWithdrawn();
+        return declined;
     }
     if (error) {
-        entry.activity = Activity::Failed;
-        entry.error = std::move(*error);
-    } else {
-        entry.installed = entry.offer->version;
-        entry.restartPending = true;
-        m_presence[mod] = Presence::Installed;
-        entry.activity = Activity::None;
-        this->refreshOffers();
+        this->failSet(std::nullopt, *error, *error);
+        return declined;
     }
+    if (!this->readyToInstall()) return declined;
+
+    for (const Change& change : m_set->changes) {
+        const std::size_t mod = change.package.mod;
+        Entry& entry = m_entries[mod];
+        entry.installed = change.package.version;
+        entry.restartPending = true;
+        entry.activity = Activity::None;
+        entry.target.reset();
+        entry.error.clear();
+        m_presence[mod] = Presence::Installed;
+        m_needs[mod] = std::move(m_downloadedNeeds[mod]);
+        // A version the player went back from is not brought up by itself
+        // again.
+        if (change.goesBack()) {
+            m_declined[mod] = change.from;
+            declined.emplace_back(mod, *change.from);
+        }
+    }
+    m_set.reset();
+    m_downloaded = 0;
+    this->refreshOffers();
     ++m_revision;
+    return declined;
 }
 
 bool Session::restartPending() const {
@@ -218,28 +313,91 @@ bool Session::restartPending() const {
     return false;
 }
 
+std::vector<std::optional<Installed>> Session::holdings() const {
+    std::vector<std::optional<Installed>> holdings(m_entries.size());
+    for (std::size_t mod = 0; mod < m_entries.size(); ++mod) {
+        const Entry& entry = m_entries[mod];
+        if (entry.installed) holdings[mod] = Installed{*entry.installed, !entry.disabled, m_needs[mod]};
+    }
+    return holdings;
+}
+
+std::vector<Package> Session::allowed() const {
+    std::vector<Package> allowed;
+    for (const Package& package : m_packages) {
+        if (m_betas || package.source == Package::Source::Release) allowed.push_back(package);
+    }
+    return allowed;
+}
+
+Planned Session::planOf(std::span<const Package> asked) const {
+    return planSet(m_mods, this->holdings(), this->allowed(), asked);
+}
+
+void Session::failWithdrawn() {
+    const std::size_t mod = m_withdrawnMod.value_or(0);
+    const std::string others = std::string(m_mods[mod].name) + " was uninstalled, so nothing was installed.";
+    this->failSet(mod, "It was uninstalled while it downloaded.", others);
+}
+
+void Session::failSet(std::optional<std::size_t> culprit, const std::string& error, const std::string& others) {
+    for (const Change& change : m_set->changes) {
+        Entry& entry = m_entries[change.package.mod];
+        entry.activity = Activity::Failed;
+        entry.error = !culprit || change.package.mod == *culprit ? error : others;
+    }
+    m_failed = std::move(*m_set);
+    m_set.reset();
+    m_downloading.reset();
+    m_downloaded = 0;
+    m_withdrawn = false;
+    m_withdrawnMod.reset();
+    ++m_revision;
+}
+
+void Session::clearFailure() {
+    if (!m_failed) return;
+    for (const Change& change : m_failed->changes) {
+        Entry& entry = m_entries[change.package.mod];
+        if (entry.activity != Activity::Failed) continue;
+        entry.activity = Activity::None;
+        entry.target.reset();
+        entry.error.clear();
+    }
+    m_failed.reset();
+}
+
 void Session::refreshOffers() {
+    const std::vector<Package> packages = this->allowed();
+    const auto installed = this->holdings();
+
     for (std::size_t mod = 0; mod < m_entries.size(); ++mod) {
         Entry& entry = m_entries[mod];
-        // A download that is queued or running keeps the release it was asked
-        // for.
-        if (entry.activity == Activity::Queued || entry.activity == Activity::Downloading) continue;
 
-        std::optional<Release> newest;
-        for (const Release& release : m_releases) {
-            if (release.mod != mod) continue;
-            if (!release.version.isFinal() && !m_allowPrereleases) continue;
-            if (entry.installed && release.version <= *entry.installed) continue;
-            if (!newest || release.version > newest->version) newest = release;
+        const Package* newest = nullptr;
+        for (const Package& package : packages) {
+            if (package.mod == mod && (!newest || package.version > newest->version)) newest = &package;
         }
 
-        // A failure is about the release that was tried.
-        const bool sameOffer = newest && entry.offer && newest->tag == entry.offer->tag;
-        if (entry.activity == Activity::Failed && !sameOffer) {
-            entry.activity = Activity::None;
-            entry.error.clear();
+        entry.offer.reset();
+        entry.plan = {};
+        entry.blocked.clear();
+        if (!newest) continue;
+        if (!entry.installed || newest->version > *entry.installed) {
+            entry.offer = *newest;
+        } else if (!m_betas && !entry.installed->isFinal() && newest->version != *entry.installed) {
+            // Betas are off and a beta is installed: the way back is the
+            // newest release.
+            entry.offer = *newest;
         }
-        entry.offer = std::move(newest);
+        if (!entry.offer) continue;
+
+        Planned planned = planSet(m_mods, installed, packages, {&*entry.offer, 1});
+        if (planned.ok()) {
+            entry.plan = std::move(planned.plan);
+        } else {
+            entry.blocked = std::move(planned.problem);
+        }
     }
 }
 
