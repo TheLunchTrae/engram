@@ -26,9 +26,14 @@ add_library(engram_core STATIC
     src/types.cpp
 )
 target_include_directories(engram_core PUBLIC include)
-target_compile_features(engram_core PUBLIC cxx_std_20)
 target_link_libraries(engram_core PUBLIC nlohmann_json::nlohmann_json)
-set_target_properties(engram_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# The core promises C++20, so it is built as C++20 even where the mod around
+# it uses a later standard.
+set_target_properties(engram_core PROPERTIES
+    CXX_STANDARD 20
+    CXX_STANDARD_REQUIRED ON
+    POSITION_INDEPENDENT_CODE ON
+)
 
 if(MSVC)
     target_compile_options(engram_core PRIVATE /W4)
@@ -60,5 +65,6 @@ if(ENGRAM_BUILD_TESTS)
         tests/text_test.cpp
     )
     target_link_libraries(engram_core_tests PRIVATE engram_core doctest::doctest)
+    set_target_properties(engram_core_tests PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
     add_test(NAME engram_core_tests COMMAND engram_core_tests)
 endif()

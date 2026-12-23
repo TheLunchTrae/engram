@@ -1,6 +1,10 @@
 {
   "version": 6,
-  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 28,
+    "patch": 0
+  },
   "configurePresets": [
     {
       "name": "core",
@@ -25,11 +29,33 @@
     }
   ],
   "buildPresets": [
-    { "name": "core", "configurePreset": "core" },
-    { "name": "core-sanitize", "configurePreset": "core-sanitize" }
+    {
+      "name": "core",
+      "configurePreset": "core",
+      "configuration": "Debug"
+    },
+    {
+      "name": "core-sanitize",
+      "configurePreset": "core-sanitize",
+      "configuration": "Debug"
+    }
   ],
   "testPresets": [
-    { "name": "core", "configurePreset": "core", "output": { "outputOnFailure": true } },
-    { "name": "core-sanitize", "configurePreset": "core-sanitize", "output": { "outputOnFailure": true } }
+    {
+      "name": "core",
+      "configurePreset": "core",
+      "output": {
+        "outputOnFailure": true
+      },
+      "configuration": "Debug"
+    },
+    {
+      "name": "core-sanitize",
+      "configurePreset": "core-sanitize",
+      "output": {
+        "outputOnFailure": true
+      },
+      "configuration": "Debug"
+    }
   ]
 }

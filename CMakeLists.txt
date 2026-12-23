@@ -1,4 +1,5 @@
-cmake_minimum_required(VERSION 3.21)
+# 3.28 is the first version whose FetchContent takes EXCLUDE_FROM_ALL.
+cmake_minimum_required(VERSION 3.28)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
