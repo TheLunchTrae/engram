@@ -7,14 +7,13 @@
 
 #include <Geode/Geode.hpp>
 
+#include <engram/file.hpp>
 #include <engram/import.hpp>
 #include <engram/log.hpp>
 
 #include <nlohmann/json.hpp>
 
 #include <exception>
-#include <fstream>
-#include <iterator>
 #include <system_error>
 
 using namespace geode::prelude;
@@ -27,12 +26,6 @@ constexpr const char* kDeathTrackerId = "elohmrow.death_tracker";
 
 std::filesystem::path fromUtf8(const std::string& text) {
     return std::filesystem::path(std::u8string(text.begin(), text.end()));
-}
-
-std::optional<std::string> readFile(const std::filesystem::path& path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) return std::nullopt;
-    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
 }
 
 // Death Tracker keeps its levels in a folder of the player's choosing: its
@@ -110,16 +103,19 @@ std::string summary(const ImportResult& result, Source source) {
 
 } // namespace
 
-HistorySource findHistory(GJGameLevel* level) {
+HistorySource findHistory(GJGameLevel* level, const LevelLog& log) {
     HistorySource found;
-    const auto key = deathTrackerKey(level);
-    if (key.empty()) return found;
+    const auto begun = log.importedSource();
+    if (begun == Source::GdNative) return found;
 
-    const auto file = deathTrackerDirectory() / key / "general.dt";
+    const auto key = deathTrackerKey(level);
     std::error_code error;
-    if (std::filesystem::is_regular_file(file, error)) {
+    if (const auto file = deathTrackerDirectory() / key / "general.dt";
+        !key.empty() && std::filesystem::is_regular_file(file, error)) {
         found.source = Source::DeathTracker;
         found.file = file;
+    } else if (begun == Source::DeathTracker) {
+        found.source = Source::DeathTracker;
     }
     return found;
 }
@@ -142,14 +138,10 @@ std::string importHistory(GJGameLevel* level, const LevelRef& ref) {
     if (log->hasImport()) return "History was already imported for this level.";
 
     const auto now = nowMs();
-    HistorySource history = findHistory(level);
-    // An import that failed part way is finished from the source it began
-    // with, so that the two sources never end up in one log.
-    if (const auto begun = log->importedSource(); begun && *begun != history.source) {
-        if (*begun == Source::DeathTracker) {
-            return "An earlier import from Death Tracker did not finish, and its file for this level is gone.";
-        }
-        history = {};
+    const HistorySource history = findHistory(level, *log);
+    if (history.source == Source::DeathTracker && history.file.empty()) {
+        return "An earlier import from Death Tracker did not finish, and Death Tracker's file for this level "
+               "is missing. Put the file back to finish the import.";
     }
 
     ImportResult result;

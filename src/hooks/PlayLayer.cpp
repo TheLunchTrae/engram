@@ -78,6 +78,19 @@ class $modify(EngramPlayLayer, PlayLayer) {
         return PlayLayer::init(level, dontCreateObjects);
     }
 
+    bool labelWanted() {
+        auto* tracker = m_fields->tracker.get();
+        return tracker && tracker->tracking() && m_isPracticeMode && showPracticeLabel();
+    }
+
+    // A death, wherever it is noticed. The player cannot act until the
+    // respawn, which makes this the time to bring the label's guidance up to
+    // date, however long the log.
+    void recordDeath(Tracker& tracker, Position at) {
+        tracker.died(at);
+        if (this->labelWanted()) tracker.refreshWhileIdle();
+    }
+
     // Ends the attempt in progress where the player is: a restart, a
     // checkpoint switch or leaving the level. A dead player here means the
     // death has not been recorded: a mod reset or left the level from inside
@@ -87,15 +100,10 @@ class $modify(EngramPlayLayer, PlayLayer) {
         const bool dead = (m_player1 && m_player1->m_isDead)
             || (m_gameState.m_isDualMode && m_player2 && m_player2->m_isDead);
         if (dead) {
-            tracker.died(this->where());
+            this->recordDeath(tracker, this->where());
         } else {
             tracker.aborted(this->where());
         }
-    }
-
-    bool labelWanted() {
-        auto* tracker = m_fields->tracker.get();
-        return tracker && tracker->tracking() && m_isPracticeMode && showPracticeLabel();
     }
 
     void resetLevel() {
@@ -147,10 +155,7 @@ class $modify(EngramPlayLayer, PlayLayer) {
             fields.firstHit = object;
         }
         if ((player && player->m_isDead) || (m_player1 && m_player1->m_isDead)) {
-            tracker->died(before);
-            // The player cannot act until the respawn: the time to bring the
-            // label's guidance up to date, however long the log.
-            if (this->labelWanted()) tracker->refreshWhileIdle();
+            this->recordDeath(*tracker, before);
             return;
         }
         // The player was hit and lived. The game does that to itself once at

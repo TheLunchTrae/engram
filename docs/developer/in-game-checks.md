@@ -26,6 +26,7 @@ To watch what is recorded, open `levels/<level key>/attempts.jsonl` in the mod's
 - The **State** column reads New, Acquiring, Review or Maintenance.
 - **A log that cannot be opened**: before entering a tracked level, hold its `attempts.jsonl` open with no sharing, then enter the level. In PowerShell: `$f = [System.IO.File]::Open("<path>", 'Open', 'ReadWrite', 'None')`. The panel shows a note that the log could not be opened, in place of the table, and nothing is recorded. The level page's panel shows the same note. After `$f.Close()`, turning tracking off and on brings the table back.
 - **A write that fails**: while a tracked level is being played, lock the file's bytes from PowerShell: `$f = [System.IO.File]::Open("<path>", 'Open', 'Read', 'ReadWrite'); $f.Lock(0, [long]::MaxValue)`. Die a few times. Nothing stalls, and the totals line shows the deaths as **not saved** in red. After `$f.Unlock(0, [long]::MaxValue); $f.Close()`, later attempts are recorded, and the file holds no line for an attempt that was shown as not saved.
+- **A log that cannot be read to its end**: with the same lock held, switch tracking off and on in the pause menu. The panel shows the note that the log could not be opened, not an empty table, and **Import history** is not offered. After the lock is released, switching tracking off and on brings the table back with every attempt.
 
 ## Recording
 
@@ -43,13 +44,14 @@ For each case, check the last line of `attempts.jsonl`.
 - **Leaving for the editor**: on a tracked level made in the editor, pause mid-attempt and select the edit button. The log gains one `aborted` line, ending where the player was.
 - **Closing the game** mid-attempt on a tracked level, with the window's close button and with Alt+F4: the game closes without a crash report. An `aborted` line for the attempt may or may not be there.
 - **A mod that respawns at once** (an instant-respawn or fast-reset mod): each death is still one line with `outcome` `died`, not `aborted`, and the attempt after it has `noclip` `false`. The same holds in dual mode when the second player is the one that is hit.
-- **Dual mode**: one line per death, not two.
+- **A mod that leaves the level on death**, if you use one: the last line is `died`, not `aborted`.
+- **Dual mode**: one line per death, not two. A restart by hand in dual mode, after an earlier death in dual mode, is `aborted`, not `died`.
 - **Enabling practice mode mid-attempt**: the attempt in progress keeps `mode` `normal`; the next one is `practice`.
 - **Time-based percent**: on a level whose percentage follows time, `start_pct` and `end_pct` match the percent the game shows.
 - **Session**: all attempts of one visit share a `session`; leaving and re-entering the level gives a new one.
 - **Turning tracking on in the pause menu**: the attempt in progress is not recorded; the next respawn is. Turning it off stops recording at once and drops the attempt in progress.
 - **No hitching**: no visible stall at death or respawn, including on a level with several thousand recorded attempts.
-- **A very long log**: copy a level's `attempts.jsonl` onto itself until it holds 50,000 lines or more, then practise the level. A respawn does not stall, and the practice label catches up with the schedule within a few attempts. Opening the panel can take a moment.
+- **A very long log**: copy a level's `attempts.jsonl` onto itself until it holds 50,000 lines or more, select **Interleaved review**, and practise the level. A respawn does not stall. Die three times from the anchor the label names: within a few more deaths the label names another anchor, and on pause it matches the recommendation at the top of the panel. Repeat with an instant-respawn mod. Then restart by hand each time without dying: the label follows within a minute or two. Opening the panel can take a moment.
 
 ## Nothing changes the game
 
@@ -68,8 +70,9 @@ For each case, check the last line of `attempts.jsonl`.
 
 - Three attempts from one start position or checkpoint create an anchor at its percent; the panel's section table gains a row.
 - A practice checkpoint placed again within three blocks of an earlier one joins the same anchor. One placed ten blocks away becomes its own anchor after three attempts.
-- **Anchors that go away**: an anchor made from a hand-placed practice checkpoint in one visit is gone from the table once the level has been played on four later days without starting from it. An anchor from a start position, or from a PCP checkpoint used in two visits, is still there. A long practice session that runs past midnight does not make a hand-placed checkpoint's anchor stay.
+- **Anchors that go away**: an anchor made from a hand-placed practice checkpoint in one visit is gone from the table once the level has been played on four later days without starting from it. An anchor from a start position, or from a PCP checkpoint used in three visits, is still there. A long practice session that runs past midnight does not make a hand-placed checkpoint's anchor stay.
 - **Saved checkpoints repeat exactly across visits**: for a PCP checkpoint loaded in a later visit, and for a start position, `start_pct` equals the value from the earlier visit to all four decimals. The lasting-anchor rule depends on this.
+- **Hand-placed checkpoints seldom repeat**: in five or more visits, place a practice checkpoint by hand at about the same spot and die from it once. Compare the `start_pct` and `start_x` values of those attempts. Note whether any two are equal, and whether the differences between them are multiples of one small step. The default of three visits for a lasting anchor assumes that two equal values turn up now and then and three almost never; report what you see in [Architecture](architecture.md).
 - **Checkpoints the game places by itself**: with the game's automatic checkpoints on, compare the `start_pct` values they produce in two visits. If they repeat to all four decimals, their anchors become lasting like saved checkpoints; note the result in [Architecture](architecture.md).
 - Passing a section raises its **Last 10** count; dying in it adds an attempt without a pass.
 - Five passes in ten attempts move a section from acquiring to review.
@@ -90,6 +93,7 @@ For each case, check the last line of `attempts.jsonl`.
 - On a level without Death Tracker data: the import names Geometry Dash and writes `aggregate` lines with `source` `gd-native`.
 - **Completions in the game's own data**: on a level you have completed, compare the imported `0` to `100` aggregate's `count` with the number of completions you know of. This settles how the game stores completed runs; see [Formats](formats.md).
 - **Import history** works from the pause menu while the level is being played and from the level page; each ends with the lines in the file. These are two write paths.
+- **An import that did not finish**: after an import, close the game and delete the `import` line of `attempts.jsonl`. **Import history** is offered again, names the same source as before, and adds an `import` line and no record that is already in the file. On a level imported from Death Tracker, delete the line once more and rename Death Tracker's `general.dt` for the level: the import says that Death Tracker's file is missing and writes nothing.
 - After an import the button reads **History imported** and does nothing. It stays that way after restarting the game.
 - The result message's **OK** button responds, and afterwards the panel behind it has rebuilt: the section list scrolls and the buttons respond.
 - On a level with no history, the import says so and the button stays available.

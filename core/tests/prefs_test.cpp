@@ -9,6 +9,10 @@
 #include <iterator>
 #include <string>
 
+#if defined(__linux__)
+#include <unistd.h>
+#endif
+
 using namespace engram;
 
 namespace {
@@ -117,10 +121,8 @@ TEST_CASE("a level name that is not UTF-8 does not fail the save") {
     CHECK(PrefsStore::load(path).tracked("1"));
 }
 
-TEST_CASE("a file that cannot be opened is left where it is and never replaced") {
-    // A directory stands in for a file the game cannot open: no rights are
-    // involved, so the test does the same for every user.
-    const auto path = scratchFile("unopenable");
+TEST_CASE("something that is not a file in the store's place is left there and never replaced") {
+    const auto path = scratchFile("not-a-file");
     std::filesystem::create_directories(path);
 
     PrefsStore store = PrefsStore::load(path);
@@ -132,6 +134,34 @@ TEST_CASE("a file that cannot be opened is left where it is and never replaced")
     aside += ".corrupt";
     CHECK_FALSE(std::filesystem::exists(aside));
 }
+
+#if defined(__linux__)
+
+// The administrator reads every file, so this has nothing to test as one.
+TEST_CASE("choices that cannot be read are left where they are and never replaced" * doctest::skip(geteuid() == 0)) {
+    const auto path = scratchFile("unreadable");
+    {
+        PrefsStore store = PrefsStore::load(path);
+        store.setTracked("123", true);
+        REQUIRE(store.save());
+    }
+    std::filesystem::permissions(path, std::filesystem::perms::owner_write);
+
+    PrefsStore store = PrefsStore::load(path);
+    store.setTracked("456", true);
+    const bool saved = store.save();
+    std::filesystem::permissions(path, std::filesystem::perms::owner_all);
+
+    // The choices in the file are valid and merely out of reach: setting the
+    // file aside, or saving over it, would lose them.
+    CHECK_FALSE(saved);
+    auto aside = path;
+    aside += ".corrupt";
+    CHECK_FALSE(std::filesystem::exists(aside));
+    CHECK(PrefsStore::load(path).tracked("123"));
+}
+
+#endif
 
 TEST_CASE("a second file kept aside does not replace the first") {
     const auto path = scratchFile("aside-twice");

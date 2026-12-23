@@ -16,10 +16,16 @@ namespace engram::gd {
 // two are never read together.
 struct HistorySource {
     Source source = Source::GdNative;
-    std::filesystem::path file;     // Death Tracker's general.dt
+    // Death Tracker's general.dt. Empty for Death Tracker when an import
+    // from it is unfinished and the file is gone.
+    std::filesystem::path file;
 };
 
-HistorySource findHistory(GJGameLevel* level);
+// Where an import into `log` reads the level's history from: Death Tracker's
+// file when there is one, otherwise the game's own counts. An unfinished
+// import in the log is finished from the source it began with, so that the
+// two never end up in one log.
+HistorySource findHistory(GJGameLevel* level, const LevelLog& log);
 
 // Imports the level's history into its log, once, and returns what to tell
 // the player. Needs tracking to be on for the level; the caller checks that.

@@ -77,13 +77,14 @@ public:
     const Guidance& guidance();
     // For the practice label at every respawn. A log short enough to analyse
     // unnoticed is analysed here whenever it has changed. A longer one is
-    // analysed here once, when there is nothing to show yet; after that
-    // refreshWhileIdle keeps it current and the label can be a few attempts
-    // behind.
+    // left to refreshWhileIdle, and analysed here only when there is nothing
+    // to show yet, or when no idle moment has come for five times as long as
+    // an idle refresh would have waited: a player who only restarts by hand
+    // never dies.
     const Guidance& guidanceForLabel();
-    // Brings the label's guidance up to date, as often as its own cost
-    // allows. For the moment after a death or a completion, when the player
-    // cannot act and a stall goes unnoticed.
+    // Brings the label's guidance up to date, at most every 200 times the
+    // cost of the last analysis. For the moment after a death or a
+    // completion, when the player cannot act and a stall goes unnoticed.
     void refreshWhileIdle();
 
 private:
@@ -103,7 +104,7 @@ private:
     std::optional<Guidance> m_guidance;
     bool m_stale = true;
     std::chrono::steady_clock::duration m_cost{};       // of the last analysis
-    std::chrono::steady_clock::time_point m_nextRefresh{};
+    std::chrono::steady_clock::time_point m_refreshed{};
 };
 
 } // namespace engram::gd

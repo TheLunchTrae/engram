@@ -17,15 +17,10 @@ class $modify(EngramLevelInfoLayer, LevelInfoLayer) {
             log::warn("LevelInfoLayer: 'left-side-menu' was not found");
             return true;
         }
-        // The page swaps its level object when the level is updated, so the
-        // button asks for it each time rather than keeping this one. The
-        // panel can keep the button alive, so the page is held weakly.
-        auto* button = EngramButton::create([page = WeakRef<LevelInfoLayer>(this)]() -> GJGameLevel* {
-            const auto alive = page.lock();
-            return alive ? alive->m_level : nullptr;
-        });
+        auto* button = EngramButton::create();
         if (!button) return true;
         menu->addChild(button);
+        button->refresh();
         menu->updateLayout();
         return true;
     }

@@ -11,11 +11,10 @@ using test::LogBuilder;
 namespace {
 
 // Anchors at 0, 40 and 70 with no results recorded for any section. Each was
-// started from in two sessions, so it stays whatever the test adds later.
+// started from in three sessions, so it stays whatever the test adds later.
 LogBuilder threeSections() {
     LogBuilder builder;
-    builder.aborted(40, 40, 2).aborted(70, 70, 2);
-    builder.session("s2").aborted(40, 40, 1).aborted(70, 70, 1).session("s1");
+    for (const char* visit : {"s3", "s2", "s1"}) builder.session(visit).aborted(40, 40, 1).aborted(70, 70, 1);
     return builder;
 }
 

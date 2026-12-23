@@ -3,7 +3,6 @@
 #include "../clock.hpp"
 #include "../history.hpp"
 #include "../hooks/PlayLayer.hpp"
-#include "../paths.hpp"
 #include "../settings.hpp"
 #include "../store.hpp"
 #include "../tracker.hpp"
@@ -257,7 +256,7 @@ void EngramPopup::buildOn(const LevelLog& log, Tracker* tracker) {
         );
     }
     if (imported > 0) totals += fmt::format("    {} imported {}", imported, imported == 1 ? "run" : "runs");
-    // Attempts of this visit that the log refused. They are in no statistic.
+    // Attempts the log refused since it was opened. They are in no statistic.
     const int lost = tracker ? tracker->lostAttempts() : 0;
     if (lost > 0) totals += fmt::format("    {} not saved", lost);
     auto* totalsLabel = label(totals, "chatFont.fnt", 0.55f, kWidth - 30.f);
@@ -388,7 +387,9 @@ void EngramPopup::onCycleSchedule(int step) {
 }
 
 void EngramPopup::onImport() {
-    const HistorySource history = findHistory(m_level);
+    std::optional<LevelLog> storage;
+    const LevelLog* log = currentLog(m_ref, storage);
+    const HistorySource history = findHistory(m_level, log ? *log : LevelLog{});
     const std::string body = history.source == Source::DeathTracker
         ? "Import this level's history from <cy>Death Tracker</c>?\n"
           "Runs it stored with a time become attempts. The rest are kept as totals.\n"

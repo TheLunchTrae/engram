@@ -153,30 +153,40 @@ const Guidance& Tracker::guidance() {
     return *m_guidance;
 }
 
+namespace {
+
+// Analysis for the label may take half a percent of play time where it
+// stalls nothing, and a tenth of a percent where it stalls a respawn.
+constexpr int kIdleWait = 200;
+constexpr int kRespawnWait = 1000;
+constexpr auto kUnnoticed = std::chrono::milliseconds(1);
+
+} // namespace
+
 const Guidance& Tracker::guidanceForLabel() {
-    // A respawn is when the player acts next, so only an analysis too short
-    // to notice runs here.
-    constexpr auto kUnnoticed = std::chrono::milliseconds(1);
     if (!m_guidance) {
         refresh();
-    } else if (m_cost <= kUnnoticed) {
-        refreshWhileIdle();
+    } else if (m_stale) {
+        // A respawn is when the player acts next. An analysis too short to
+        // notice runs here as readily as anywhere. A longer one waits for an
+        // idle moment, and runs here only when none has come for a long
+        // while.
+        const int wait = m_cost <= kUnnoticed ? kIdleWait : kRespawnWait;
+        if (std::chrono::steady_clock::now() >= m_refreshed + m_cost * wait) refresh();
     }
     return *m_guidance;
 }
 
 void Tracker::refreshWhileIdle() {
-    if (m_stale && std::chrono::steady_clock::now() >= m_nextRefresh) refresh();
+    if (m_stale && std::chrono::steady_clock::now() >= m_refreshed + m_cost * kIdleWait) refresh();
 }
 
 void Tracker::refresh() {
     const auto began = std::chrono::steady_clock::now();
     m_guidance = computeGuidance(m_file.log(), m_level, m_levelLength);
     m_stale = false;
-    const auto finished = std::chrono::steady_clock::now();
-    // Spend at most half a percent of play time on analysis for the label.
-    m_cost = finished - began;
-    m_nextRefresh = finished + m_cost * 200;
+    m_refreshed = std::chrono::steady_clock::now();
+    m_cost = m_refreshed - began;
 }
 
 } // namespace engram::gd

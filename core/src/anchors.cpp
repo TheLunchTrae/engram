@@ -26,7 +26,8 @@ struct StartGroup {
     std::optional<double> x;
     // Separate occasions the start was used on, as many as the rule needs: a
     // session for a live attempt, a local day for an imported one, since
-    // imported attempts carry no session of their own.
+    // imported attempts carry no session of their own. The two are not added
+    // up: an imported day and a session can be one and the same visit.
     std::vector<std::string_view> sessions;
     std::vector<std::int64_t> importedDays;
     std::optional<std::int64_t> lastDay;        // local day of the newest dated start
@@ -41,7 +42,8 @@ struct Cluster {
 
 // What speaks for keeping a candidate, from the starts that snap to it.
 struct Evidence {
-    bool lasting = false;
+    bool returnedTo = false;                    // one exact start, on enough occasions
+    bool imported = false;                      // enough imported counts at one start
     std::optional<std::int64_t> lastDay;
 };
 
@@ -163,18 +165,32 @@ std::vector<Anchor> discoverAnchors(const LevelLog& log, const Config& config) {
     // A candidate is judged by the starts that snap to it, which is how
     // attempts are classified: a start keeps alive the anchor it counts for.
     std::vector<Evidence> evidence(candidates.size());
-    for (const auto& [key, group] : groups) {
+    const auto snapped = [&](const StartGroup& group) -> Evidence* {
         const auto index = snapToAnchor(candidates, group.pct, group.resolution, config.anchorTolerancePct);
-        if (!index) continue;
-        Evidence& found = evidence[static_cast<std::size_t>(*index)];
+        return index ? &evidence[static_cast<std::size_t>(*index)] : nullptr;
+    };
+    for (const auto& [key, group] : groups) {
+        Evidence* found = snapped(group);
+        if (!found) continue;
         // A start position or a saved checkpoint outlives a visit; a practice
-        // checkpoint placed by hand does not. Imported counts carry no dates
-        // at all, so enough of them at one start stand in.
-        if (group.sessions.size() + group.importedDays.size() >= occasionsNeeded
-            || group.undated >= config.anchorMinAttempts) {
-            found.lasting = true;
+        // checkpoint placed by hand does not.
+        if (group.sessions.size() >= occasionsNeeded || group.importedDays.size() >= occasionsNeeded) {
+            found->returnedTo = true;
         }
-        if (group.lastDay && (!found.lastDay || *group.lastDay > *found.lastDay)) found.lastDay = group.lastDay;
+        if (group.lastDay && (!found->lastDay || *group.lastDay > *found->lastDay)) found->lastDay = group.lastDay;
+    }
+    // Imported counts carry no dates at all, so enough of them at one start
+    // stand in. A whole-percent count cannot say which place inside its
+    // percent it began at: when a candidate within its reach is returned to,
+    // that is the place, and the count keeps no other candidate.
+    for (const auto& [key, group] : groups) {
+        if (group.undated < config.anchorMinAttempts) continue;
+        bool explained = false;
+        for (std::size_t i = 0; i < candidates.size(); ++i) {
+            const double distance = distanceToBucket(candidates[i].pct, group.pct, group.resolution);
+            if (distance <= config.anchorTolerancePct && evidence[i].returnedTo) explained = true;
+        }
+        if (Evidence* found = snapped(group); found && !explained) found->imported = true;
     }
 
     std::vector<Anchor> anchors;
@@ -185,7 +201,8 @@ std::vector<Anchor> discoverAnchors(const LevelLog& log, const Config& config) {
         const bool fresh = lastDay
             && playDays.end() - std::upper_bound(playDays.begin(), playDays.end(), *lastDay)
                 <= config.anchorFreshDays;
-        if (candidates[i].levelStart || evidence[i].lasting || fresh) anchors.push_back(candidates[i]);
+        const bool lasting = evidence[i].returnedTo || evidence[i].imported;
+        if (candidates[i].levelStart || lasting || fresh) anchors.push_back(candidates[i]);
     }
 
     // Counted last: a start whose candidate was dropped may snap to a

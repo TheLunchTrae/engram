@@ -15,15 +15,13 @@ class $modify(EngramPauseLayer, PauseLayer) {
         auto* level = playLayer ? playLayer->m_level : nullptr;
         if (!isSupported(level)) return;
 
-        auto* button = EngramButton::create([]() -> GJGameLevel* {
-            auto* layer = PlayLayer::get();
-            return layer ? layer->m_level : nullptr;
-        });
+        auto* button = EngramButton::create();
         if (!button) return;
         // Since 2.2091 the pause menu's nodes sit inside "main-layer", so the
         // side menu is looked up at any depth.
         if (auto* menu = this->getChildByIDRecursive("left-button-menu")) {
             menu->addChild(button);
+            button->refresh();
             menu->updateLayout();
             return;
         }
@@ -36,6 +34,7 @@ class $modify(EngramPauseLayer, PauseLayer) {
         menu->setID("engram-menu"_spr);
         menu->setPosition({36.f, size.height / 2.f});
         menu->addChild(button);
+        button->refresh();
         this->addChild(menu, 10);
     }
 };

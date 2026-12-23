@@ -2,30 +2,28 @@
 
 #include <Geode/Geode.hpp>
 
-#include <functional>
-
 namespace engram::gd {
 
 // The round button that opens the panel: green on a tracked level, grey
-// otherwise.
+// otherwise. It keeps no level and no page. On the level page it stands for
+// the level of the page above it, which can swap its level object while the
+// button is on it; anywhere else, for the level being played.
 class EngramButton : public CCMenuItemSpriteExtra {
 public:
-    // `level` names the level the button stands for. It is asked again at
-    // every use, because a page can swap its level object while the button
-    // is on it. It may return null.
-    static EngramButton* create(std::function<GJGameLevel*()> level);
+    static EngramButton* create();
 
-    // Matches the button's colour to the level's tracking choice.
+    // Matches the button's colour to the level's tracking choice. For when
+    // the button has been added to its menu, and when the choice changes.
     void refresh();
 
     // The choice may have changed while the button was off screen.
     void onEnter() override;
 
 private:
-    bool init(std::function<GJGameLevel*()> level);
+    bool setUp();
     void onOpen(cocos2d::CCObject* sender);
+    GJGameLevel* level();
 
-    std::function<GJGameLevel*()> m_level;
     bool m_tracked = false;
 };
 

@@ -1,5 +1,7 @@
 #include "engram/log.hpp"
 
+#include "engram/file.hpp"
+
 #include "records.hpp"
 
 #include <cmath>
@@ -274,10 +276,14 @@ void decodeLine(std::string_view line, LevelLog& log) {
     if (!ok) ++log.malformedLines;
 }
 
-LevelLog readLog(std::istream& in) {
+LevelLog readLog(std::string_view text) {
     LevelLog log;
-    std::string line;
-    while (std::getline(in, line)) decodeLine(line, log);
+    while (!text.empty()) {
+        const auto end = text.find('\n');
+        decodeLine(text.substr(0, end), log);
+        if (end == std::string_view::npos) break;
+        text.remove_prefix(end + 1);
+    }
     return log;
 }
 
@@ -285,15 +291,10 @@ std::optional<LevelLog> readLogFile(const std::filesystem::path& path) {
     std::error_code error;
     const auto status = std::filesystem::status(path, error);
     if (status.type() == std::filesystem::file_type::not_found) return LevelLog{};
-    // A pipe or a device in the log's place could be read without end.
-    if (!std::filesystem::is_regular_file(status)) return std::nullopt;
 
-    std::ifstream in(path, std::ios::binary);
-    if (!in) return std::nullopt;
-    LevelLog log = readLog(in);
-    // Stopping at an error is not the same as reaching the end.
-    if (in.bad()) return std::nullopt;
-    return log;
+    const auto text = readFile(path);
+    if (!text) return std::nullopt;
+    return readLog(*text);
 }
 
 bool LogWriter::open(const std::filesystem::path& path) {
@@ -428,13 +429,21 @@ bool LogFile::appendImport(const ImportResult& result, const ImportMarker& marke
     for (const auto& aggregate : result.aggregates) add(importKey(aggregate), encodeLine(aggregate));
     const std::string last = encodeLine(marker);
     decodeLine(last, added);
+    // A marker the reader would refuse would never close the import.
+    if (added.imports.empty()) return false;
     block += last;
 
     if (!m_writer.append(block)) {
         // Part of the block may have reached the file, and even all of it but
         // the final newline. Memory takes what the file holds, which is also
-        // what a second try must leave out.
-        if (auto onDisk = readLogFile(m_path)) m_log = std::move(*onDisk);
+        // what a second try must leave out. If the file cannot be read back,
+        // memory can no longer be trusted to match it, and the log closes.
+        auto onDisk = readLogFile(m_path);
+        if (!onDisk) {
+            close();
+            return false;
+        }
+        m_log = std::move(*onDisk);
         return m_log.hasImport();
     }
     m_log.attempts.insert(m_log.attempts.end(), added.attempts.begin(), added.attempts.end());

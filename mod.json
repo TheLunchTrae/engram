@@ -120,8 +120,8 @@
 		"anchor-min-sessions": {
 			"type": "int",
 			"name": "Visits that keep an anchor",
-			"description": "An anchor stays for good once you have started from exactly the same spot in this many separate visits to the level. A start position or a checkpoint saved by a checkpoint mod does that. A checkpoint placed by hand does not.",
-			"default": 2,
+			"description": "An anchor stays for good once you have started from exactly the same spot in this many separate visits to the level. A start position or a checkpoint saved by a checkpoint mod does that. A checkpoint placed by hand rarely does.",
+			"default": 3,
 			"min": 1,
 			"max": 30
 		},

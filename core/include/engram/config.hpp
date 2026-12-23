@@ -14,7 +14,7 @@ struct Config {
     // anchorFreshDays days with attempts have followed its last start.
     double anchorTolerancePct = 0.3;
     int anchorMinAttempts = 3;
-    int anchorMinSessions = 2;
+    int anchorMinSessions = 3;
     int anchorFreshDays = 3;
 
     // Attempts flagged for speedhack or noclip stay in the log and are left

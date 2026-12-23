@@ -29,10 +29,12 @@ A reader skips a line it cannot use, counts it, and never rewrites it. A line is
 | `start_x`, `end_x` | −10¹² to 10¹² |
 | `level_len` | 0 to 10¹² |
 | `count` | 1 to 1,000,000,000 |
+| `level_id` | any 64-bit integer |
+| the counts of an `import` line | 0 to 2,147,483,647 |
 
 The writer writes only lines its own reader accepts. `imported` is written for other readers; Engram derives it from `source`.
 
-A log that exists and cannot be read, or something in its place that is not a file, is not treated as an empty log: nothing is recorded for the level until it can be read.
+A log that exists and cannot be read to its end, or something in its place that is not a file, is not treated as an empty or a shorter log: nothing is recorded for the level until it can be read.
 
 Lines are in the order they were written. Imported attempts are older than the lines before them; analysis sorts by time.
 
@@ -82,7 +84,7 @@ Written once, as the last line of a history import. Its presence blocks another 
 
 The counts describe what the import produced and what it left out: cheated runs, runs Engram had already logged itself, and entries it could not read.
 
-An import is one write: its attempts, its aggregates and then the marker. If the write fails part way the marker is missing, so the import can be run again. The second run leaves out the records the log already holds, one for one: two identical runs are two records. An attempt is the same record whatever its `tz`, and an aggregate whatever its `count`, because the local offset is worked out at each run and a count can have grown. A second run reads the source the first one began with, so a log never holds imported records of both sources.
+An import is one write: its attempts, its aggregates and then the marker. If the write fails part way the marker is missing, so the import can be run again. The second run leaves out the records the log already holds, one for one: two identical runs are two records. An attempt is the same record whatever its `tz`, and an aggregate whatever its `count`, because the local offset is worked out at each run and a count can have grown. A second run reads the source the first one began with, so a log never holds imported records of both sources. An import whose marker the reader would refuse is not written at all.
 
 ## The opt-in file
 

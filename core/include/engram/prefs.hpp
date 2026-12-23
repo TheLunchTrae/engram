@@ -22,11 +22,13 @@ struct LevelPrefs {
 // on every change.
 class PrefsStore {
 public:
-    // A missing file is an empty store. A file that is not what this version
-    // writes is moved aside as `<name>.corrupt` and also gives an empty
-    // store: tracking is opt-in, so the safe reading of a broken file is
-    // "nothing is tracked". If it cannot be moved either, the store never
-    // saves, so that it cannot replace a file it did not read.
+    // A missing file is an empty store. A file that is read and is not what
+    // this version writes is moved aside as `<name>.corrupt`, or
+    // `<name>.corrupt.2` and so on when that name is taken, and also gives an
+    // empty store: tracking is opt-in, so the safe reading of a broken file
+    // is "nothing is tracked". A file that cannot be read to its end, or
+    // cannot be moved aside, is left where it is, and the store never saves,
+    // so that it cannot replace choices it did not take in.
     static PrefsStore load(const std::filesystem::path& path);
 
     LevelPrefs get(std::string_view levelKey) const;

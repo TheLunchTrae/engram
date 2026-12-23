@@ -41,8 +41,8 @@ Two starts count as the same place when they are within three blocks of each oth
 
 Some anchors stay and some go away:
 
-- An anchor stays for good once you have started from exactly the same spot in two separate visits to the level. A start position does that, and so does a checkpoint saved by a checkpoint mod.
-- A practice checkpoint you place by hand lands in a slightly different spot each time, and the game forgets it when you leave the level. Its anchor is there while you practise from it and goes away once you have played the level on more than three days since you last used it. Days you do not play the level do not count.
+- An anchor stays for good once you have started from exactly the same spot in three separate visits to the level. A start position does that, and so does a checkpoint saved by a checkpoint mod.
+- A practice checkpoint you place by hand almost always lands in a slightly different spot, and the game forgets it when you leave the level. Its anchor is there while you practise from it and goes away once you have played the level on more than three days since you last used it. Days you do not play the level do not count.
 
 This keeps a level from filling up with every checkpoint you ever placed. When an anchor goes away, the two sections next to it become one, and their numbers are worked out again from the same attempts. Nothing is deleted.
 

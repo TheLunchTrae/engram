@@ -1,10 +1,11 @@
 #include "engram/prefs.hpp"
 
+#include "engram/file.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <cstdint>
 #include <fstream>
-#include <iterator>
 #include <optional>
 #include <string>
 #include <system_error>
@@ -59,17 +60,6 @@ bool setAside(const std::filesystem::path& path) {
     return false;
 }
 
-// The file's content, or nothing when it cannot be read.
-std::optional<std::string> readAll(const std::filesystem::path& path) {
-    std::error_code error;
-    if (!std::filesystem::is_regular_file(path, error)) return std::nullopt;
-    std::ifstream in(path, std::ios::binary);
-    if (!in) return std::nullopt;
-    std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    if (in.bad()) return std::nullopt;
-    return content;
-}
-
 } // namespace
 
 PrefsStore PrefsStore::load(const std::filesystem::path& path) {
@@ -82,7 +72,7 @@ PrefsStore PrefsStore::load(const std::filesystem::path& path) {
 
     // Saving replaces the file, so a store that could not take the file's
     // choices in, or move it out of the way, never saves.
-    const auto content = readAll(path);
+    const auto content = readFile(path);
     if (!content) {
         store.m_path.clear();
         return store;

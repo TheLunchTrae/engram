@@ -7,7 +7,6 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
-#include <sstream>
 #include <string>
 
 #if defined(__linux__)
@@ -110,17 +109,16 @@ TEST_CASE("imported records keep their source and have no position") {
 
 TEST_CASE("lines the reader does not understand are counted and skipped") {
     const std::string good = encodeLine(test::run(0, 12, Outcome::Died, 5));
-    std::istringstream in(
+    const std::string text =
         good + "\n"
         "\n"
         "{\"type\":\"attempt\",\"v\":1,\"start_pct\":0,\n"                       // torn
         "{\"type\":\"attempt\",\"v\":99,\"t\":5,\"start_pct\":0,\"end_pct\":1,\"outcome\":\"died\"}\n"
         "{\"type\":\"attempt\",\"v\":1,\"t\":5,\"start_pct\":0,\"end_pct\":1,\"outcome\":\"exploded\"}\n"
         "{\"type\":\"mystery\",\"v\":1}\n"
-        + good + "\n"
-    );
+        + good;                                 // the last line has no newline yet
 
-    const LevelLog log = readLog(in);
+    const LevelLog log = readLog(text);
 
     CHECK(log.attempts.size() == 2);
     CHECK(log.malformedLines == 4);
@@ -141,6 +139,10 @@ TEST_CASE("a value of the wrong type or out of range spoils its line") {
     CHECK_FALSE(reads("\"t\":5,\"start_pct\":-40,\"end_pct\":1,\"outcome\":\"died\""));
     CHECK_FALSE(reads("\"t\":5,\"start_pct\":0,\"end_pct\":100.5,\"outcome\":\"died\""));
     CHECK_FALSE(reads("\"t\":9223372036854775807,\"start_pct\":0,\"end_pct\":1,\"outcome\":\"died\""));
+    // The start of the year 3000 and the millisecond after it: the bound
+    // keeps the arithmetic on days from overflowing.
+    CHECK(reads("\"t\":32503680000000,\"start_pct\":0,\"end_pct\":1,\"outcome\":\"died\""));
+    CHECK_FALSE(reads("\"t\":32503680000001,\"start_pct\":0,\"end_pct\":1,\"outcome\":\"died\""));
 
     const std::string valid = "\"t\":5,\"start_pct\":0,\"end_pct\":1,\"outcome\":\"died\",";
     CHECK(reads((valid + "\"tz\":-720,\"dur_ms\":0,\"pct_res\":1,\"level_id\":-3").c_str()));
@@ -151,6 +153,10 @@ TEST_CASE("a value of the wrong type or out of range spoils its line") {
     CHECK_FALSE(reads((valid + "\"level_id\":18446744073709551615").c_str()));
     // A position is absent for an imported attempt, which is not a wrong type.
     CHECK(reads((valid + "\"start_x\":null").c_str()));
+    CHECK(reads((valid + "\"end_x\":1e12,\"level_len\":1e12").c_str()));
+    CHECK_FALSE(reads((valid + "\"end_x\":1.1e12").c_str()));
+    CHECK_FALSE(reads((valid + "\"level_len\":1.1e12").c_str()));
+    CHECK_FALSE(reads((valid + "\"level_len\":-1").c_str()));
 
     LevelLog log;
     decodeLine("{\"type\":\"attempt\",\"v\":1.9,\"t\":5,\"start_pct\":0,\"end_pct\":1,\"outcome\":\"died\"}", log);
@@ -166,6 +172,11 @@ TEST_CASE("a value of the wrong type or out of range spoils its line") {
         "{\"type\":\"aggregate\",\"v\":1,\"start_pct\":0,\"end_pct\":1,\"outcome\":\"died\",\"count\":1000000000}", log
     );
     CHECK(log.aggregates.size() == 1);
+
+    decodeLine("{\"type\":\"import\",\"v\":1,\"t\":5,\"source\":\"gd-native\",\"attempts\":-1}", log);
+    CHECK(log.imports.empty());
+    decodeLine("{\"type\":\"import\",\"v\":1,\"t\":5,\"source\":\"gd-native\",\"attempts\":0}", log);
+    CHECK(log.imports.size() == 1);
 }
 
 TEST_CASE("text that is not UTF-8 does not stop a record from being written") {
@@ -382,6 +393,21 @@ TEST_CASE("an import begun from one source is not finished from another") {
     CHECK(readLogFile(path).value().attempts.size() == 3);
 }
 
+TEST_CASE("an import whose marker the reader would refuse is not written") {
+    // The marker is what closes an import: written unreadable, the records
+    // would be in the log and the import would stay open for good.
+    const auto path = scratchFile("refused-marker");
+    const ImportResult result = smallImport();
+    LogFile file;
+    REQUIRE(file.open(path));
+
+    CHECK_FALSE(file.appendImport(result, makeImportMarker(result, Source::DeathTracker, -5)));
+    CHECK(std::filesystem::file_size(path) == 0);
+    CHECK(file.log().attempts.empty());
+
+    CHECK(file.appendImport(result, makeImportMarker(result, Source::DeathTracker, 5)));
+}
+
 TEST_CASE("a record the reader would refuse is not written") {
     const auto path = scratchFile("refused");
     LogFile file;
@@ -510,10 +536,30 @@ TEST_CASE("an import whose last newline did not fit is whole") {
     CHECK(readLogFile(path).value().imports.size() == 1);
 }
 
-TEST_CASE("a log that exists and cannot be read is not taken for an empty one") {
-    // The administrator reads every file, so there is nothing to test as one.
-    if (geteuid() == 0) return;
+// The administrator reads every file, so these have nothing to test as one.
+TEST_CASE("an import that fails and cannot be read back closes the log" * doctest::skip(geteuid() == 0)) {
+    const auto path = scratchFile("import-lost-sight");
+    const ImportResult result = smallImport();
+    LogFile file;
+    REQUIRE(file.open(path));
+    REQUIRE(file.append(test::run(0, 10, Outcome::Died, 9000)));
+    // The file stays open for writing and can no longer be read.
+    std::filesystem::permissions(path, std::filesystem::perms::owner_write);
 
+    bool written = true;
+    {
+        const FileSizeLimit limit(std::filesystem::file_size(path) + 40);
+        written = file.appendImport(result, makeImportMarker(result, Source::DeathTracker, 5000));
+    }
+    std::filesystem::permissions(path, std::filesystem::perms::owner_all);
+
+    // Part of the import is in the file and memory cannot say which part, so
+    // the log does not go on as if it knew.
+    CHECK_FALSE(written);
+    CHECK_FALSE(file.isOpen());
+}
+
+TEST_CASE("a log that exists and cannot be read is not taken for an empty one" * doctest::skip(geteuid() == 0)) {
     const auto path = scratchFile("unreadable");
     {
         LogFile file;

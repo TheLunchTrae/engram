@@ -23,9 +23,9 @@ CCSprite* buttonSprite(bool tracked) {
 
 } // namespace
 
-EngramButton* EngramButton::create(std::function<GJGameLevel*()> level) {
+EngramButton* EngramButton::create() {
     auto* button = new EngramButton();
-    if (button->init(std::move(level))) {
+    if (button->setUp()) {
         button->autorelease();
         return button;
     }
@@ -33,11 +33,11 @@ EngramButton* EngramButton::create(std::function<GJGameLevel*()> level) {
     return nullptr;
 }
 
-bool EngramButton::init(std::function<GJGameLevel*()> level) {
-    m_level = std::move(level);
-    m_tracked = isTracked(describeLevel(m_level()));
+bool EngramButton::setUp() {
+    // Grey until refresh(): where the button stands is not known before it
+    // is in a menu.
     if (!CCMenuItemSpriteExtra::init(
-            buttonSprite(m_tracked), nullptr, this, menu_selector(EngramButton::onOpen)
+            buttonSprite(false), nullptr, this, menu_selector(EngramButton::onOpen)
         )) {
         return false;
     }
@@ -45,8 +45,20 @@ bool EngramButton::init(std::function<GJGameLevel*()> level) {
     return true;
 }
 
+GJGameLevel* EngramButton::level() {
+    // Looked up through the parents each time and never kept: a node's
+    // parent pointer is cleared when the parent goes away, and a pointer or
+    // a reference of the button's own would either dangle or keep the page
+    // alive.
+    for (auto* node = this->getParent(); node; node = node->getParent()) {
+        if (auto* page = typeinfo_cast<LevelInfoLayer*>(node)) return page->m_level;
+    }
+    auto* layer = PlayLayer::get();
+    return layer ? layer->m_level : nullptr;
+}
+
 void EngramButton::refresh() {
-    const bool tracked = isTracked(describeLevel(m_level()));
+    const bool tracked = isTracked(describeLevel(this->level()));
     if (tracked == m_tracked) return;
     m_tracked = tracked;
     this->setSprite(buttonSprite(tracked));
@@ -58,7 +70,7 @@ void EngramButton::onEnter() {
 }
 
 void EngramButton::onOpen(CCObject*) {
-    auto* level = m_level();
+    auto* level = this->level();
     if (!isSupported(level)) return;
     auto* popup = EngramPopup::create(level, [self = Ref(this)] { self->refresh(); });
     if (popup) popup->show();
