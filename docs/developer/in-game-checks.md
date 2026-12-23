@@ -147,6 +147,7 @@ These need published releases to read: at least one of Engram and one of the ins
 - With Engram disabled and an older version of it installed, the update is offered and names Engram as disabled. After **Install** and a restart, Engram has the newer version and is still disabled in Geode's mod list.
 - After **Uninstall** on Geode's page for Engram, the list shows Engram as not installed, with an **Install** button. After a restart of the game, the main menu does not ask about Engram, and the list still offers it.
 - After installing Engram again from the list and restarting, Engram loads, and a later update is asked about on the main menu again.
+- After **Update** in the list and **Uninstall** on Geode's page before the download ends, the row says that the mod was uninstalled while it downloaded, and `geode/mods` holds no package of it.
 
 ### Safe mode
 
@@ -157,7 +158,8 @@ These need published releases to read: at least one of Engram and one of the ins
 
 ### A second package
 
-- With the installer's package in `geode/mods` under another file name, such as `thelunchtrae.engram-installer (1).geode`, an update of the installer leaves one package of it in the folder, named `thelunchtrae.engram-installer.geode`. After a restart, Geode's mod list shows the newer version and reports no problem.
+- With the installer's package in `geode/mods` under another file name, such as `thelunchtrae.engram-installer (1).geode`, an update of the installer leaves one package of it in the folder, under that same file name, and no file whose name ends in `.part`. After a restart, Geode's mod list shows the newer version and reports no problem.
+- With Engram's package replaced by a file that is not a package, such as an empty file named `thelunchtrae.engram.geode`, the main menu offers Engram, and installing it and restarting loads Engram.
 
 ### Declining
 

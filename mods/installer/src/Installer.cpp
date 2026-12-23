@@ -17,8 +17,6 @@
 
 #include <algorithm>
 #include <exception>
-#include <filesystem>
-#include <system_error>
 #include <utility>
 
 using namespace geode::prelude;
@@ -83,11 +81,8 @@ Installer::Installer() : m_session(catalog()) {
     save(kUnfitOnKey, platform());
     for (std::size_t mod = 0; mod < mods.size(); ++mod) {
         if (!samePlatform) save(unfitKey(mods[mod]), "");
-        // The offer is the newest release, so only the newer of the two
-        // versions can be it.
-        m_session.setDeclined(
-            mod, std::max(Version::parse(saved(declinedKey(mods[mod]))), Version::parse(saved(unfitKey(mods[mod]))))
-        );
+        m_session.setDeclined(mod, Version::parse(saved(declinedKey(mods[mod]))));
+        m_session.setUnfit(mod, Version::parse(saved(unfitKey(mods[mod]))));
         m_session.setPresence(mod, parsePresence(saved(presenceKey(mods[mod]))));
     }
     this->readGeode();
@@ -96,15 +91,17 @@ Installer::Installer() : m_session(catalog()) {
 void Installer::readGeode() {
     const auto mods = catalog();
     for (std::size_t mod = 0; mod < mods.size(); ++mod) {
-        std::optional<Installed> installed;
-        // A package that Geode cannot read counts as not installed, so that
-        // installing the mod replaces it.
-        if (auto* found = Loader::get()->getInstalledMod(mods[mod].id); found && !found->getMetadata().hasErrors()) {
-            if (const auto version = Version::parse(found->getVersion().toVString())) {
-                installed = Installed{*version, found->isOrWillBeEnabled()};
-            }
+        auto* found = Loader::get()->getInstalledMod(mods[mod].id);
+        const auto version = found ? Version::parse(found->getVersion().toVString()) : std::nullopt;
+        if (!found) {
+            m_session.setInstalled(mod, std::nullopt);
+        } else if (found->getMetadata().hasErrors() || !version) {
+            // Geode has the package and cannot read it. Installing the mod
+            // replaces it.
+            m_session.setUnreadable(mod);
+        } else {
+            m_session.setInstalled(mod, Installed{*version, found->isOrWillBeEnabled()});
         }
-        m_session.setInstalled(mod, installed);
         save(presenceKey(mods[mod]), std::string(presenceName(m_session.presence(mod))));
     }
 }
@@ -208,7 +205,10 @@ void Installer::onDownloaded(std::size_t mod, const Release& release, const web:
 
     std::optional<std::string> error;
     try {
-        error = this->installPackage(mod, release, response);
+        // The player may have uninstalled the mod in Geode since asking for
+        // it. The session then takes the download as withdrawn.
+        this->readGeode();
+        if (!m_session.downloadWithdrawn()) error = this->installPackage(mod, release, response);
     } catch (const std::exception& thrown) {
         error = "The package could not be installed.";
         log::error("Installing {} failed: {}", release.tag, thrown.what());
@@ -237,11 +237,16 @@ std::optional<std::string> Installer::installPackage(
     const ByteVector& data = response.data();
     if (auto problem = downloadProblem(release, data.size(), geode::sha256(data).toString())) return problem;
 
+    // The package replaces the one Geode loaded the mod from, whatever its
+    // file name, so that the folder never holds two packages of one mod.
+    asp::fs::Path package = dirs::getModsDir() / fmt::format("{}.geode", managed.id);
+    if (auto* loaded = Loader::get()->getInstalledMod(managed.id)) {
+        if (const asp::fs::Path from = loaded->getPackagePath(); !from.empty()) package = from;
+    }
     // Written next to its final place, under a name the game does not load,
     // so that the package in use is replaced only by one that passed every
     // check.
-    const auto package = dirs::getModsDir() / fmt::format("{}.geode", managed.id);
-    const auto part = dirs::getModsDir() / fmt::format("{}.geode.part", managed.id);
+    const asp::fs::Path part(asp::fs::PathView(package.string() + ".part"));
     if (const auto written = file::writeBinary(part, data); written.isErr()) {
         log::warn("Writing {} failed: {}", part, written.unwrapErr());
         (void)asp::fs::remove(part);
@@ -261,7 +266,7 @@ std::optional<std::string> Installer::installPackage(
     if (const auto fits = metadata.checkTargetVersions(); fits.isErr()) {
         // This version cannot load here, so the game stops bringing it up
         // until Geode or the game is another version.
-        m_session.setDeclined(mod, release.version);
+        m_session.setUnfit(mod, release.version);
         save(unfitKey(managed), release.version.toString());
         log::warn("{} does not fit this game: {}", release.tag, fits.unwrapErr());
         return reject("It is made for another version of the game or of Geode.");
@@ -272,23 +277,6 @@ std::optional<std::string> Installer::installPackage(
         return reject("The package in the mods folder could not be replaced.");
     }
 
-    // The mod may have been loaded from a package with another file name.
-    // Left there, Geode would find two packages of one mod at its next start
-    // and load only the first. It is removed only when it is known to be
-    // another file than the one just put in place.
-    if (auto* loaded = Loader::get()->getInstalledMod(managed.id)) {
-        const asp::fs::Path from = loaded->getPackagePath();
-        std::error_code unknown;
-        const bool same = std::filesystem::equivalent(
-            std::filesystem::path(from.native()), std::filesystem::path(package.native()), unknown
-        );
-        if (!unknown && !same) {
-            if (const auto removed = asp::fs::remove(from); removed.isErr()) {
-                log::warn("Removing {} failed: {}", from, removed.unwrapErr());
-                return "An earlier package of the mod could not be removed from the mods folder.";
-            }
-        }
-    }
     return std::nullopt;
 }
 

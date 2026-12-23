@@ -100,14 +100,22 @@ public:
     // What to remember of the mod.
     Presence presence(std::size_t mod) const;
 
-    // What Geode has of the mod, or nothing when it has no package of it that
-    // it can read. A mod that was installed and is gone counts as removed by
-    // the player. For a package installed since the game started, Geode still
-    // reports what it loaded at the start, so only `enabled` is taken.
+    // What Geode has of the mod, or nothing when it has no package of it. A
+    // mod that was installed and is gone counts as removed by the player, and
+    // a download of it that was asked for before is withdrawn. For a package
+    // installed since the game started, Geode still reports what it loaded at
+    // the start, so only `enabled` is taken.
     void setInstalled(std::size_t mod, std::optional<Installed> installed);
-    // The version of the mod that the player turned down, or that does not fit
-    // this game: the game does not bring it up by itself again.
+    // Geode has a package of the mod that it cannot read. The mod counts as
+    // not installed, so that installing it replaces the package, and not as
+    // removed by the player.
+    void setUnreadable(std::size_t mod);
+    // The version of the mod that the player turned down: the game does not
+    // bring it up by itself again.
     void setDeclined(std::size_t mod, std::optional<Version> version);
+    // The version of the mod that does not fit this game. It is not brought
+    // up either.
+    void setUnfit(std::size_t mod, std::optional<Version> version);
     // Whether releases with a version suffix are offered.
     void setAllowPrereleases(bool allow);
 
@@ -145,6 +153,9 @@ public:
     std::optional<std::size_t> startNext();
     // The mod that is downloading.
     std::optional<std::size_t> downloading() const { return m_downloading; }
+    // The player uninstalled the downloading mod since it was asked for. Its
+    // package is not to be installed: finishDownload takes that as the error.
+    bool downloadWithdrawn() const { return m_withdrawn; }
     // Ends the running download: installed when `error` is nothing, failed
     // with that reason otherwise.
     void finishDownload(std::optional<std::string> error);
@@ -158,10 +169,14 @@ public:
     unsigned revision() const { return m_revision; }
 
 private:
+    // `gone` says that Geode has no package of the mod, as opposed to one it
+    // cannot read.
+    void report(std::size_t mod, std::optional<Installed> installed, bool gone);
     void refreshOffers();
 
     std::vector<Entry> m_entries;
     std::vector<std::optional<Version>> m_declined;
+    std::vector<std::optional<Version>> m_unfit;
     std::vector<Presence> m_presence;
     std::vector<Release> m_releases;
     std::deque<std::size_t> m_queue;
@@ -169,6 +184,7 @@ private:
     Check m_check = Check::NotRun;
     bool m_allowPrereleases = false;
     bool m_startupQuestion = false;
+    bool m_withdrawn = false;
     unsigned m_revision = 0;
 };
 

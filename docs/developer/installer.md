@@ -54,8 +54,10 @@ A version with a suffix comes before the same numbers without one, so `v1.2.0` r
 - **Offer**: for each mod, the newest release that is newer than the installed version. A release with a suffix counts only while **Offer prereleases** is on. A release older than the installed version is never offered.
 - **Startup offers**: the offers the game brings up by itself. They are the offers of mods that are installed, and of mods that are installed by default and that the player did not remove, without the versions that were declined.
 - **Startup question**: the main menu asks about the startup offers once, after the check that was made for it. It is waiting while that check runs, due when the check found startup offers, and gone once it was asked, the list was opened, or the check failed or found nothing to bring up.
-- **Declined version**: **Not now** declines the version of each startup offer. A package that does not fit the running game declines its version too, until Geode or the game is another version. A declined version stays in the list and can be installed from there.
-- **Presence**: what the installer remembers of a mod from one run of the game to the next: never seen installed, installed, or removed. A mod that was installed and is gone was removed by the player. A removed mod is not a startup offer, whatever its version. Installing it again, from the list or by hand, makes it installed.
+- **Declined version**: **Not now** declines the version of each startup offer. A declined version stays in the list and can be installed from there.
+- **Unfit version**: a package that does not fit the running game. Its version is not brought up either, until Geode or the game is another version.
+- **Presence**: what the installer remembers of a mod from one run of the game to the next: never seen installed, installed, or removed. A mod that was installed and whose package is gone was removed by the player. A removed mod is not a startup offer, whatever its version. Installing it again, from the list or by hand, makes it installed. A package that Geode cannot read is not a removal: the mod counts as not installed and is offered.
+- **Withdrawn download**: a mod that is uninstalled after its download was asked for is not installed. A download that is waiting is dropped, and one that is running ends as failed.
 - **Disabled**: Geode reports the mod as disabled. Its updates are offered like any other, and installing one leaves it disabled.
 - **Check**: not run, running, done or failed. A failed check keeps the offers that the check before it found.
 - **Downloads**: one at a time, in the order they were asked for. A mod is idle, queued, downloading or failed, and a failed one can be asked for again. A new check forgets a failure once it offers a different release.
@@ -66,13 +68,16 @@ A version with a suffix comes before the same numbers without one, so `v1.2.0` r
 
 `Installer::installPackage` has the whole package in memory when it starts. It takes these steps in order, and a package that fails one of the first three is deleted and reported in the list:
 
-1. The size and the SHA-256 of the download match what the list of releases gave (`downloadProblem` in the core).
-2. The package is written to `<id>.geode.part` in Geode's mods folder. Geode loads only files whose name ends in `.geode`.
-3. Geode reads the package (`ModMetadata::createFromGeodeFile`) without errors, its `mod.json` holds the ID of the mod that was asked for and the version of the release (`packageProblem` in the core), and its Geometry Dash and Geode versions fit the running game (`checkTargetVersions`).
-4. The file is renamed to `<id>.geode`, which replaces the package that is there.
-5. When Geode loaded the mod from a package with another file name, that package is removed. Geode loads every file in the folder whose name ends in `.geode`, whatever the rest of the name, and of two packages with one ID it loads the first and reports the second as a problem (`Loader::Impl::queueMods`). Geode's own updater removes the loaded package for the same reason.
+`Installer::installPackage` has the whole package in memory when it starts. Before it, the installer reads Geode's state again, and a withdrawn download ends there. The function takes these steps in order, and a package that fails one is deleted and reported in the list:
 
-The package in use is replaced only by one that passed the first three steps.
+1. The size and the SHA-256 of the download match what the list of releases gave (`downloadProblem` in the core).
+2. The package is written next to its final place, under that name with `.part` after it. Geode loads only files whose name ends in `.geode`.
+3. Geode reads the package (`ModMetadata::createFromGeodeFile`) without errors, its `mod.json` holds the ID of the mod that was asked for and the version of the release (`packageProblem` in the core), and its Geometry Dash and Geode versions fit the running game (`checkTargetVersions`).
+4. The file is renamed to its final name, which replaces the package that is there.
+
+The final place is the package Geode loaded the mod from (`Mod::getPackagePath`), whatever its file name, and `<id>.geode` in Geode's mods folder for a mod Geode does not have. Geode loads every file in the folder whose name ends in `.geode`, and of two packages with one ID it loads the first and reports the second as a problem (`Loader::Impl::queueMods`), so an update must not leave a second file.
+
+The package in use is replaced only by one that passed every step.
 
 Geode loads the new package at the next start. `Loader::Impl::unzipGeodeFile` (`loader/src/loader/LoaderImpl.cpp`, SDK 6.1.0) unpacks a package again when its modification time differs from the one recorded at the last unpacking. Geode does not keep a package open while the game runs: its own updater (`loader/src/server/DownloadManager.cpp`) deletes and rewrites packages in the running game.
 
@@ -83,8 +88,8 @@ Geode is where a player turns a mod off or takes it out, and the installer leave
 - **Safe mode loads no mod, the installer included.** In safe mode Geode lists every installed mod and loads the code of none (`Mod::Impl::loadBinary` in `loader/src/loader/ModImpl.cpp`). On Windows it starts when the player holds Shift while the game starts and confirms, from **Restart in safe mode** in Geode's crash window, or with the `--geode:safe-mode` launch option (`loader/src/load.cpp`, `loader/src/platform/windows/crashlogWindow.cpp`). The installer therefore does nothing in safe mode: it asks nothing and installs nothing. Geode's mod list works there, and it is how a mod that stops the game from starting is disabled or uninstalled.
 - **Disabling is Geode's switch.** `Mod::disable` and `Mod::enable` save a value in Geode's own data, keyed by the mod's ID, and act at the next start. The package is not touched, so a package the installer puts in place stays disabled. The installer never calls either.
 - **Uninstalling deletes the package.** `Mod::uninstall` deletes the package file at once, and `Loader::getInstalledMod` stops returning the mod. The installer never calls it.
-- **The list opens Geode's page for a mod.** A row of an installed mod has an info button that calls `geode::openInfoPopup` (`loader/include/Geode/ui/GeodeUI.hpp`). The page has Geode's own **Enable**, **Disable** and **Uninstall**.
-- **The installer follows what Geode reports.** `Installer::readGeode` asks Geode for each mod's version and for `Mod::isOrWillBeEnabled`. It runs when the installer starts, before each check, before the startup question, and twice a second while the list is open. A package whose metadata Geode could not read (`ModMetadata::hasErrors`) counts as not installed, so that installing the mod replaces it.
+- **The list opens Geode's page for a mod.** A row of an installed mod has an info button that calls `geode::openInfoPopup` (`loader/include/Geode/ui/GeodeUI.hpp`). The page has Geode's own **Enable**, **Disable** and **Uninstall**. Like every page of Geode's for a mod, it asks Geode's server about the mod. That request is Geode's, not the installer's.
+- **The installer follows what Geode reports.** `Installer::readGeode` asks Geode for each mod's version and for `Mod::isOrWillBeEnabled`. It runs when the installer starts, before each check, before the startup question, when a download ends, and twice a second while the list is open. A package whose metadata Geode could not read (`ModMetadata::hasErrors`) is reported as unreadable.
 
 Two rules follow, and core tests hold them:
 
@@ -122,3 +127,4 @@ The installer trusts GitHub's answers over HTTPS, and the releases of this repos
 - A package is checked and written on the main thread when its download ends. A player who starts a download and enters a level before it ends can see a short pause there.
 - The installer does not disable or remove mods. Geode does, and the list links to Geode's page for each mod.
 - A package that is uninstalled in Geode after the installer updated it, in the same run of the game, still shows as installed in the list until the game restarts.
+- The installer cannot tell a mod that the player uninstalled from one whose package was deleted some other way. After the mods folder is emptied while the game's saved data stays, such as when the game is installed again, the mods that were in it count as removed, and are installed from the list.

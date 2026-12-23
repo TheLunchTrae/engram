@@ -329,6 +329,102 @@ TEST_CASE("a mod the player took out is not brought up at startup, and stays in 
     }
 }
 
+TEST_CASE("a package Geode cannot read is not a removal, and the mod is offered") {
+    Session session(kMods);
+    session.setPresence(kMain, Presence::Installed);
+
+    SUBCASE("no package: removed, and not brought up") {
+        session.setInstalled(kMain, std::nullopt);
+        check(session, {release(kMain, "v1.0.0")});
+        CHECK(session.presence(kMain) == Presence::Removed);
+        CHECK(session.startupOffers().empty());
+    }
+    SUBCASE("an unreadable package: still installed as far as the player goes, and brought up") {
+        session.setUnreadable(kMain);
+        check(session, {release(kMain, "v1.0.0")});
+        CHECK(session.presence(kMain) == Presence::Installed);
+        CHECK_FALSE(session.entries()[kMain].installed.has_value());
+        CHECK(session.startupOffers() == std::vector<std::size_t>{kMain});
+    }
+}
+
+TEST_CASE("a version that does not fit is not brought up, next to the one the player declined") {
+    Session session(kMods);
+    session.setInstalled(kMain, Installed{version("v1.0.0")});
+    session.setDeclined(kMain, version("v1.1.0"));
+    session.setUnfit(kMain, version("v1.2.0-beta.1"));
+
+    SUBCASE("the declined version") {
+        check(session, {release(kMain, "v1.1.0"), release(kMain, "v1.2.0-beta.1")});
+        CHECK(session.startupOffers().empty());
+    }
+    SUBCASE("the version that does not fit") {
+        session.setAllowPrereleases(true);
+        check(session, {release(kMain, "v1.1.0"), release(kMain, "v1.2.0-beta.1")});
+        CHECK(session.startupOffers().empty());
+    }
+    SUBCASE("any other version") {
+        check(session, {release(kMain, "v1.1.0"), release(kMain, "v1.2.0")});
+        CHECK(session.startupOffers() == std::vector<std::size_t>{kMain});
+    }
+}
+
+TEST_CASE("uninstalling a mod withdraws the download that was asked for before") {
+    Session session(kMods);
+    session.setInstalled(kMain, Installed{version("v1.0.0")});
+    session.setInstalled(kExtra, Installed{version("v1.0.0")});
+    check(session, {release(kMain, "v1.1.0"), release(kExtra, "v1.1.0")});
+    REQUIRE(session.request(kMain));
+    REQUIRE(session.request(kExtra));
+    REQUIRE(session.startNext() == kMain);
+
+    SUBCASE("the one that is downloading is not installed") {
+        session.setInstalled(kMain, std::nullopt);
+        CHECK(session.downloadWithdrawn());
+
+        session.finishDownload(std::nullopt);
+        CHECK_FALSE(session.entries()[kMain].installed.has_value());
+        CHECK_FALSE(session.entries()[kMain].restartPending);
+        CHECK(session.entries()[kMain].activity == Session::Activity::Failed);
+        CHECK(session.presence(kMain) == Presence::Removed);
+
+        SUBCASE("and the next download is its own") {
+            REQUIRE(session.startNext() == kExtra);
+            CHECK_FALSE(session.downloadWithdrawn());
+            session.finishDownload(std::nullopt);
+            CHECK(session.entries()[kExtra].installed == version("v1.1.0"));
+        }
+    }
+    SUBCASE("the one that is waiting is not downloaded") {
+        session.setInstalled(kExtra, std::nullopt);
+        CHECK(session.entries()[kExtra].activity == Session::Activity::None);
+        CHECK_FALSE(session.downloadWithdrawn());
+
+        session.finishDownload(std::nullopt);
+        CHECK_FALSE(session.startNext().has_value());
+        CHECK(session.entries()[kMain].installed == version("v1.1.0"));
+    }
+    SUBCASE("disabling it withdraws nothing") {
+        session.setInstalled(kMain, Installed{version("v1.0.0"), false});
+        CHECK_FALSE(session.downloadWithdrawn());
+
+        session.finishDownload(std::nullopt);
+        CHECK(session.entries()[kMain].installed == version("v1.1.0"));
+    }
+}
+
+TEST_CASE("a mod that is taken out while it is up to date is offered in the list at once") {
+    Session session(kMods);
+    session.setInstalled(kMain, Installed{version("v1.0.0")});
+    check(session, {release(kMain, "v1.0.0")});
+    REQUIRE_FALSE(session.entries()[kMain].offer.has_value());
+
+    session.setInstalled(kMain, std::nullopt);
+
+    REQUIRE(session.entries()[kMain].offer.has_value());
+    CHECK(session.entries()[kMain].offer->version == version("v1.0.0"));
+}
+
 TEST_CASE("a removed mod that is installed again is brought up for updates again") {
     Session session(kMods);
     session.setPresence(kMain, Presence::Removed);
@@ -384,10 +480,17 @@ TEST_CASE("what Geode reports does not undo a package installed since the game s
     CHECK_FALSE(session.entries()[kMain].offer.has_value());
     CHECK(session.entries()[kMain].restartPending);
 
-    SUBCASE("its switch in Geode is still followed") {
+    SUBCASE("its switch in Geode is still followed, and the list shows the change") {
+        const unsigned before = session.revision();
         session.setInstalled(kMain, Installed{version("v1.0.0"), false});
         CHECK(session.entries()[kMain].disabled);
         CHECK(session.entries()[kMain].installed == version("v1.1.0"));
+        CHECK(session.revision() != before);
+
+        SUBCASE("and kept when Geode stops reporting the mod") {
+            session.setInstalled(kMain, std::nullopt);
+            CHECK(session.entries()[kMain].disabled);
+        }
     }
     SUBCASE("a mod Geode has not loaded yet stays installed") {
         session.setInstalled(kMain, std::nullopt);

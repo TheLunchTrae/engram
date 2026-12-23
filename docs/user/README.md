@@ -33,7 +33,7 @@ Geode disables and uninstalls mods, and the installer goes along with what you c
 
 - In the installer's list, the **i** button next to an installed mod opens Geode's page for it, with **Disable**, **Enable** and **Uninstall**. Geode's own mod list has the same page.
 - A mod you disable stays disabled. The installer still offers its updates, installs them when you say so, and does not turn the mod back on.
-- A mod you uninstall stays uninstalled. The installer does not ask about it again by itself. The list keeps an **Install** button for it.
+- A mod you uninstall stays uninstalled. The installer does not ask about it again by itself. The list keeps an **Install** button for it. The same goes for a mod whose file you delete from the `geode/mods` folder.
 - If the game does not start, or crashes, with a mod installed, start it in Geode's safe mode: hold Shift while the game starts, or select **Restart in safe mode** in Geode's crash window. Safe mode loads no mods, the installer included, and Geode's mod list still works there. Disable or uninstall the mod in it, then start the game again.
 
 ## Turn tracking on for a level

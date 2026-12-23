@@ -18,7 +18,7 @@ Presence parsePresence(std::string_view name) {
 }
 
 Session::Session(std::span<const ManagedMod> mods)
-    : m_declined(mods.size()), m_presence(mods.size(), Presence::Unknown) {
+    : m_declined(mods.size()), m_unfit(mods.size()), m_presence(mods.size(), Presence::Unknown) {
     m_entries.reserve(mods.size());
     for (const ManagedMod& mod : mods) {
         Entry entry;
@@ -38,6 +38,15 @@ Presence Session::presence(std::size_t mod) const {
 }
 
 void Session::setInstalled(std::size_t mod, std::optional<Installed> installed) {
+    const bool gone = !installed.has_value();
+    this->report(mod, std::move(installed), gone);
+}
+
+void Session::setUnreadable(std::size_t mod) {
+    this->report(mod, std::nullopt, false);
+}
+
+void Session::report(std::size_t mod, std::optional<Installed> installed, bool gone) {
     if (mod >= m_entries.size()) return;
     Entry& entry = m_entries[mod];
     const bool disabled = installed && !installed->enabled;
@@ -54,14 +63,31 @@ void Session::setInstalled(std::size_t mod, std::optional<Installed> installed) 
     const Presence before = presence;
     if (version) {
         presence = Presence::Installed;
-    } else if (presence == Presence::Installed) {
+    } else if (gone && presence == Presence::Installed) {
         presence = Presence::Removed;
     }
     if (entry.installed == version && entry.disabled == disabled && presence == before) return;
 
+    // The player took the mod out: a download of it that was asked for
+    // before must not put it back.
+    if (gone && entry.installed) {
+        if (entry.activity == Activity::Queued) {
+            std::erase(m_queue, mod);
+            entry.activity = Activity::None;
+        } else if (entry.activity == Activity::Downloading) {
+            m_withdrawn = true;
+        }
+    }
+
     entry.installed = version;
     entry.disabled = disabled;
     this->refreshOffers();
+    ++m_revision;
+}
+
+void Session::setUnfit(std::size_t mod, std::optional<Version> version) {
+    if (mod >= m_unfit.size()) return;
+    m_unfit[mod] = version;
     ++m_revision;
 }
 
@@ -102,7 +128,7 @@ std::vector<std::size_t> Session::startupOffers() const {
         const Entry& entry = m_entries[mod];
         if (!entry.offer) continue;
         if (!entry.installed && (!entry.mod->installedByDefault || m_presence[mod] == Presence::Removed)) continue;
-        if (m_declined[mod] == entry.offer->version) continue;
+        if (m_declined[mod] == entry.offer->version || m_unfit[mod] == entry.offer->version) continue;
         mods.push_back(mod);
     }
     return mods;
@@ -155,6 +181,7 @@ std::optional<std::size_t> Session::startNext() {
     m_queue.pop_front();
     m_entries[mod].activity = Activity::Downloading;
     m_downloading = mod;
+    m_withdrawn = false;
     ++m_revision;
     return mod;
 }
@@ -164,6 +191,10 @@ void Session::finishDownload(std::optional<std::string> error) {
     const std::size_t mod = *m_downloading;
     Entry& entry = m_entries[mod];
     m_downloading.reset();
+    if (m_withdrawn) {
+        m_withdrawn = false;
+        if (!error) error = "It was uninstalled while it downloaded.";
+    }
     if (error) {
         entry.activity = Activity::Failed;
         entry.error = std::move(*error);
