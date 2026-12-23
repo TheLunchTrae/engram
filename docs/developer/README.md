@@ -90,9 +90,9 @@ Each mod is released by itself and has its own tags, the mod's directory name an
 Every push to `main` publishes the mods built from that commit as the beta set, on GitHub Pages at the address in [The installer](installer.md#betas). It needs no step by hand, makes no release and no tag, and replaces the set before it.
 
 - The `Windows mods` job stamps the beta versions and builds. `Beta set` writes the site and checks its list. `Publish betas` is the only job with permission to write to GitHub Pages, and it runs only for a push to `main`.
-- Only the newest commit of `main` is published. A run that a later push overtook, or that is run again later, publishes nothing, so an older set never replaces a newer one.
-- The repository's Pages settings have GitHub Actions as the source and hold the custom domain. The `github-pages` environment lets only `main` deploy.
-- To change the site's address, change the domain in the Pages settings and `kBetaSite` in the installer's core. Installers that are out already keep asking the old address.
+- Only the newest commit of `main` is published. `Publish betas` asks GitHub for the tip of `main` right before it publishes. A run that a later push overtook, or a job that is run again later, publishes nothing, so an older set never replaces a newer one.
+- Publishing needs settings of the repository on GitHub, which no file here sets: Pages with GitHub Actions as the source and the custom domain, and a `github-pages` environment that lets `main` deploy.
+- To change the site's address, change the domain in the Pages settings, `kBetaSite` in the installer's core, and the address in the text a player reads: the installer's `mod.json` and `about.md`, and the docs. Installers that are out already keep asking the old address.
 
 ### Make a test build
 

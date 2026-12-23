@@ -17,7 +17,7 @@ The installer writes no files of its own design: [The installer](installer.md) n
 
 ## Going back to an earlier version
 
-The installer can replace a mod with an earlier version: an earlier release, or the latest release in place of a beta. The earlier version then meets files that a later one wrote. Every file here carries a version `v`, which is `1` in every format, so today each version of Engram reads what any other wrote.
+The installer can replace a mod with an earlier version: an earlier release, or the latest release in place of a beta. The earlier version then meets files that a later one wrote. Every release of Engram reads and writes the same form of each file here, the one this page describes, so today a step back loses nothing.
 
 When a format's version is raised, an earlier Engram does this with a file of the later form:
 

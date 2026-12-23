@@ -67,9 +67,9 @@ struct Planned {
 // - for a package of the set that needs a version of another mod that is not
 //   there, the newest of `packages` that meets the requirement;
 // - for an installed mod whose requirement held and would not hold next to
-//   the set, the nearest of `packages` in the direction the needed mod moved
-//   whose requirements hold: an earlier version when the needed mod goes
-//   back, a later one when it moves up.
+//   the set, the newest of `packages` whose requirements hold next to the
+//   set: among its earlier versions when the needed mod goes back, and among
+//   its later ones when it moves up.
 // When no such package exists, there is no set, and `problem` says why. A
 // requirement that does not hold before the set and involves none of its
 // packages is left as it is.
@@ -94,5 +94,12 @@ std::optional<std::string> unmetNeed(
     const Version& version,
     std::span<const Need> needs
 );
+
+// The changes of `plan` in the order to put their packages in place: a
+// package comes after a package of the set that it needs, or before it when
+// that one goes back. While part of the set is in place, a needed mod then
+// has the newer of its two versions, so the mods folder holds a set that
+// Geode loads after each package, whatever stops the rest.
+std::vector<Change> placingOrder(const Plan& plan);
 
 } // namespace installer

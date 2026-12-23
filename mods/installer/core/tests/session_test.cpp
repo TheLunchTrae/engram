@@ -207,12 +207,26 @@ TEST_CASE("declining the startup offers says what to remember and stops bringing
     session.setInstalled(kExtra, has("v1.0.0"));
     check(session, {release(kMain, "v1.0.0"), release(kExtra, "v1.1.0")});
 
-    const auto declined = session.declineStartupOffers();
+    const auto declined = session.decline(session.startupPlan().plan);
 
     REQUIRE(declined.size() == 2);
     CHECK(declined[0] == std::pair(kMain, version("v1.0.0")));
     CHECK(declined[1] == std::pair(kExtra, version("v1.1.0")));
     CHECK(session.startupOffers().empty());
+}
+
+// The question lists a plan, and a check may end while it is on screen.
+TEST_CASE("declining a plan declines the versions it listed, whatever is offered by then") {
+    Session session(kMods);
+    session.setInstalled(kMain, has("v1.0.0"));
+    check(session, {release(kMain, "v1.1.0")});
+    const Plan listed = session.startupPlan().plan;
+    check(session, {release(kMain, "v1.1.0"), release(kMain, "v1.2.0")});
+
+    const auto declined = session.decline(listed);
+
+    CHECK(declined == Versions{{kMain, version("v1.1.0")}});
+    CHECK(session.startupOffers() == Mods{kMain});
 }
 
 TEST_CASE("an installed package counts as installed and waits for a restart") {
@@ -791,6 +805,26 @@ TEST_CASE("the main menu asks once the check made for it has offers to bring up"
     }
 }
 
+// A later check in the same run, such as the one a change of the betas
+// setting makes, is not the one the main menu asks after.
+TEST_CASE("the main menu asks only after the check that was made for it") {
+    Session session(kMods);
+    session.expectStartupQuestion();
+    REQUIRE(session.beginCheck());
+
+    SUBCASE("which found nothing to bring up") {
+        session.finishCheck(std::vector<Package>{release(kExtra, "v1.0.0")});
+    }
+    SUBCASE("which failed") {
+        session.finishCheck(std::nullopt);
+    }
+
+    check(session, {release(kMain, "v1.0.0")});
+
+    CHECK(session.startupOffers() == Mods{kMain});
+    CHECK(session.startupQuestion() == Session::StartupQuestion::None);
+}
+
 TEST_CASE("an answer that no check is waiting for is ignored") {
     Session session(kMods);
 
@@ -840,7 +874,7 @@ TEST_CASE("every change a view shows moves the revision") {
     CHECK(moved());
     session.finishSet("The package could not be written.");
     CHECK(moved());
-    session.declineStartupOffers();
+    session.decline(session.startupPlan().plan);
     CHECK(moved());
     session.setBetas(true);
     CHECK(moved());
@@ -1135,7 +1169,7 @@ TEST_CASE("declining the way back keeps the beta and stops the question") {
     check(session, {release(kMain, "v1.0.0")});
     REQUIRE(session.startupOffers() == Mods{kMain});
 
-    const auto declined = session.declineStartupOffers();
+    const auto declined = session.decline(session.startupPlan().plan);
 
     CHECK(declined == Versions{{kMain, version("v1.0.0")}});
     CHECK(session.startupOffers().empty());
@@ -1185,19 +1219,89 @@ TEST_CASE("a release replaces the beta that led to it") {
     }
 }
 
-TEST_CASE("the set that is running keeps its packages when betas are switched") {
+// Nothing is asked of the beta site while betas are off.
+TEST_CASE("turning betas off ends a running set that has a beta in it") {
+    Session session(kMods);
+    session.setInstalled(kMain, has("v1.0.0"));
+    session.setBetas(true);
+
+    SUBCASE("a beta") {
+        check(session, {release(kMain, "v1.0.0")}, std::vector<Package>{beta(kMain, "v1.0.1-beta.57")});
+        REQUIRE(requestOffer(session, kMain));
+        REQUIRE(session.startNext().has_value());
+
+        session.setBetas(false);
+
+        CHECK_FALSE(session.busy());
+        CHECK(session.entries()[kMain].activity == Session::Activity::None);
+        CHECK_FALSE(session.entries()[kMain].target);
+        // It did not fail, so there is nothing to try again.
+        CHECK_FALSE(session.retryPlan().ok());
+        // The answer to the download that was running changes nothing.
+        session.finishDownload(std::nullopt);
+        CHECK(session.finishSet(std::nullopt).empty());
+        CHECK(session.entries()[kMain].installed == version("v1.0.0"));
+        CHECK_FALSE(session.restartPending());
+    }
+    SUBCASE("a set of releases goes on") {
+        check(session, {release(kMain, "v1.1.0")}, std::vector<Package>{beta(kMain, "v1.0.1-beta.57")});
+        REQUIRE(requestOffer(session, kMain));
+        REQUIRE(session.startNext().has_value());
+
+        session.setBetas(false);
+
+        REQUIRE(session.busy());
+        session.finishDownload(std::nullopt);
+        session.finishSet(std::nullopt);
+        CHECK(session.entries()[kMain].installed == version("v1.1.0"));
+    }
+}
+
+TEST_CASE("a set with a beta in it is not started while betas are off") {
     Session session(kMods);
     session.setBetas(true);
     check(session, {release(kMain, "v1.0.0")}, std::vector<Package>{beta(kMain, "v1.0.1-beta.57")});
-    REQUIRE(requestOffer(session, kMain));
-    const auto next = session.startNext();
-    REQUIRE(next.has_value());
+    const Plan seen = session.entries()[kMain].plan;
+    REQUIRE(seen.changes.size() == 1);
 
-    session.setBetas(false);
+    SUBCASE("betas were turned off since the player saw it") {
+        session.setBetas(false);
+        CHECK_FALSE(session.request(seen));
+        CHECK_FALSE(session.busy());
+    }
+    SUBCASE("betas are on") {
+        CHECK(session.request(seen));
+    }
+}
 
-    REQUIRE(session.entries()[kMain].target.has_value());
-    CHECK(session.entries()[kMain].target->version == version("v1.0.1-beta.57"));
-    session.finishDownload(std::nullopt);
-    session.finishSet(std::nullopt);
-    CHECK(session.entries()[kMain].installed == version("v1.0.1-beta.57"));
+// The mods folder holds a set that Geode loads after each package: see
+// placingOrder.
+TEST_CASE("the packages of a set come in the order to put them in place") {
+    const auto order = [](Session& session) {
+        Mods mods;
+        while (!session.readyToInstall()) {
+            const auto next = session.startNext();
+            REQUIRE(next.has_value());
+            mods.push_back(next->mod);
+            session.finishDownload(std::nullopt, next->package.needs);
+        }
+        return mods;
+    };
+
+    SUBCASE("moving up, a mod comes after the mods it needs") {
+        Session session = trioOnReleases();
+        session.setBetas(true);
+        check(session, trioReleases(), trioBetas());
+        REQUIRE(requestOffer(session, kAddon));
+        CHECK(order(session) == Mods{kBase, kApp, kAddon});
+    }
+    SUBCASE("going back, it comes before them") {
+        Session session(kTrio);
+        session.setInstalled(kBase, has("v1.0.1-beta.57"));
+        session.setInstalled(kApp, has("v1.0.1-beta.57", {need(kBase, ">=v1.0.1-beta.57")}));
+        session.setInstalled(kAddon, has("v1.0.1-beta.57", {need(kApp, ">=v1.0.1-beta.57")}));
+        check(session, trioReleases());
+        REQUIRE(requestOffer(session, kBase));
+        CHECK(order(session) == Mods{kAddon, kApp, kBase});
+    }
 }

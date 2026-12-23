@@ -74,7 +74,10 @@ private:
 
     Installer();
 
-    void onReleasesRead(const geode::utils::web::WebResponse& response, bool betas);
+    // Takes the betas setting. Turning betas off ends a running set that has
+    // a beta in it: its download stops, and nothing of it is installed.
+    void setBetas(bool on);
+    void onReleasesRead(const geode::utils::web::WebResponse& response);
     void onBetasRead(std::vector<Package> releases, const geode::utils::web::WebResponse& response);
     void finishCheck(std::optional<std::vector<Package>> releases, std::optional<std::vector<Package>> betas);
 

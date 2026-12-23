@@ -12,4 +12,6 @@ Engram is a practice trainer. It learns a level by sections on the real level, m
 
 Engram never changes input, physics, speed or hitboxes. In normal mode it only logs and draws nothing.
 
+Engram needs the Engram Installer, which installs it and keeps it up to date. If Geode reports a missing dependency for Engram, install or enable the installer.
+
 Platformer levels are not supported.

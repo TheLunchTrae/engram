@@ -4,6 +4,16 @@
 
 namespace installer {
 
+namespace {
+
+bool holdsBeta(const Plan& plan) {
+    return std::ranges::any_of(plan.changes, [](const Change& change) {
+        return change.package.source == Package::Source::Beta;
+    });
+}
+
+} // namespace
+
 std::string_view presenceName(Presence presence) {
     switch (presence) {
         case Presence::Installed: return "installed";
@@ -108,6 +118,9 @@ void Session::setDeclined(std::size_t mod, std::optional<Version> version) {
 void Session::setBetas(bool on) {
     if (m_betas == on) return;
     m_betas = on;
+    // Nothing is asked of the beta site while betas are off, so a set with a
+    // beta in it ends here. It is no failure to try again.
+    if (!on && m_set && holdsBeta(*m_set)) this->failSet(std::nullopt, {}, {});
     this->clearFailure();
     this->refreshOffers();
     ++m_revision;
@@ -134,6 +147,9 @@ void Session::finishCheck(std::optional<std::vector<Package>> releases, std::opt
     } else {
         m_check = Check::Failed;
     }
+    // The startup question is this check's to answer. One that failed or
+    // found nothing to bring up answers it for the rest of the run.
+    if (this->startupQuestion() != StartupQuestion::Due) m_startupQuestion = false;
     ++m_revision;
 }
 
@@ -181,11 +197,12 @@ Planned Session::startupPlan() const {
     return this->planOf(asked);
 }
 
-std::vector<std::pair<std::size_t, Version>> Session::declineStartupOffers() {
+std::vector<std::pair<std::size_t, Version>> Session::decline(const Plan& plan) {
     std::vector<std::pair<std::size_t, Version>> declined;
-    for (const std::size_t mod : this->startupOffers()) {
-        m_declined[mod] = m_entries[mod].offer->version;
-        declined.emplace_back(mod, m_entries[mod].offer->version);
+    for (const Package& package : plan.asked) {
+        if (package.mod >= m_declined.size()) continue;
+        m_declined[package.mod] = package.version;
+        declined.emplace_back(package.mod, package.version);
     }
     ++m_revision;
     return declined;
@@ -213,16 +230,18 @@ void Session::dropStartupQuestion() {
 
 bool Session::request(const Plan& plan) {
     if (plan.changes.empty() || this->busy() || m_check == Check::Running) return false;
+    if (!m_betas && holdsBeta(plan)) return false;
     const Planned fresh = this->planOf(plan.asked);
     if (!fresh.ok() || fresh.plan != plan) return false;
 
     this->clearFailure();
     m_set = plan;
+    m_set->changes = placingOrder(plan);
     m_downloaded = 0;
     m_downloading.reset();
     m_withdrawn = false;
     m_withdrawnMod.reset();
-    for (const Change& change : plan.changes) {
+    for (const Change& change : m_set->changes) {
         Entry& entry = m_entries[change.package.mod];
         entry.activity = Activity::Queued;
         entry.target = change.package;
@@ -303,6 +322,7 @@ std::vector<std::pair<std::size_t, Version>> Session::finishSet(std::optional<st
     m_downloaded = 0;
     this->refreshOffers();
     ++m_revision;
+    std::ranges::sort(declined, {}, [](const auto& pair) { return pair.first; });
     return declined;
 }
 

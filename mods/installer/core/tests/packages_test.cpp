@@ -374,7 +374,12 @@ TEST_CASE("a beta's checksum in capitals is read in lowercase") {
 
 TEST_CASE("the lists are read from GitHub and from the beta site") {
     CHECK(releaseListUrl() == "https://api.github.com/repos/TheLunchTrae/engram/releases?per_page=100");
-    CHECK(betaListUrl() == "https://engram.traejks.dev/beta.json");
+    CHECK(betaListUrl() == std::string(kBetaSite) + "/beta.json");
+}
+
+TEST_CASE("the beta site is asked over HTTPS") {
+    CHECK(kBetaSite.starts_with("https://"));
+    CHECK_FALSE(kBetaSite.ends_with("/"));
 }
 
 TEST_CASE("a release's package is downloaded from its release in the repository") {
@@ -396,7 +401,7 @@ TEST_CASE("a beta's package is downloaded from the path of the commit it was bui
 
     CHECK(
         packageUrl((*betas)[1], kMods[kExtras])
-        == "https://engram.traejks.dev/beta/" + kCommit + "/thelunchtrae.engram-extras.geode"
+        == std::string(kBetaSite) + "/beta/" + kCommit + "/thelunchtrae.engram-extras.geode"
     );
 }
 

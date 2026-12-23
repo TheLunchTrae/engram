@@ -179,17 +179,19 @@ TEST_CASE("going back runs down the whole chain of mods that need each other") {
     CHECK(changed(planned) == Versions{{kBase, version("v1.0.0")}, {kApp, version("v1.0.0")}, {kAddon, version("v1.0.0")}});
 }
 
-TEST_CASE("a mod follows a new major version of a mod it needs") {
+TEST_CASE("a mod follows a new major version of a mod it needs, to its newest version that works") {
     const std::vector<Package> packages = {
         package(kApp, "v2.0.0"),
         package(kAddon, "v1.1.0", {need(kApp, ">=v1.0.0")}),
         package(kAddon, "v2.0.0", {need(kApp, ">=v2.0.0")}),
+        package(kAddon, "v2.1.0", {need(kApp, ">=v2.0.0")}),
+        package(kAddon, "v3.0.0", {need(kApp, ">=v3.0.0")}),
     };
     const Holdings installed = {std::nullopt, has("v1.0.0"), has("v1.0.0", {need(kApp, ">=v1.0.0")})};
 
     const Planned planned = planSet(kMods, installed, packages, {&packages[0], 1});
 
-    CHECK(changed(planned) == Versions{{kApp, version("v2.0.0")}, {kAddon, version("v2.0.0")}});
+    CHECK(changed(planned) == Versions{{kApp, version("v2.0.0")}, {kAddon, version("v2.1.0")}});
 }
 
 // The player's install may already hold a mod that Geode does not load. A set
@@ -267,4 +269,68 @@ TEST_CASE("a package's own requirements are checked against the set") {
         const std::vector<Need> onAddon = {need(kAddon, "*")};
         CHECK(unmetNeed(kMods, installed, plan, kApp, app, onAddon) == "App v1.1.0 needs Addon.");
     }
+}
+
+// --- The order to put a set in place ---
+
+namespace {
+
+std::vector<std::size_t> placed(const Plan& plan) {
+    std::vector<std::size_t> mods;
+    for (const Change& change : placingOrder(plan)) mods.push_back(change.package.mod);
+    return mods;
+}
+
+using Order = std::vector<std::size_t>;
+
+} // namespace
+
+// Between two packages, the folder holds part of the old set and part of the
+// new. Geode loads it as long as no mod is older than a mod there needs.
+TEST_CASE("a package is put in place after the packages of the set that it needs") {
+    Plan plan;
+    // In the order of some list of mods, which is not the order of the needs.
+    plan.changes = {
+        {package(kAddon, "v1.1.0", {need(kApp, ">=v1.1.0")}), version("v1.0.0")},
+        {package(kApp, "v1.1.0", {need(kBase, ">=v1.1.0")}), version("v1.0.0")},
+        {package(kBase, "v1.1.0"), version("v1.0.0")},
+    };
+
+    CHECK(placed(plan) == Order{kBase, kApp, kAddon});
+
+    SUBCASE("also when the needed mod is installed for the first time") {
+        plan.changes[2].from.reset();
+        CHECK(placed(plan) == Order{kBase, kApp, kAddon});
+    }
+}
+
+TEST_CASE("a package is put in place before a package it needs that goes back") {
+    Plan plan;
+    plan.changes = {
+        {package(kBase, "v1.0.0"), version("v1.1.0")},
+        {package(kApp, "v1.0.0", {need(kBase, ">=v1.0.0")}), version("v1.1.0")},
+        {package(kAddon, "v1.0.0", {need(kApp, ">=v1.0.0")}), version("v1.1.0")},
+    };
+
+    CHECK(placed(plan) == Order{kAddon, kApp, kBase});
+}
+
+TEST_CASE("packages that do not need each other keep their order") {
+    Plan plan;
+    plan.changes = {
+        {package(kAddon, "v1.1.0"), version("v1.0.0")},
+        {package(kBase, "v1.1.0"), version("v1.0.0")},
+    };
+
+    CHECK(placed(plan) == Order{kAddon, kBase});
+}
+
+TEST_CASE("needs that run in a circle still give every package a place") {
+    Plan plan;
+    plan.changes = {
+        {package(kBase, "v1.1.0", {need(kApp, ">=v1.1.0")}), version("v1.0.0")},
+        {package(kApp, "v1.1.0", {need(kBase, ">=v1.1.0")}), version("v1.0.0")},
+    };
+
+    CHECK(placed(plan) == Order{kBase, kApp});
 }

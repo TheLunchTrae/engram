@@ -225,9 +225,9 @@ These need published releases to read: at least one of each mod, released in the
 
 ### Engram requires the installer
 
-- With Engram's package in `geode/mods` and no package of the installer, Engram does not load: its button is not on the level page. The main menu shows Geode's notification that there were errors, and Geode's mod list shows Engram with a problem titled **Missing dependencies** that asks to install the Engram Installer. With the lab installed too, the lab has the same kind of problem, naming Engram.
+- With Engram's package in `geode/mods` and no package of the installer, Engram does not load: its button is not on the level page. The main menu shows Geode's notification that there were errors, and Geode's mod list shows Engram with a problem titled **Missing dependencies** that asks to install a mod to use Engram. The row below that text shows an error in place of the installer, because Geode's server does not have it. With the lab installed too, the lab has a problem with the same title that asks to enable Engram.
 - After putting the installer's package in the folder and restarting, Engram and the lab load, and Geode reports no problem.
-- **Disable** on Geode's page for the installer names Engram, and the lab when it is installed, as mods that will fail to load, and asks first. After **Yes** and a restart, Engram does not load, and its problem asks to enable the installer. After enabling it there and restarting, Engram loads.
+- **Disable** on Geode's page for the installer names Engram as a mod that will fail to load, and asks first. It does not name the lab. After **Yes** and a restart, Engram does not load, and its problem asks to enable the installer. After enabling it there and restarting, Engram loads.
 - With an installer older than Engram requires, Engram does not load and its problem asks to update the installer. The installer itself loads, its list offers its own update, and after **Update** and a restart Engram loads.
 - With the installer's package replaced by a file that is not a package, such as an empty file with the same name, neither the installer nor Engram loads. After replacing the file with the installer's package from the latest release and restarting, both load.
 
@@ -253,10 +253,11 @@ These need published releases to read: at least one of each mod, released in the
 Use a release of Engram that requires a newer installer than the one installed, or a release of the lab that requires a newer Engram.
 
 - **Update** in the row of the mod that requires the other one asks first. The question lists both changes, each with the version it replaces, and fits on screen. **Cancel** changes nothing.
-- After **Install**, both rows show where they are: waiting to download, a percentage, then downloaded and waiting for the rest. No row has a button until the set has ended. Then both rows say that the version is installed and ask for a restart.
+- After **Install**, both rows show where they are: waiting to download, a percentage, then downloaded and waiting for the rest. Until the set has ended, a row has no button but **i**. Then both rows say that the version is installed and ask for a restart.
 - After a restart, Geode's mod list shows both new versions and reports no problem.
 - **Update** in the row of a mod that nothing else has to change with installs it without asking first.
 - **A failure in the middle**: cut the connection while the second package downloads. Both rows say that the version could not be installed, one with the reason and the other naming the package that failed. The packages in `geode/mods` are the ones from before, with unchanged dates, and the folder has no `.part` or `.old` file. With the connection back, **Try again** asks first again and installs both.
+- **A package that cannot be replaced**: hold the second mod's package in `geode/mods` open in a program that keeps Windows from replacing it, then install the set. Both rows say that the version could not be installed, and that a package in the mods folder could not be replaced. Both packages in `geode/mods` are the ones from before, and the folder has no `.part` or `.old` file. After closing the program, **Try again** installs both.
 - **An uninstall in the middle**: select **Uninstall** on Geode's page for one of the two mods while the set downloads. The row of the uninstalled mod says that it was uninstalled while it downloaded, and the other row says that nothing was installed. `geode/mods` holds no package of the uninstalled mod and the unchanged package of the other.
 
 ### Going back
@@ -270,6 +271,8 @@ Use a mod with two or more releases.
 - After a newer release than the one that was left is published, the main menu asks again.
 - With a lab installed that requires the newer Engram: **Go back** on an earlier Engram lists both mods in its question, and after a restart both are at the earlier versions and load.
 - With a lab installed that requires the newer Engram and has no earlier release: **Go back** on an earlier Engram shows a message that the lab has no earlier version that works and says to uninstall the lab first. Nothing is downloaded.
+- **Go back** in the installer's own versions, to a release that the installed Engram still works with, replaces the installer's package while it runs. After a restart, Geode's mod list shows the earlier installer, the button is on the main menu, and Engram loads.
+- **Go back** in the installer's own versions, to a release older than the installed Engram requires, lists Engram in its question too, and after a restart both are at earlier versions and load.
 - After going back with Engram, the levels that were tracked are still tracked, and their attempts and click statistics are in the panel.
 
 ### Betas
@@ -279,13 +282,17 @@ These need a beta set on the beta site, which a push to `main` publishes.
 - `https://engram.traejks.dev/beta.json` in a browser shows the list: the commit at the tip of `main`, and each mod with a version that ends in `-beta.` and a number. `https://engram.traejks.dev/beta/<commit>/thelunchtrae.engram.geode`, with the commit from the list, downloads a package.
 - **Install betas** is in the installer's settings in Geode's mod list, and is off after a first install.
 - With the setting off, the list offers releases only, also right after a new beta set is published.
-- After turning the setting on and closing Geode's pages, the installer's list shows the beta as available for each installed mod, without a restart of the game. A mod that is not installed shows the beta as available too, and the main menu does not ask about it.
-- At the next start, the main menu's question lists every installed mod with its beta, the installer included, and no mod that is not installed. After **Install**, the rows download one after the other, and after a restart Geode's mod list shows the beta versions and reports no problem. Engram, the lab and the installer work.
-- **Update** in one row while the others are still on releases asks first and lists the betas of the mods that mod requires.
+- After turning the setting on and closing Geode's pages, the main menu asks nothing. The installer's list shows the beta as available for each mod, also for one that is not installed, without a restart of the game.
+- At the next start, the main menu's question lists every installed mod with its beta, the installer included, and no mod that is not installed.
+- After **Install** in the question, the rows download one after the other, and after a restart Geode's mod list shows the beta versions and reports no problem. Engram, the lab and the installer work.
+- **A first install with betas on**: with only the installer installed and the setting on, the main menu offers Engram's beta together with the installer's. After **Install** and a restart, both are at their beta versions and Engram loads.
+- **Update** in Engram's row while the installer is still on a release asks first and lists the betas of Engram and the installer. **Update** in the installer's own row installs its beta without asking first.
+- **Turning the setting off in the middle**: select **Update** for a set of betas, and while it downloads, open the installer's page in Geode with **i** and turn **Install betas** off. Back in the list, no row is downloading, and no beta was installed: the packages in `geode/mods` are the ones from before, and the folder has no `.part` or `.old` file.
 - After another push to `main` is published, the next start offers the newer set.
 - **Without the beta site**: add a line to the `hosts` file that points `engram.traejks.dev` at `127.0.0.1`. With the setting on, **Check again** leaves a note in the list that the betas could not be read, and the list still shows the releases and offers no step back. With the setting off, **Check again** shows no such note. Remove the line afterwards.
 - After turning the setting off, the installer's list shows each mod that has a beta with its latest release and a **Go back** button, without a restart of the game.
-- At the next start, the main menu asks whether to go back to the releases, lists every mod that goes back, and has the warning about saved data. **Not now** keeps the betas, and the question does not come again. **Install** and a restart put the releases back, and Geode reports no problem.
+- At the next start, the main menu asks whether to go back to the releases, lists every mod that goes back, and has the warning about saved data. **Not now** keeps the betas, and the question does not come again, also after a restart. **Install** and a restart put the releases back, and Geode reports no problem.
+- **A beta of the installer that is replaced by hand**: with the betas of all mods installed and the setting on, replace the installer's package in `geode/mods` with the one from the latest release, and start the game. Engram does not load, and Geode's mod list says that the installer needs an update. The main menu offers the installer's beta: answer **Not now**. After turning the setting off, **Go back** in Engram's row, and in the lab's when it is installed, and a restart, the mods load at their releases.
 - With the setting off and a beta of a mod that has no release: the mod's row says that there is no release to go back to and has no **Go back** button. **Go back** in the row of a mod it requires shows a message that says to uninstall that mod first.
 - After going back from the betas to the releases, the levels that were tracked are still tracked, and their attempts and click statistics are in the panel.
 
@@ -348,7 +355,9 @@ These need a beta set on the beta site, which a push to `main` publishes.
 
 These are checked on GitHub, not in the game.
 
+- Once, before the first push to `main` that publishes: the repository's Pages settings have **GitHub Actions** as the source, the custom domain `engram.traejks.dev` with HTTPS enforced, and the `github-pages` environment allows deployments from `main`. The Actions settings allow `actions/upload-pages-artifact` and `actions/deploy-pages`.
+
 - A push to `main` starts a `Build` run whose **Publish betas** job succeeds. The beta site's list then names that push's commit.
-- A pull request's `Build` run has the **Beta set** job and skips **Publish betas**. The site is unchanged.
-- Running an earlier `Build` run of `main` again skips **Publish betas**, with a notice that `main` has moved on. The site is unchanged.
-- A release run has neither job, and its packages have versions without a suffix.
+- A pull request's `Build` run has the **Beta set** job and skips **Publish betas**. The site is unchanged. A `Build` run started by hand, without a release, does the same.
+- Running an earlier `Build` run of `main` again, or only its **Publish betas** job, publishes nothing: the job gives a notice that `main` has moved on, and the site is unchanged.
+- A release run skips **Beta set** and **Publish betas**, and its packages have versions without a suffix.

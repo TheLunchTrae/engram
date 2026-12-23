@@ -73,6 +73,32 @@ bool Plan::goesBack() const {
     return std::ranges::any_of(changes, [](const Change& change) { return change.goesBack(); });
 }
 
+std::vector<Change> placingOrder(const Plan& plan) {
+    const auto needs = [](const Change& change, const Change& other) {
+        return std::ranges::any_of(change.package.needs, [&](const Need& need) { return need.mod == other.package.mod; });
+    };
+    // Whether `first` has to be in place before `second`.
+    const auto before = [&](const Change& first, const Change& second) {
+        return (needs(second, first) && !first.goesBack()) || (needs(first, second) && second.goesBack());
+    };
+
+    std::vector<Change> left = plan.changes;
+    std::vector<Change> ordered;
+    while (!left.empty()) {
+        // The first change that none of the others has to come before. Needs
+        // that run in a circle have no such change, and the first is taken.
+        auto next = std::ranges::find_if(left, [&](const Change& candidate) {
+            return std::ranges::none_of(left, [&](const Change& other) {
+                return &other != &candidate && before(other, candidate);
+            });
+        });
+        if (next == left.end()) next = left.begin();
+        ordered.push_back(std::move(*next));
+        left.erase(next);
+    }
+    return ordered;
+}
+
 Planned planSet(
     std::span<const ManagedMod> mods,
     std::span<const std::optional<Installed>> installed,

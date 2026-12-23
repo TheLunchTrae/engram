@@ -27,9 +27,9 @@ Each fact here was read in the Geode loader's source, SDK 6.1.0.
 
 - **A dependency written as `"<ID>": "<requirement>"` is required**, and a requirement is `>=` and a version, or `*` for any version (`ModMetadata::Impl::parse` in `loader/src/loader/ModMetadataImpl.cpp`).
 - **Geode loads a mod only when each required dependency is loaded at a version that meets the requirement** (`ModMetadata::Dependency::isResolved`, used by `Loader::Impl::loadModGraph` in `loader/src/loader/LoaderImpl.cpp`). So Engram does not load while the installer is missing, disabled, unreadable, made for another game version, or older than Engram requires. The lab requires Engram, so it does not load either.
-- **The player sees it in Geode.** The main menu shows the notification "There were errors - see Geode page!" once (`loader/src/hooks/MenuLayer.cpp`). In Geode's mod list, Engram has a problem titled **Missing dependencies** (`loader/src/ui/mods/list/ModItem.cpp`). Its text asks to install the installer when it is not there, to enable it when it is installed and not loaded, and to update it when it is older than required (`Loader::Impl::findProblems`), and has a row for the installer below it.
-- **Geode cannot install the installer.** For a dependency that is not installed, that row asks Geode's server for the mod. The installer is not on the index, so the row shows the server's error. The player installs the installer by hand.
-- **Disabling the installer asks first.** Geode names the mods that will fail to load and asks whether to go on (`loader/src/ui/mods/sources/ModSource.cpp`).
+- **The player sees it in Geode.** The main menu shows the notification "There were errors - see Geode page!" once (`loader/src/hooks/MenuLayer.cpp`). In Geode's mod list, Engram has a problem titled **Missing dependencies** (`loader/src/ui/mods/list/ModItem.cpp`). Its text asks to install a mod to use Engram when the installer is not there, to enable one when the installer is installed and not loaded, and to update one when it is older than required (`Loader::Impl::findProblems`). The text names Engram, and a row below it stands for the installer.
+- **Geode cannot install the installer.** For a dependency that is not installed, that row asks Geode's server for the mod and shows only what the server answers (`AnyModItem` in `loader/src/ui/mods/list/ModItem.cpp`). The installer is not on the index, so the row shows the server's error and not the installer's name. The player installs the installer by hand.
+- **Disabling the installer asks first.** Geode names the enabled mods that list the installer as a dependency, which is Engram, as mods that will fail to load, and asks whether to go on (`loader/src/ui/mods/sources/ModSource.cpp`, `Mod::getEnabledDependants`). It does not name the lab, which depends on the installer only through Engram.
 
 The first install works because the installer requires none of the other mods: alone in the mods folder, with `geode.node-ids`, it loads, and offers Engram. When Engram's package requires a newer installer than the one that is running, the set that installs Engram holds that installer too.
 
@@ -43,6 +43,7 @@ The Geode CLI checks each mod's dependencies while it configures (`setup_geode_m
 | The installer's package is missing or cannot be read. | Download `thelunchtrae.engram-installer.geode` from the latest release and put it in `geode/mods`, in place of the one there. |
 | The installer is older than Engram requires. | The installer still loads. Its list offers its own update. |
 | The game does not start with the installer. | Start the game in [safe mode](#geodes-safe-mode-and-mod-pages), where no mod loads. Uninstall the installer in Geode's mod list, or replace its package in `geode/mods`, and start the game again. |
+| A beta of the installer does not work. | Replace its package in `geode/mods` with the one from the latest release, and start the game. The betas of the other mods require the installer's beta, so they do not load yet, and the main menu offers the same beta of the installer again: answer **Not now**. Turn **Install betas** off in the installer's settings, and select **Go back** in the row of each mod that has a beta. |
 
 ## Releases
 
@@ -58,7 +59,7 @@ The installer reads GitHub's list of the repository's releases, `https://api.git
 | `assets[].digest` | `sha256:` and 64 hex digits: the SHA-256 that GitHub computed for the package. |
 | `body` | The release's text. The lines under `## Requires` say what the package requires of the other mods. |
 
-A release that lacks any of these is left out, because its package could not be installed and checked. GitHub's `prerelease` flag is not read.
+A release that lacks the tag or any of the package's fields is left out, because its package could not be installed and checked. A release without text requires nothing. GitHub's `prerelease` flag is not read.
 
 The requirements in `body` look like this:
 
@@ -68,7 +69,7 @@ The requirements in `body` look like this:
 - thelunchtrae.engram-installer >=v0.2.0
 ```
 
-Each line is `- `, a mod ID, a space and a [requirement](#versions-and-requirements). The lines end at the first line that is not one. A line that names a mod outside the catalog is skipped. A release with a line for a catalog mod that cannot be read, or with two lines for one mod, is left out. A release without the heading requires nothing.
+Each line is `- `, a mod ID, a space and a [requirement](#versions-and-requirements). Empty lines are skipped, and the lines end at the first other line that does not start with `- `. A line that names a mod outside the catalog, or the release's own mod, is skipped. A release with a line for another catalog mod that cannot be read, or with two lines for one mod, is left out. A release without the heading requires nothing.
 
 The release workflow writes these lines from the `dependencies` of the package's own `mod.json`, so they are not kept by hand. They let the installer work out a set before it downloads anything. When a package arrives, its own `mod.json` is what counts: see [Installing a set](#installing-a-set).
 
@@ -79,7 +80,7 @@ The fields are the ones in GitHub's REST reference for [releases](https://docs.g
 Two limits follow from this request:
 
 - Only the 100 most recent releases are read.
-- GitHub answers 60 requests an hour from one network address without a sign-in. The installer makes one when the game starts and one for each **Check again**. With the check at startup off, it makes one the first time the list is opened.
+- GitHub answers 60 requests an hour from one network address without a sign-in. The installer makes one when the game starts, one for each **Check again**, and one when **Install betas** changes after a check was made. With the check at startup off, it makes the first one when the list is opened.
 
 ## Betas
 
@@ -133,10 +134,10 @@ A beta version is `<base>-beta.<number>`:
 
 So a beta sorts above every release of its mod and every earlier beta, and below the next release: with `v0.2.0` in `mod.json`, the betas are `v0.2.0-beta.57` until `v0.2.0` is released and `v0.2.1-beta.61` after it.
 
-Geode compares versions the same way, and two facts of it shape a beta set. Both were read in `loader/include/Geode/utils/VersionInfo.hpp`, SDK 6.1.0, and core tests hold the installer's side.
+Geode compares versions the same way, and two facts shape a beta set. Core tests hold the installer's side of the first.
 
-- A version with a suffix is older than the same numbers without one, and `ComparableVersionInfo::compareWithReason` meets `>=` with any version that is at least the one named and has the same major number. So `v0.2.1-beta.57` meets `>=v0.2.0` and does not meet `>=v0.2.1`.
-- The Geode CLI checks a mod's dependencies at build time with the Rust `semver` crate (`src/project.rs`, CLI 4.0.2), which accepts a version with a suffix only for a requirement that names one with the same three numbers.
+- A version with a suffix is older than the same numbers without one, and `ComparableVersionInfo::compareWithReason` meets `>=` with any version that is at least the one named and has the same major number. So `v0.2.1-beta.57` meets `>=v0.2.0` and does not meet `>=v0.2.1`. This was read in `loader/include/Geode/utils/VersionInfo.hpp`, SDK 6.1.0.
+- The Geode CLI checks a mod's dependencies at build time with the Rust `semver` crate, which accepts a version with a suffix only for a requirement that names one with the same three numbers. This was read in `check_dependencies` in the CLI's `src/project.rs`, CLI 4.0.2.
 
 The stamping script therefore rewrites each requirement on another mod of the repository to `>=` that mod's own beta version. The mods of one build require each other, so a beta of one mod is installed together with the betas of the mods it requires, and the next release of each meets the requirement too.
 
@@ -146,8 +147,8 @@ The stamping script therefore rewrites each requirement on another mod of the re
 - A beta of a mod is a set with the betas of the mods it requires. The game brings the offers up together, the installer's own included, and installs them as one set.
 - A mod the player has not installed is not added: the rule for [startup offers](#the-session) is the same as for releases.
 - When the beta list cannot be read, the releases stand alone: nothing of a beta is offered, and nothing goes back. The list says why.
-- With **Install betas** off, a mod that has a beta installed is offered its newest release, which is a step [back](#going-back). A mod that has no release keeps its beta. A mod that another one requires at its beta version cannot go back alone: the offer says which mod to uninstall first.
-- There is no separate setting for prereleases: the repository has one kind of version that is not a release, and it is the beta.
+- With **Install betas** off, a mod that has a beta installed is offered its newest release, which is a step [back](#going-back), and a mod that requires that beta goes back with it. A mod that has no release keeps its beta. While it does, a mod that it requires at its beta version cannot go back: selecting **Go back** for that mod shows which mod to uninstall first.
+- The installer asks the beta site for nothing while **Install betas** is off. A check reads the setting again before it asks for the beta list, a set with a beta in it is not started while the setting is off, and turning the setting off ends such a set that is still downloading, with nothing of it installed.
 
 ## Versions and requirements
 
@@ -170,24 +171,24 @@ The installer reads requirements in three places, and none is a list kept by han
 A set is the packages that are installed together. `planSet` in the core works one out from what was asked for, what is installed and what is published. The player never installs one package of a set without the rest.
 
 - **What a package requires comes with it.** For a package of the set that requires a version of another mod that is not installed, the set gets the newest published version of that mod that meets the requirement.
-- **What requires a mod follows it.** For an installed mod whose requirement held and would not hold next to the set, the set gets the nearest version of that mod, in the direction the required mod moved, whose requirements hold: an earlier one when the required mod goes back, a later one when it moves up.
-- **No set rather than a broken one.** When no published version fits, there is no set. The offer is blocked, and the list says which mod requires what.
+- **What requires a mod follows it.** For an installed mod whose requirement held and would not hold next to the set, the set gets the newest version of that mod whose requirements hold next to the set: among the earlier ones when the required mod goes back, and among the later ones when it moves up.
+- **No set rather than a broken one.** When no published version fits, there is no set. The offer is blocked: selecting its button shows which mod requires what, and installs nothing.
 - **A requirement that is broken already is left alone.** A set does not touch an installed mod whose requirement did not hold before it and that none of its packages is about.
 
 The list shows a set before it is installed when it changes more than the button said: more than one mod, or any step back (`asksFirst`). `planText` writes one line for each change. A set that is no longer what its packages require when the player answers, because something was installed or published in between, is not started.
 
 ## Going back
 
-The **Versions** button of a row lists every other version of the mod that can be installed, newest first. An earlier one has a **Go back** button.
+The **Versions** button of a row lists every other version of the mod that the last check found, newest first. An earlier one has a **Go back** button.
 
-- Going back follows the rules for sets. Going back with Engram takes the lab back with it when the lab requires the newer Engram, to the nearest earlier version of the lab that works with that Engram.
-- When a mod that would have to follow has no earlier version, there is no set. The list says which mod to uninstall first.
+- Going back follows the rules for sets. Going back with Engram takes the lab back with it when the lab requires the newer Engram, to the newest earlier version of the lab that works with that Engram.
+- When a mod that would have to follow has no earlier version that works, there is no set: **Go back** shows which mod to uninstall first.
 - The version a mod went back from becomes its [declined version](#the-session). The game does not bring it up by itself, and it stays in the list.
 - Before any step back, the list warns that an earlier version may not read everything a newer one saved. [Formats](formats.md#going-back-to-an-earlier-version) says what an earlier Engram does with each file.
 
 **An earlier version is downloaded again.** The installer keeps no package of an earlier version on disk.
 
-- A release stays on GitHub, cannot be changed there, and is checked against GitHub's SHA-256 like any install. A copy on disk would have no checksum from outside the player's computer.
+- A release stays on GitHub, and is checked against GitHub's SHA-256 like any install. The repository's releases are immutable, which is a setting of the repository on GitHub, so the package of a release is the one that was published. A copy on disk would have no checksum from outside the player's computer.
 - A kept copy needs rules for when it is deleted, and a second place for packages that Geode must not load.
 - Going back is rare, and a package is a few megabytes.
 
@@ -201,7 +202,7 @@ The beta site holds one set. An earlier beta cannot be gone back to: from a beta
 - **Offer**: for each mod, the newest package that is newer than the installed version. With betas off and a beta installed, it is the newest release. Each offer has its set, or the reason it is blocked.
 - **Versions**: every package of a mod but the installed version.
 - **Startup offers**: the offers the game brings up by itself. They are the offers of mods that are installed, and of mods that are installed by default and that the player did not remove. An offer is left out when its version was declined, when it is blocked, and when its set would install a mod the game would not bring up by itself, or a version that does not fit. They are installed as one set.
-- **Startup question**: the main menu asks about the startup offers once, after the check that was made for it. It is waiting while that check runs, due when the check found startup offers, and gone once it was asked, the list was opened, or the check failed or found nothing to bring up.
+- **Startup question**: the main menu asks about the startup offers at most once in a run of the game, after the check that was made for it at startup. It is waiting while that check runs and due when the check found startup offers. It is gone once it was asked or the list was opened, and for the rest of the run once that check failed or found nothing to bring up: a later check, such as the one a change of **Install betas** makes, does not bring it back. The answer is about the set the question listed: **Install** installs that set or nothing, and **Not now** declines the versions it listed.
 - **Declined version**: **Not now** declines the version of each startup offer, and going back declines the version that was left. A declined version stays in the list and can be installed from there.
 - **Unfit version**: a package that does not fit the running game. Its version is not brought up either, until Geode or the game is another version.
 - **Presence**: what the installer remembers of a mod from one run of the game to the next: never seen installed, installed, or removed. A mod that was installed and whose package is gone was removed by the player. A removed mod is not a startup offer, whatever its version. Installing it again, from the list or by hand, makes it installed. A package that Geode cannot read is not a removal: the mod counts as not installed and is offered.
@@ -226,7 +227,9 @@ Nothing in use is touched until every package of the set has passed. `Installer:
 1. The package in use, when there is one, is copied to `<id>.geode.old`.
 2. The `.part` file is renamed to the package's name, which replaces the package in one step.
 
-When a package cannot be put in place, the ones before it are taken out again: the `.old` copy is renamed back, or the new file is deleted where there was none. The mods folder then holds what it held before. After the last package, the `.old` copies are deleted. The installer also deletes `.part` and `.old` files of its mods when it starts, which are what a game that ended in the middle of a set leaves behind.
+When a package cannot be put in place, the ones before it are taken out again: the `.old` copy is renamed back, or the new file is deleted where there was none. The mods folder then holds what it held before. After the last package, the `.old` copies are deleted.
+
+The packages are downloaded and put in place in the order `placingOrder` in the core gives: a package after a package of the set that it requires, or before it when that one goes back. While part of a set is in place, a required mod then has the newer of its two versions, which the mods that require it load with. So the folder holds a set that Geode loads after each package, also when the game ends between two of them or a package cannot be taken out again. The installer also deletes `.part` and `.old` files of its mods when it starts, which are what a game that ended in the middle of a set leaves behind.
 
 A package's place is the file Geode loaded the mod from (`Mod::getPackagePath`), whatever its file name, when that file exists and is in Geode's mods folder. Otherwise it is `<id>.geode` in that folder. That covers a mod Geode does not have, and a mod that Geode installed from a file since the game started: Geode copies such a file into the folder, under that name when no file has it, and reports the file it copied from (`Loader::Impl::installModManuallyFromFile`). The installer writes no package outside the mods folder. Geode loads every file in the folder whose name ends in `.geode`, and of two packages with one ID it loads the first and reports the second as a problem (`Loader::Impl::queueMods`), so an update must not leave a second file.
 
@@ -275,7 +278,7 @@ For a beta, the installer trusts the beta site over HTTPS. The list and the pack
 - The hook adds a button to `bottom-menu`. The first time the main menu appears, and with **Check for updates when the game starts** on, it starts a check.
 - A timer on the menu layer brings the startup offers up once the check has an answer and the menu's scene is the scene on screen. A layer's timer runs only while the layer is on screen, so nothing appears in a level or on another page.
 - The list and the list of a mod's versions open from the main menu only. Each looks at the session every tenth of a second. It builds its rows again when the session's revision has changed, and the list rewrites only the downloading mod's line when the percentage has, so that a click on a button is not lost to a rebuild. A button calls the installer and never rebuilds its list itself. The list of versions closes when a set starts.
-- A change of **Install betas** makes a check and shows nothing.
+- A change of **Install betas** makes a check and shows nothing. The list has the new offers at once, and the main menu asks about them at the next start.
 - Geode delivers a request's answer on the main thread (`async::TaskHolder`). The download's progress is read from the request when the list redraws.
 - The installer object is never destroyed, so that no request is torn down while the game exits.
 
@@ -288,5 +291,5 @@ For a beta, the installer trusts the beta site over HTTPS. The list and the pack
 - A package that is uninstalled in Geode after the installer updated it, in the same run of the game, still shows as installed in the list until the game restarts.
 - The installer cannot tell a mod that the player uninstalled from one whose package was deleted some other way. After the mods folder is emptied while the game's saved data stays, such as when the game is installed again, the mods that were in it count as removed, and are installed from the list.
 - The installer does not repair a requirement that is broken already, such as after a package was replaced by hand. Geode reports it, and the list offers the versions that fix it when they are published.
-- A game that ends while a set is being put in place, between two packages, can leave part of the set. The installer requires none of the other mods, so it still loads, and it offers the rest.
+- A game that ends while a set is being put in place, between two packages, leaves part of the set. Geode loads what is there, because of the order the packages are put in place, and the installer offers the rest at the next start. The order cannot help a set that moves a mod to another major version, which the earlier versions of the mods that require it do not load with.
 - The beta site holds only the newest set, and GitHub Pages can serve an address for some minutes after the site was replaced. A list that is read just before a push to `main` is published can name packages that are gone: the downloads fail, and **Check again** reads the new list.

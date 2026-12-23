@@ -142,11 +142,23 @@ Installer::Installer() : m_session(catalog()) {
 
     listenForSettingChanges<bool>(kBetasSetting, [](bool on) {
         auto& self = Installer::get();
-        self.m_session.setBetas(on);
+        self.setBetas(on);
         // The lists are read again for the new setting, unless nothing was
         // asked yet: then the first check reads them.
         if (self.m_session.check() != Session::Check::NotRun) self.check();
     });
+}
+
+void Installer::setBetas(bool on) {
+    const bool running = m_session.busy();
+    m_session.setBetas(on);
+    if (!running || m_session.busy()) return;
+    // The session ended a set with a beta in it. Nothing more is asked of
+    // the beta site, and nothing of the set was put in place yet.
+    m_downloadTask.cancel();
+    m_downloadRequest.reset();
+    this->discardStaged();
+    log::info("Betas were turned off, so the set that was downloading was not installed");
 }
 
 void Installer::readGeode() {
@@ -178,8 +190,7 @@ void Installer::checkAtStartup() {
 
 void Installer::check() {
     this->readGeode();
-    const bool betas = Mod::get()->getSettingValue<bool>(kBetasSetting);
-    m_session.setBetas(betas);
+    this->setBetas(Mod::get()->getSettingValue<bool>(kBetasSetting));
     if (!m_session.beginCheck()) {
         m_checkAgain = true;
         return;
@@ -193,12 +204,12 @@ void Installer::check() {
     request.header("Accept", "application/vnd.github+json");
     request.header("X-GitHub-Api-Version", "2022-11-28");
     request.timeout(asp::Duration::fromSecs(30));
-    m_checkTask.spawn(request.get(releaseListUrl()), [this, betas](web::WebResponse response) {
-        this->onReleasesRead(response, betas);
+    m_checkTask.spawn(request.get(releaseListUrl()), [this](web::WebResponse response) {
+        this->onReleasesRead(response);
     });
 }
 
-void Installer::onReleasesRead(const web::WebResponse& response, bool betas) {
+void Installer::onReleasesRead(const web::WebResponse& response) {
     std::optional<std::vector<Package>> releases;
     try {
         if (!response.ok()) {
@@ -216,12 +227,13 @@ void Installer::onReleasesRead(const web::WebResponse& response, bool betas) {
         m_checkError = "GitHub's answer could not be read.";
         log::error("Reading the list of releases failed: {}", error.what());
     }
-    if (!releases || !betas) {
+    // The beta site is asked only while betas are on, which is the setting
+    // as it is now and not as it was when the check started.
+    if (!releases || !m_session.betas()) {
         this->finishCheck(std::move(releases), std::nullopt);
         return;
     }
 
-    // The beta site is asked only while betas are on.
     auto request = web::WebRequest();
     request.userAgent(userAgent());
     request.timeout(asp::Duration::fromSecs(30));
@@ -262,20 +274,21 @@ void Installer::showStartupOffer() {
     // What the player did in Geode's own pages since the check counts.
     this->readGeode();
     m_session.dropStartupQuestion();
+    const Planned planned = m_session.startupPlan();
     const std::string text = startupOfferText(m_session);
-    if (text.empty()) return;
+    if (!planned.ok() || text.empty()) return;
 
+    // The answer is about the set the question lists, whatever a check that
+    // ends while it is on screen finds.
     createQuickPopup(
         kTitle, text + "\n\nDownload and install now?", "Not now", "Install", 400.f,
-        [](FLAlertLayer*, bool install) {
+        [plan = planned.plan](FLAlertLayer*, bool install) {
             auto& self = Installer::get();
             if (!install) {
-                rememberDeclined(self.m_session.declineStartupOffers());
+                rememberDeclined(self.m_session.decline(plan));
                 return;
             }
-            // The set whose every change the question listed.
-            self.readGeode();
-            if (const Planned planned = self.m_session.startupPlan(); planned.ok()) self.start(planned.plan);
+            self.start(plan);
             if (auto* popup = InstallerPopup::create()) popup->show();
         }
     );
@@ -352,6 +365,8 @@ void Installer::startNextDownload() {
 
 void Installer::onDownloaded(const Session::Download& download, const web::WebResponse& response) {
     m_downloadRequest.reset();
+    // The set ended before this answer came: betas were turned off.
+    if (m_session.downloading() != download.mod) return;
     const std::string named = fmt::format("{} {}", catalog()[download.mod].name, download.package.version.toString());
 
     std::optional<std::string> error;
@@ -371,6 +386,7 @@ void Installer::onDownloaded(const Session::Download& download, const web::WebRe
     } catch (const std::exception& thrown) {
         error = "The package could not be checked.";
         log::error("Checking {} failed: {}", named, thrown.what());
+        (void)asp::fs::remove(besidePackages(catalog()[download.mod], ".part"));
     }
     if (error) log::warn("{} was not installed: {}", named, *error);
     m_session.finishDownload(std::move(error), std::move(needs));
@@ -389,11 +405,11 @@ void Installer::onDownloaded(const Session::Download& download, const web::WebRe
     std::optional<std::string> placeError;
     try {
         this->readGeode();
-        if (!m_session.withdrawn()) placeError = this->placeSet();
     } catch (const std::exception& thrown) {
         placeError = "The packages could not be put in the mods folder.";
-        log::error("Installing the set failed: {}", thrown.what());
+        log::error("Reading Geode's mods failed: {}", thrown.what());
     }
+    if (!placeError && !m_session.withdrawn()) placeError = this->placeSet();
     if (placeError) log::warn("The set was not installed: {}", *placeError);
     const bool failed = placeError.has_value() || m_session.withdrawn();
     rememberDeclined(m_session.finishSet(std::move(placeError)));
@@ -453,32 +469,43 @@ std::optional<std::string> Installer::placeSet() {
     // Each package in use is copied aside before it is replaced, and a
     // rename replaces a file in one step. A set that cannot be put in place
     // whole is taken out again, so that the folder ends up with the whole
-    // set or with what it had before.
+    // set or with what it had before. The packages are staged in the
+    // session's placing order, so the folder holds a set that Geode loads
+    // after each of them, also when a package cannot be taken out again.
     std::optional<std::string> error;
     std::size_t placed = 0;
-    for (; placed < m_staged.size(); ++placed) {
-        const Staged& staged = m_staged[placed];
-        (void)asp::fs::remove(staged.backup);
-        if (staged.package.exists()) {
-            if (const auto kept = asp::fs::copy(staged.package, staged.backup); kept.isErr()) {
-                log::warn("Copying {} failed: {}", staged.package, kept.unwrapErr());
-                error = "A package in the mods folder could not be copied.";
+    try {
+        for (; placed < m_staged.size(); ++placed) {
+            const Staged& staged = m_staged[placed];
+            (void)asp::fs::remove(staged.backup);
+            if (staged.package.exists()) {
+                if (const auto kept = asp::fs::copy(staged.package, staged.backup); kept.isErr()) {
+                    log::warn("Copying {} failed: {}", staged.package, kept.unwrapErr());
+                    error = "A package in the mods folder could not be copied.";
+                    break;
+                }
+            }
+            if (const auto renamed = asp::fs::rename(staged.part, staged.package); renamed.isErr()) {
+                log::warn("Replacing {} failed: {}", staged.package, renamed.unwrapErr());
+                error = "A package in the mods folder could not be replaced.";
                 break;
             }
         }
-        if (const auto renamed = asp::fs::rename(staged.part, staged.package); renamed.isErr()) {
-            log::warn("Replacing {} failed: {}", staged.package, renamed.unwrapErr());
-            error = "A package in the mods folder could not be replaced.";
-            break;
-        }
+    } catch (const std::exception& thrown) {
+        log::error("Putting the set in place failed: {}", thrown.what());
+        error = "The packages could not be put in the mods folder.";
     }
     if (!error) return std::nullopt;
 
     while (placed > 0) {
         const Staged& staged = m_staged[--placed];
-        const auto undone = asp::fs::exists(staged.backup) ? asp::fs::rename(staged.backup, staged.package)
-                                                           : asp::fs::remove(staged.package);
-        if (undone.isErr()) log::error("Putting {} back failed: {}", staged.package, undone.unwrapErr());
+        try {
+            const auto undone = asp::fs::exists(staged.backup) ? asp::fs::rename(staged.backup, staged.package)
+                                                               : asp::fs::remove(staged.package);
+            if (undone.isErr()) log::error("Putting {} back failed: {}", staged.package, undone.unwrapErr());
+        } catch (const std::exception& thrown) {
+            log::error("Putting {} back failed: {}", staged.package, thrown.what());
+        }
     }
     return error;
 }
