@@ -146,9 +146,11 @@ Verdict judge(const ClickPattern& pattern, const Entry& death) {
             return deviation(i, i, skipped ? DeathCause::Missing : DeathCause::Extra);
         }
         if (input.x < due.lowX) {
-            // The click itself, early, unless the player then makes the click
-            // inside its range all the same. Only then is the early input
-            // known to be one too many, as in an extra tap inside a hold.
+            // The click itself, early, unless the player then makes the same
+            // kind of input inside the click's range. The early one is then
+            // taken for an input too many, as in an extra tap inside a hold.
+            // Which of two such inputs was meant cannot be told from the
+            // log: the one in the range is the better guess.
             bool stray = false;
             for (std::size_t again = static_cast<std::size_t>(i) + 1; again < death.inputs.size() && !stray; ++again) {
                 const Click& repeat = death.inputs[again];

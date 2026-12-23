@@ -251,7 +251,7 @@ Engram's cue helper uses the lab's timings from then on: its line and tick move 
 - **A button was already down when the run began.** Respawn with every button up.
 - **Engram's click log does not match the recorded run.** Turn tracking on for the level in Engram.
 - **Not trusted** beside a result means that a replay went wrong before the moved click was even reached. Such a result is shown and not passed on to Engram.
-- **Engram did not save it** beside a result means that Engram could not store the timings. The cue helper uses them until you leave the level, and your own after that. Sweep again to send them again.
+- **Engram did not save it** beside a result means that Engram could not store the timings. The cue helper uses them until you leave the level or turn tracking off, and your own after that. Sweep again to send them again.
 
 ### Settings
 

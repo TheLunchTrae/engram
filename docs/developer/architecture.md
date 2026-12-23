@@ -214,7 +214,7 @@ Engram logs what the game applied: the step counter at that moment, the position
 
 | What the input is | Verdict |
 | --- | --- |
-| The click that is due, before its range | Early. If the player then makes the same kind of input inside the click's range, the early one is an extra input instead, as in an extra tap inside a hold. A whole tap made early is the click early, also when another press follows outside the range. |
+| The click that is due, before its range | Early. If the player then makes the same kind of input inside the click's range, the early one is an extra input instead, as in an extra tap inside a hold. A whole tap made early is the click early, also when another press follows outside the range. Which of two such inputs the player meant is a guess: where ranges are wide or overlap, the later one can be the pattern's next click. |
 | The click that is due, after its range | Late. If it is nearer the centre of the pattern's next click of the same kind, the due click is missing instead: with one button, presses and releases alternate, so a click that was left out shows as its kind arriving where the next one belongs. |
 | Another kind of input | Extra, or the due click is missing when the input is the pattern's next click and sits nearer that one's centre. |
 | An input after the pattern's last click | Extra, on the last click. |
