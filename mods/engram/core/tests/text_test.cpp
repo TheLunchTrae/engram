@@ -51,3 +51,33 @@ TEST_CASE("the practice label says to move, or to stay when already there") {
     // A spawn that is no anchor yet is not the target either.
     CHECK(practiceLabel(analysis, recommendation, 55, config) == "Engram: go to 40% (anchor 2 of 3)");
 }
+
+TEST_CASE("an input is named by what it does, and by button and player when they are not the first") {
+    CHECK(clickName({true, 1, 1}) == "Press");
+    CHECK(clickName({false, 1, 1}) == "Release");
+    CHECK(clickName({true, 2, 1}) == "Press left");
+    CHECK(clickName({false, 3, 1}) == "Release right");
+    CHECK(clickName({true, 1, 2}) == "P2 press");
+    CHECK(clickName({false, 3, 2}) == "P2 release right");
+}
+
+TEST_CASE("an offset reads as a time early or late where the x speed is known") {
+    // 300 units a second: 3 units are 10 ms.
+    CHECK(formatOffset(3, 300) == "10 ms late");
+    CHECK(formatOffset(-1.8, 300) == "6 ms early");
+    CHECK(formatOffset(0.1, 300) == "On time");
+    CHECK(formatOffset(-1.52, 0) == "1.5 units early");
+    CHECK(formatOffset(0.01, 0) == "On time");
+    CHECK(formatSpan(7.2, 300) == "24 ms");
+    CHECK(formatSpan(7.5, 0) == "7.5 units");
+}
+
+TEST_CASE("a death breakdown names only what happened") {
+    DeathTally deaths;
+    deaths.late = 9;
+    deaths.early = 2;
+    deaths.inRange = 1;
+
+    CHECK(deathBreakdown(deaths) == "9 late, 2 early, 1 in range");
+    CHECK(deathBreakdown({}).empty());
+}

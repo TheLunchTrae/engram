@@ -21,6 +21,14 @@ std::filesystem::path logPath(const LevelRef& level) {
     return saveDirectory() / "levels" / level.key / "attempts.jsonl";
 }
 
+std::filesystem::path clickLogPath(const LevelRef& level) {
+    return saveDirectory() / "levels" / level.key / "clicks.jsonl";
+}
+
+std::filesystem::path labTimingsPath(const LevelRef& level) {
+    return saveDirectory() / "levels" / level.key / "lab.json";
+}
+
 std::filesystem::path exportDirectory(const LevelRef& level) {
     return saveDirectory() / "exports" / level.key;
 }

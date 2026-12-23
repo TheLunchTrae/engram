@@ -30,4 +30,21 @@ std::optional<std::string> readFile(const std::filesystem::path& path) {
     return readStream(in, size);
 }
 
+bool replaceFile(const std::filesystem::path& path, std::string_view content) {
+    std::error_code error;
+    if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path(), error);
+
+    auto temporary = path;
+    temporary += ".tmp";
+    {
+        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        out.write(content.data(), static_cast<std::streamsize>(content.size()));
+        out.flush();
+        if (!out) return false;
+    }
+    std::filesystem::rename(temporary, path, error);
+    return !error;
+}
+
 } // namespace engram

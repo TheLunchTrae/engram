@@ -4,11 +4,14 @@
 add_library(engram_core STATIC
     src/analysis.cpp
     src/anchors.cpp
+    src/clicks.cpp
+    src/cues.cpp
     src/export.cpp
     src/file.cpp
     src/import_death_tracker.cpp
     src/import_native.cpp
     src/log.cpp
+    src/patterns.cpp
     src/prefs.cpp
     src/recorder.cpp
     src/scheduler.cpp
@@ -38,11 +41,14 @@ if(ENGRAM_BUILD_TESTS)
         tests/main.cpp
         tests/analysis_test.cpp
         tests/anchors_test.cpp
+        tests/clicks_test.cpp
+        tests/cues_test.cpp
         tests/export_test.cpp
         tests/file_test.cpp
         tests/import_death_tracker_test.cpp
         tests/import_native_test.cpp
         tests/log_test.cpp
+        tests/patterns_test.cpp
         tests/prefs_test.cpp
         tests/recorder_test.cpp
         tests/scheduler_test.cpp

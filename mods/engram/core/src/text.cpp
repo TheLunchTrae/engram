@@ -2,6 +2,8 @@
 
 #include <cmath>
 #include <cstdio>
+#include <string>
+#include <utility>
 
 namespace engram {
 
@@ -52,6 +54,50 @@ std::string practiceLabel(
     const bool onTarget = here && *here == recommendation.startAnchor;
     return std::string(onTarget ? "Engram: stay at " : "Engram: go to ") + formatPct(recommendation.startPct)
         + " (" + anchorName(analysis, recommendation) + ")";
+}
+
+std::string clickName(const ClickKind& kind) {
+    std::string name = kind.push ? "press" : "release";
+    if (kind.button == 2) name += " left";
+    if (kind.button == 3) name += " right";
+    if (kind.player == 2) return "P2 " + name;
+    name[0] = kind.push ? 'P' : 'R';
+    return name;
+}
+
+std::string formatSpan(double distance, double speed) {
+    char buffer[48];
+    if (const auto ms = toMs(std::abs(distance), speed)) {
+        std::snprintf(buffer, sizeof(buffer), "%.0f ms", *ms);
+    } else {
+        std::snprintf(buffer, sizeof(buffer), "%.1f units", std::abs(distance));
+    }
+    return buffer;
+}
+
+std::string formatOffset(double distance, double speed) {
+    // Half a millisecond where the speed is known, a twentieth of a unit
+    // where it is not: what the text would round to nothing.
+    const auto ms = toMs(distance, speed);
+    if (ms ? std::abs(*ms) < 0.5 : std::abs(distance) < 0.05) return "On time";
+    return formatSpan(distance, speed) + (distance < 0 ? " early" : " late");
+}
+
+std::string deathBreakdown(const DeathTally& deaths) {
+    const std::pair<int, const char*> parts[] = {
+        {deaths.late, "late"},
+        {deaths.early, "early"},
+        {deaths.missing, "missing"},
+        {deaths.extra, "extra"},
+        {deaths.inRange, "in range"},
+    };
+    std::string text;
+    for (const auto& [count, name] : parts) {
+        if (count <= 0) continue;
+        if (!text.empty()) text += ", ";
+        text += std::to_string(count) + " " + name;
+    }
+    return text;
 }
 
 } // namespace engram

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
 #include <utility>
 
 namespace engram {
@@ -13,6 +14,8 @@ void AttemptRecorder::begin(const Start& start) {
     m_current = Attempt{};
     m_current.levelId = m_levelId;
     m_current.session = m_session;
+    // The spawn's number names the attempt within its session.
+    m_current.id = m_session + "-" + std::to_string(++m_spawns);
     m_current.timeMs = start.timeMs;
     m_current.tzOffsetMin = start.tzOffsetMin;
     m_current.mode = start.mode;
@@ -21,6 +24,11 @@ void AttemptRecorder::begin(const Start& start) {
     m_current.levelLength = start.levelLength;
     m_current.source = Source::Live;
     m_open = true;
+
+    m_logClicks = start.logClicks;
+    m_track.attempt = m_current.id;
+    m_track.clicks.clear();
+    m_track.truncated = false;
 }
 
 void AttemptRecorder::flagSpeedhack() {
@@ -33,6 +41,23 @@ void AttemptRecorder::flagNoclip() {
     if (m_open) {
         m_current.noclip = true;
     }
+}
+
+void AttemptRecorder::flagPlayback() {
+    if (m_open) {
+        m_current.playback = true;
+    }
+}
+
+void AttemptRecorder::click(Click click) {
+    if (!m_open || !m_logClicks) {
+        return;
+    }
+    if (m_track.clicks.size() >= kMaxTrackClicks) {
+        m_track.truncated = true;
+        return;
+    }
+    m_track.clicks.push_back(storable(click));
 }
 
 std::optional<Attempt> AttemptRecorder::die(Position at, std::int64_t timeMs) {

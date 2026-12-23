@@ -25,19 +25,23 @@ std::string newSessionId() {
 
 } // namespace
 
-Guidance computeGuidance(const LevelLog& log, const LevelRef& level, std::optional<double> levelLength) {
+Guidance computeGuidance(const LevelRecords& records, const LevelRef& level, std::optional<double> levelLength) {
     Guidance guidance;
     guidance.config = readConfig(levelLength);
     guidance.mode = schedulerFor(level);
     // The core does not throw on any log it can read, but nothing may escape
     // into the game's own call stack.
     try {
-        guidance.analysis = analyze(log, guidance.config);
+        guidance.analysis = analyze(records.log, guidance.config);
         guidance.recommendation = recommend(guidance.analysis, guidance.mode, guidance.config, nowMs());
+        guidance.clicks = analyzeClicks(records.log, records.clicks, guidance.analysis, guidance.config);
+        guidance.cues = planCues(guidance.clicks, records.labTimings);
     } catch (const std::exception& error) {
         log::error("Analysis failed: {}", error.what());
         guidance.analysis = {};
         guidance.recommendation = {};
+        guidance.clicks = {};
+        guidance.cues.clear();
     }
     return guidance;
 }
@@ -80,6 +84,8 @@ void Tracker::setTracking(bool on) {
     m_stale = true;
     if (!on) {
         m_file.close();
+        m_clicks.close();
+        m_lab = {};
         return;
     }
 
@@ -87,6 +93,15 @@ void Tracker::setTracking(bool on) {
         log::error("Could not open the attempt log for level {}", m_level.key);
         return;
     }
+    m_clickWriteFailed = false;
+    if (!m_clicks.open(clickLogPath(m_level))) {
+        log::error("Could not open the click log for level {}; attempts are logged without clicks", m_level.key);
+    } else if (m_clicks.log().malformedLines > 0) {
+        log::warn(
+            "Skipped {} unreadable lines in the click log of level {}", m_clicks.log().malformedLines, m_level.key
+        );
+    }
+    m_lab = LabTimings::load(labTimingsPath(m_level));
     if (m_file.log().malformedLines > 0) {
         log::warn(
             "Skipped {} unreadable lines in the attempt log of level {}", m_file.log().malformedLines, m_level.key
@@ -105,6 +120,7 @@ void Tracker::spawn(Mode mode, Position at, double levelLength) {
     start.timeMs = nowMs();
     start.tzOffsetMin = tzOffsetMinutes(start.timeMs);
     start.levelLength = m_levelLength;
+    start.logClicks = m_clicks.isOpen() && (mode != Mode::Normal || logNormalClicks());
     m_recorder.begin(start);
     m_lastSeen = at;
     m_speedhack = false;
@@ -135,10 +151,28 @@ void Tracker::write(const Attempt& attempt) {
     if (!tracking()) return;
     // A failed write is counted by the log and shown in the panel. The log
     // says so once, not at every death.
-    if (!m_file.append(attempt) && m_file.lostAttempts() == 1) {
+    const bool written = m_file.append(attempt);
+    if (!written && m_file.lostAttempts() == 1) {
         log::error("Could not write to the attempt log of level {}", m_level.key);
     }
+    // A track goes in only behind its attempt: one without an attempt is
+    // read by nothing.
+    const ClickTrack* track = m_recorder.track();
+    if (written && track && !m_clicks.append(*track) && !m_clickWriteFailed) {
+        m_clickWriteFailed = true;
+        log::error("Could not write to the click log of level {}", m_level.key);
+    }
     m_stale = true;
+}
+
+bool Tracker::addLabTimings(const std::vector<LabTiming>& timings) {
+    if (!tracking()) return false;
+    bool kept = true;
+    for (const LabTiming& timing : timings) kept = m_lab.add(timing) && kept;
+    m_stale = true;
+    const bool saved = m_lab.save();
+    if (!saved) log::error("Could not write the lab timings of level {}", m_level.key);
+    return kept && saved;
 }
 
 bool Tracker::appendImport(const ImportResult& result, const ImportMarker& marker) {
@@ -186,7 +220,7 @@ void Tracker::refreshWhileIdle() {
 void Tracker::refresh() {
     const bool first = !m_guidance;
     const auto began = std::chrono::steady_clock::now();
-    m_guidance = computeGuidance(m_file.log(), m_level, m_levelLength);
+    m_guidance = computeGuidance(this->records(), m_level, m_levelLength);
     m_stale = false;
     m_refreshed = std::chrono::steady_clock::now();
     // The smaller of the last two costs sets the pace, so that one analysis

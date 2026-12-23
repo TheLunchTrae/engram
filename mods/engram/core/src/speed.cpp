@@ -57,4 +57,33 @@ void SpeedMonitor::sample(double realDelta, double gameDelta, double expectedWar
     if (m_violations >= kViolationsNeeded) m_detected = true;
 }
 
+void TravelSpeed::reset() {
+    m_next = 0;
+    m_count = 0;
+}
+
+void TravelSpeed::sample(double realDelta, double x) {
+    if (!(realDelta > 0) || realDelta > kLongFrame || !std::isfinite(x)) {
+        reset();
+        return;
+    }
+    m_frames[m_next] = {realDelta, x};
+    m_next = (m_next + 1) % kWindow;
+    if (m_count < kWindow) ++m_count;
+}
+
+double TravelSpeed::unitsPerSecond() const {
+    // The time between the oldest frame held and the newest is the sum of
+    // every delta but the oldest frame's own.
+    constexpr double kMinSpan = 0.02;
+    if (m_count < 2) return 0;
+    const std::size_t oldest = (m_next + kWindow - m_count) % kWindow;
+    const std::size_t newest = (m_next + kWindow - 1) % kWindow;
+    double span = 0;
+    for (std::size_t i = 1; i < m_count; ++i) span += m_frames[(oldest + i) % kWindow].real;
+    if (span < kMinSpan) return 0;
+    const double speed = (m_frames[newest].x - m_frames[oldest].x) / span;
+    return speed > 0 ? speed : 0;
+}
+
 } // namespace engram

@@ -46,19 +46,65 @@ constexpr float kColumnCold = 288.f;
 constexpr float kColumnAttempts = 338.f;
 constexpr float kColumnLearned = 388.f;
 
+// And of the click list, whose rows have a second line of detail.
+constexpr float kClickRowHeight = 25.f;
+constexpr float kColumnClick = 112.f;
+constexpr float kColumnAt = 196.f;
+constexpr float kColumnDeaths = 244.f;
+constexpr float kColumnTypical = 304.f;
+constexpr float kColumnSpread = 366.f;
+
+// The list in the middle of the panel.
+constexpr float kListWidth = kWidth - 2.f * kMargin - 4.f;
+constexpr float kListLeft = kMargin + 2.f;
+constexpr float kListTop = kHeight - 142.f;
+constexpr float kListBottom = 42.f;
+constexpr float kListHeight = kListTop - kListBottom;
+
 Tracker* trackerFor(const LevelRef& ref) {
     auto* tracker = Tracker::active();
     return tracker && tracker->level().key == ref.key ? tracker : nullptr;
 }
 
-// The log of a tracked level: the tracker's while the level is being played,
-// the file otherwise, read into `storage`. Null when it cannot be read, which
-// while playing means the tracker could not open it and is logging nothing.
-const LevelLog* currentLog(const LevelRef& ref, std::optional<LevelLog>& storage) {
-    if (auto* tracker = trackerFor(ref)) return tracker->tracking() ? &tracker->log() : nullptr;
-    storage = readLogFile(logPath(ref));
-    if (!storage) log::error("Could not read the attempt log of level {}", ref.key);
-    return storage ? &*storage : nullptr;
+// A level's records read from its files.
+struct StoredRecords {
+    LevelLog log;
+    ClickLog clicks;
+    LabTimings lab;
+};
+
+// The records of a tracked level: the tracker's while the level is being
+// played, the files otherwise, read into `storage`. Nothing when the attempt
+// log cannot be read, which while playing means the tracker could not open
+// it and is logging nothing.
+std::optional<LevelRecords> currentRecords(const LevelRef& ref, std::optional<StoredRecords>& storage) {
+    if (auto* tracker = trackerFor(ref)) {
+        if (!tracker->tracking()) return std::nullopt;
+        return tracker->records();
+    }
+    auto log = readLogFile(logPath(ref));
+    if (!log) {
+        log::error("Could not read the attempt log of level {}", ref.key);
+        return std::nullopt;
+    }
+    storage.emplace();
+    storage->log = std::move(*log);
+    // Without its click log a level has no click statistics; the rest of the
+    // panel does not depend on them.
+    if (auto clicks = readClickLogFile(clickLogPath(ref))) {
+        storage->clicks = std::move(*clicks);
+    } else {
+        log::error("Could not read the click log of level {}", ref.key);
+    }
+    storage->lab = LabTimings::load(labTimingsPath(ref));
+    return LevelRecords{storage->log, storage->clicks, storage->lab.all()};
+}
+
+// Click statistics are part of practice: while a level is being played in
+// normal mode the panel does not offer them.
+bool clicksOffered() {
+    auto* layer = PlayLayer::get();
+    return !layer || layer->m_isPracticeMode || layer->m_isTestMode;
 }
 
 void warnNotSaved() {
@@ -164,13 +210,13 @@ void EngramPopup::rebuild() {
     toggleLabel->setAnchorPoint({0.f, 0.5f});
     this->place(toggleLabel, {kMargin + 34.f, rowY});
 
-    std::optional<LevelLog> storage;
+    std::optional<StoredRecords> storage;
     if (!tracked) {
         this->buildNote(
             "Tracking is off for this level.\nEngram logs nothing and shows nothing while you play it."
         );
-    } else if (const LevelLog* log = currentLog(m_ref, storage)) {
-        this->buildOn(*log, trackerFor(m_ref));
+    } else if (const auto records = currentRecords(m_ref, storage)) {
+        this->buildOn(*records, trackerFor(m_ref));
     } else {
         this->buildNote(
             "Engram could not open its log for this level, so nothing is being logged.\n"
@@ -189,13 +235,28 @@ void EngramPopup::buildNote(const char* text) {
     this->place(note, {kWidth / 2.f, kHeight / 2.f - 10.f});
 }
 
-void EngramPopup::buildOn(const LevelLog& log, Tracker* tracker) {
+void EngramPopup::buildOn(const LevelRecords& records, Tracker* tracker) {
+    const LevelLog& log = records.log;
     const Guidance guidance = tracker
         ? tracker->guidance()
-        : computeGuidance(log, m_ref, loggedLevelLength(log));
+        : computeGuidance(records, m_ref, loggedLevelLength(log));
     const Analysis& analysis = guidance.analysis;
     const Recommendation& next = guidance.recommendation;
     const float rowY = kHeight - 46.f;
+
+    // Switches the list between sections and clicks, beside the title.
+    const bool showClicks = m_showClicks && clicksOffered();
+    if (clicksOffered()) {
+        auto* sprite = ButtonSprite::create(
+            showClicks ? "Sections" : "Clicks", 56, true, "bigFont.fnt", "GJ_button_04.png", 22.f, 0.4f
+        );
+        auto* item = CCMenuItemExt::createSpriteExtra(sprite, [this, showClicks](CCMenuItemSpriteExtra*) {
+            m_showClicks = !showClicks;
+            this->rebuildLater();
+        });
+        item->setID("list-switch"_spr);
+        this->placeItem(item, {kWidth - kMargin - 34.f, kHeight - 20.f});
+    }
 
     // Schedule selector, to the right of the tracking switch.
     auto* caption = label("Schedule", "chatFont.fnt", 0.6f);
@@ -263,73 +324,11 @@ void EngramPopup::buildOn(const LevelLog& log, Tracker* tracker) {
     totalsLabel->setColor(lost > 0 ? ccColor3B{255, 130, 130} : ccColor3B{200, 200, 200});
     this->place(totalsLabel, {kWidth / 2.f, kHeight - 118.f});
 
-    // Section list.
-    const float listWidth = kWidth - 2.f * kMargin - 4.f;
-    const float listLeft = kMargin + 2.f;
-    const float listTop = kHeight - 142.f;
-    const float listBottom = 42.f;
-    const float listHeight = listTop - listBottom;
-    const CCPoint listCentre = {kWidth / 2.f, listBottom + listHeight / 2.f};
-
-    const auto header = [&](const std::string& text, float x, bool centred) {
-        auto* node = label(text, "chatFont.fnt", 0.5f);
-        node->setAnchorPoint({centred ? 0.5f : 0.f, 0.5f});
-        node->setColor({160, 200, 255});
-        this->place(node, {listLeft + x, listTop + 8.f});
-    };
-    header("#", kColumnIndex, true);
-    header("Section", kColumnSpan, false);
-    header("State", kColumnState, false);
-    header(fmt::format("Last {}", guidance.config.warmWindow), kColumnRolling, true);
-    header("Cold", kColumnCold, true);
-    header("Attempts", kColumnAttempts, true);
-    header("Learned in", kColumnLearned, true);
-
-    this->place(darkPanel({listWidth + 4.f, listHeight + 4.f}, 60), listCentre);
-    auto* scroll = ScrollLayer::create({listWidth, listHeight});
-    scroll->setID("section-list"_spr);
-    const int count = analysis.sectionCount();
-    const float contentHeight = std::max(listHeight, static_cast<float>(count) * kRowHeight);
-    scroll->m_contentLayer->setContentSize({listWidth, contentHeight});
-
-    for (int i = 0; i < count; ++i) {
-        const SpanStats& section = analysis.sections[static_cast<std::size_t>(i)];
-        const float y = contentHeight - static_cast<float>(i + 1) * kRowHeight;
-        const bool recommended = i >= next.startAnchor && i < next.endBoundary;
-        if (recommended || i % 2 == 1) {
-            auto* stripe = CCLayerColor::create(
-                recommended ? ccColor4B{255, 255, 255, 45} : ccColor4B{0, 0, 0, 40}, listWidth, kRowHeight
-            );
-            stripe->setPosition({0.f, y});
-            scroll->m_contentLayer->addChild(stripe);
-        }
-
-        const auto cell = [&](const std::string& text, float x, bool centred, ccColor3B color) {
-            auto* node = label(text, "chatFont.fnt", 0.55f);
-            node->setAnchorPoint({centred ? 0.5f : 0.f, 0.5f});
-            node->setColor(color);
-            node->setPosition({x, y + kRowHeight / 2.f});
-            scroll->m_contentLayer->addChild(node);
-        };
-        const ccColor3B white = {255, 255, 255};
-        cell(fmt::format("{}", i + 1), kColumnIndex, true, white);
-        cell(formatPct(section.fromPct) + " - " + formatPct(section.toPct), kColumnSpan, false, white);
-        cell(std::string(masteryLabel(section.mastery)), kColumnState, false, colorOf(section.mastery));
-        cell(tallyText(section.rolling), kColumnRolling, true, white);
-        cell(tallyText(section.cold), kColumnCold, true, white);
-        cell(
-            section.imported.total > 0
-                ? fmt::format("{} +{}", section.all.total, section.imported.total)
-                : fmt::format("{}", section.all.total),
-            kColumnAttempts, true, white
-        );
-        cell(
-            section.attemptsToCriterion ? fmt::format("{}", *section.attemptsToCriterion) : std::string("-"),
-            kColumnLearned, true, white
-        );
+    if (showClicks) {
+        this->buildClickList(guidance);
+    } else {
+        this->buildSectionList(guidance);
     }
-    scroll->scrollToTop();
-    this->place(scroll, listCentre);
 
     // Actions.
     const float buttonY = 22.f;
@@ -367,6 +366,209 @@ void EngramPopup::buildOn(const LevelLog& log, Tracker* tracker) {
     this->placeItem(folderItem, {first + 3.f * step, buttonY});
 }
 
+void EngramPopup::buildSectionList(const Guidance& guidance) {
+    const Analysis& analysis = guidance.analysis;
+    const Recommendation& next = guidance.recommendation;
+    const CCPoint listCentre = {kWidth / 2.f, kListBottom + kListHeight / 2.f};
+
+    const auto header = [&](const std::string& text, float x, bool centred) {
+        auto* node = label(text, "chatFont.fnt", 0.5f);
+        node->setAnchorPoint({centred ? 0.5f : 0.f, 0.5f});
+        node->setColor({160, 200, 255});
+        this->place(node, {kListLeft + x, kListTop + 8.f});
+    };
+    header("#", kColumnIndex, true);
+    header("Section", kColumnSpan, false);
+    header("State", kColumnState, false);
+    header(fmt::format("Last {}", guidance.config.warmWindow), kColumnRolling, true);
+    header("Cold", kColumnCold, true);
+    header("Attempts", kColumnAttempts, true);
+    header("Learned in", kColumnLearned, true);
+
+    this->place(darkPanel({kListWidth + 4.f, kListHeight + 4.f}, 60), listCentre);
+    auto* scroll = ScrollLayer::create({kListWidth, kListHeight});
+    scroll->setID("section-list"_spr);
+    const int count = analysis.sectionCount();
+    const float contentHeight = std::max(kListHeight, static_cast<float>(count) * kRowHeight);
+    scroll->m_contentLayer->setContentSize({kListWidth, contentHeight});
+
+    for (int i = 0; i < count; ++i) {
+        const SpanStats& section = analysis.sections[static_cast<std::size_t>(i)];
+        const float y = contentHeight - static_cast<float>(i + 1) * kRowHeight;
+        const bool recommended = i >= next.startAnchor && i < next.endBoundary;
+        if (recommended || i % 2 == 1) {
+            auto* stripe = CCLayerColor::create(
+                recommended ? ccColor4B{255, 255, 255, 45} : ccColor4B{0, 0, 0, 40}, kListWidth, kRowHeight
+            );
+            stripe->setPosition({0.f, y});
+            scroll->m_contentLayer->addChild(stripe);
+        }
+
+        const auto cell = [&](const std::string& text, float x, bool centred, ccColor3B color) {
+            auto* node = label(text, "chatFont.fnt", 0.55f);
+            node->setAnchorPoint({centred ? 0.5f : 0.f, 0.5f});
+            node->setColor(color);
+            node->setPosition({x, y + kRowHeight / 2.f});
+            scroll->m_contentLayer->addChild(node);
+        };
+        const ccColor3B white = {255, 255, 255};
+        cell(fmt::format("{}", i + 1), kColumnIndex, true, white);
+        cell(formatPct(section.fromPct) + " - " + formatPct(section.toPct), kColumnSpan, false, white);
+        cell(std::string(masteryLabel(section.mastery)), kColumnState, false, colorOf(section.mastery));
+        cell(tallyText(section.rolling), kColumnRolling, true, white);
+        cell(tallyText(section.cold), kColumnCold, true, white);
+        cell(
+            section.imported.total > 0
+                ? fmt::format("{} +{}", section.all.total, section.imported.total)
+                : fmt::format("{}", section.all.total),
+            kColumnAttempts, true, white
+        );
+        cell(
+            section.attemptsToCriterion ? fmt::format("{}", *section.attemptsToCriterion) : std::string("-"),
+            kColumnLearned, true, white
+        );
+    }
+    scroll->scrollToTop();
+    this->place(scroll, listCentre);
+}
+
+void EngramPopup::buildClickList(const Guidance& guidance) {
+    const ClickAnalysis& clicks = guidance.clicks;
+    const CCPoint listCentre = {kWidth / 2.f, kListBottom + kListHeight / 2.f};
+
+    const auto header = [&](const std::string& text, float x, bool centred) {
+        auto* node = label(text, "chatFont.fnt", 0.5f);
+        node->setAnchorPoint({centred ? 0.5f : 0.f, 0.5f});
+        node->setColor({160, 200, 255});
+        this->place(node, {kListLeft + x, kListTop + 8.f});
+    };
+    header("#", kColumnIndex, true);
+    header("Section", kColumnSpan, false);
+    header("Click", kColumnClick, false);
+    header("At", kColumnAt, true);
+    header("Deaths", kColumnDeaths, true);
+    header("Typical", kColumnTypical, true);
+    header("Spread", kColumnSpread, true);
+
+    this->place(darkPanel({kListWidth + 4.f, kListHeight + 4.f}, 60), listCentre);
+
+    // What the sections without statistics are waiting for.
+    int ready = 0;
+    int waiting = 0;
+    int unreadable = 0;
+    for (const SectionClicks& section : clicks.sections) {
+        switch (section.state) {
+            case ClickState::Ready: ++ready; break;
+            case ClickState::TooFewPasses: ++waiting; break;
+            case ClickState::Backwards:
+            case ClickState::NoPattern: ++unreadable; break;
+        }
+    }
+    std::string footnote;
+    if (waiting > 0) {
+        footnote = fmt::format(
+            "{} of {} sections have fewer than {} passes with logged clicks.", waiting, clicks.sections.size(),
+            guidance.config.clickMinPasses
+        );
+    }
+    if (unreadable > 0) {
+        if (!footnote.empty()) footnote += " ";
+        footnote += fmt::format(
+            "{} {} no click pattern to measure.", unreadable, unreadable == 1 ? "section has" : "sections have"
+        );
+    }
+
+    if (clicks.ranked.empty()) {
+        std::string text = ready > 0
+            ? "No death is put down to a click yet."
+            : "Click statistics show once a section has enough passes with logged clicks.";
+        if (!footnote.empty()) text += "\n" + footnote;
+        auto* note = CCLabelBMFont::create(text.c_str(), "chatFont.fnt", kListWidth - 40.f, kCCTextAlignmentCenter);
+        note->setScale(0.6f);
+        note->setColor({200, 200, 200});
+        this->place(note, listCentre);
+        return;
+    }
+
+    auto* scroll = ScrollLayer::create({kListWidth, kListHeight});
+    scroll->setID("click-list"_spr);
+    const auto rows = clicks.ranked.size();
+    const float footnoteHeight = footnote.empty() ? 0.f : kRowHeight;
+    const float contentHeight =
+        std::max(kListHeight, static_cast<float>(rows) * kClickRowHeight + footnoteHeight);
+    scroll->m_contentLayer->setContentSize({kListWidth, contentHeight});
+
+    const ccColor3B white = {255, 255, 255};
+    const ccColor3B grey = {190, 190, 190};
+    const ccColor3B killerColor = {255, 150, 110};
+    for (std::size_t row = 0; row < rows; ++row) {
+        const ClickRef& ref = clicks.ranked[row];
+        const SectionClicks& section = clicks.sections[static_cast<std::size_t>(ref.section)];
+        const ClickPattern& pattern = section.patterns[static_cast<std::size_t>(ref.pattern)];
+        const ClickStat& click = pattern.clicks[static_cast<std::size_t>(ref.click)];
+        const float y = contentHeight - static_cast<float>(row + 1) * kClickRowHeight;
+
+        if (click.killer || row % 2 == 1) {
+            auto* stripe = CCLayerColor::create(
+                click.killer ? ccColor4B{255, 120, 80, 40} : ccColor4B{0, 0, 0, 40}, kListWidth, kClickRowHeight
+            );
+            stripe->setPosition({0.f, y});
+            scroll->m_contentLayer->addChild(stripe);
+        }
+
+        const float top = y + kClickRowHeight - 8.f;
+        const auto cell = [&](const std::string& text, float x, bool centred, ccColor3B color, float width = 0.f) {
+            auto* node = label(text, "chatFont.fnt", 0.55f, width);
+            node->setAnchorPoint({centred ? 0.5f : 0.f, 0.5f});
+            node->setColor(color);
+            node->setPosition({x, top});
+            scroll->m_contentLayer->addChild(node);
+        };
+        cell(fmt::format("{}", row + 1), kColumnIndex, true, white);
+        cell(formatPct(section.fromPct) + " - " + formatPct(section.toPct), kColumnSpan, false, white, 78.f);
+        cell(
+            fmt::format("{}. {}", ref.click + 1, clickName(click.kind)), kColumnClick, false,
+            click.killer ? killerColor : white, 62.f
+        );
+        cell(formatPct(click.pct), kColumnAt, true, white);
+        cell(
+            fmt::format("{} ({:.0f}%)", click.deaths.total(), click.deathShare * 100.0), kColumnDeaths, true, white
+        );
+        cell(formatOffset(click.biasX(), click.speed), kColumnTypical, true, white, 62.f);
+        cell(formatSpan(click.spreadX, click.speed), kColumnSpread, true, white, 50.f);
+
+        // The second line: what the deaths were, and what else is known.
+        std::string detail = deathBreakdown(click.deaths);
+        detail += "    survived within " + formatSpan(click.highX - click.lowX, click.speed);
+        if (click.killer) detail += "    killer click";
+        for (const ClickChain& chain : pattern.chains) {
+            if (ref.click < chain.first || ref.click > chain.last) continue;
+            detail += fmt::format("    chain of clicks {} to {}", chain.first + 1, chain.last + 1);
+        }
+        for (const Cue& cue : guidance.cues) {
+            if (ref.pattern == 0 && cue.section == ref.section && cue.fromLab && cue.kind == click.kind
+                && cue.x >= click.lowX - 30.0 && cue.x <= click.highX + 30.0) {
+                detail += "    cue from the lab";
+                break;
+            }
+        }
+        if (ref.pattern > 0) detail += fmt::format("    pattern {}", ref.pattern + 1);
+        auto* detailLabel = label(detail, "chatFont.fnt", 0.45f, kListWidth - kColumnSpan - 8.f);
+        detailLabel->setAnchorPoint({0.f, 0.5f});
+        detailLabel->setColor(grey);
+        detailLabel->setPosition({kColumnSpan, y + 6.f});
+        scroll->m_contentLayer->addChild(detailLabel);
+    }
+    if (!footnote.empty()) {
+        auto* note = label(footnote, "chatFont.fnt", 0.5f, kListWidth - 16.f);
+        note->setColor(grey);
+        note->setPosition({kListWidth / 2.f, contentHeight - static_cast<float>(rows) * kClickRowHeight - 8.f});
+        scroll->m_contentLayer->addChild(note);
+    }
+    scroll->scrollToTop();
+    this->place(scroll, listCentre);
+}
+
 void EngramPopup::onToggleTracking(bool on) {
     if (!setTracked(m_ref, on)) warnNotSaved();
     // If the tracker cannot open the log, the rebuilt panel says so.
@@ -387,9 +589,9 @@ void EngramPopup::onCycleSchedule(int step) {
 }
 
 void EngramPopup::onImport() {
-    std::optional<LevelLog> storage;
-    const LevelLog* log = currentLog(m_ref, storage);
-    const HistorySource history = findHistory(m_level, log ? *log : LevelLog{});
+    std::optional<StoredRecords> storage;
+    const auto records = currentRecords(m_ref, storage);
+    const HistorySource history = findHistory(m_level, records ? records->log : LevelLog{});
     const std::string body = history.source == Source::DeathTracker
         ? "Import this level's history from <cy>Death Tracker</c>?\n"
           "Runs it stored with a time become attempts. The rest are kept as totals.\n"
@@ -409,12 +611,13 @@ void EngramPopup::onImport() {
 }
 
 void EngramPopup::onExport(bool sessionOnly) {
-    std::optional<LevelLog> storage;
-    const LevelLog* log = currentLog(m_ref, storage);
-    if (!log) {
+    std::optional<StoredRecords> storage;
+    const auto records = currentRecords(m_ref, storage);
+    if (!records) {
         Notification::create("The log could not be read", NotificationIcon::Error)->show();
         return;
     }
+    const LevelLog* log = &records->log;
     auto* tracker = trackerFor(m_ref);
 
     // The session being played, or the latest one in the log.
@@ -457,8 +660,8 @@ void EngramPopup::onExport(bool sessionOnly) {
     try {
         const Config config = readConfig(length);
         const std::string json = sessionOnly
-            ? exportSession(*log, config, info, session)
-            : exportLevel(*log, config, info);
+            ? exportSession(*records, config, info, session)
+            : exportLevel(*records, config, info);
 
         const auto directory = exportDirectory(m_ref);
         std::error_code error;

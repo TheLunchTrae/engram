@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engram/clicks.hpp"
 #include "engram/types.hpp"
 
 #include <cstdint>
@@ -25,6 +26,8 @@ public:
         std::int64_t timeMs = 0;
         int tzOffsetMin = 0;
         std::optional<double> levelLength;
+        // Whether the attempt keeps a click track.
+        bool logClicks = false;
     };
 
     // An attempt that ends without a death or a completion is only a record if
@@ -45,6 +48,16 @@ public:
     // Sticky until the next begin().
     void flagSpeedhack();
     void flagNoclip();
+    // The lab played inputs back in the open attempt.
+    void flagPlayback();
+
+    // An input of the open attempt, kept when the attempt logs clicks. Values
+    // the click log cannot hold are brought into its ranges first, so that
+    // one bad reading from the game does not cost the whole track.
+    void click(Click click);
+    // The click track of the open attempt, or of the attempt that closed
+    // last, until the next begin(). Null when that attempt logs no clicks.
+    const ClickTrack* track() const { return m_logClicks ? &m_track : nullptr; }
 
     std::optional<Attempt> die(Position at, std::int64_t timeMs);
     // The end percent of a completion is always 100.
@@ -60,6 +73,9 @@ private:
     std::int64_t m_levelId = 0;
     std::string m_session;
     Attempt m_current;
+    ClickTrack m_track;
+    int m_spawns = 0;
+    bool m_logClicks = false;
     bool m_open = false;
 };
 

@@ -1,32 +1,48 @@
 #include "PlayLayer.hpp"
 
+#include "../cues.hpp"
 #include "../level.hpp"
 #include "../settings.hpp"
 #include "../tracker.hpp"
 
 #include <Geode/Geode.hpp>
+#include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 
 #include <engram/speed.hpp>
 #include <engram/text.hpp>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <memory>
 #include <optional>
+#include <vector>
 
 using namespace geode::prelude;
 using namespace engram;
 using namespace engram::gd;
 
-// Every hook here only reads the game. Each one calls the original with the
-// arguments it was given and returns what the original returned: input,
-// physics, speed and hitboxes are never changed.
+// Every hook in this file only reads the game. Each one calls the original
+// with the arguments it was given and returns what the original returned:
+// input, physics, speed and hitboxes are never changed.
 class $modify(EngramPlayLayer, PlayLayer) {
     struct Fields {
         std::unique_ptr<Tracker> tracker;
         Ref<CCLabelBMFont> label;
+
+        // Click logging: how fast x advances, for the clicks' own record of
+        // it, and the input clock at the spawn, which input timestamps are
+        // counted from.
+        TravelSpeed travel;
+        std::optional<std::chrono::steady_clock::time_point> travelFrame;
+        double spawnClock = 0;
+
+        // The cue helper. It makes its nodes the first time a cue shows,
+        // which only ever happens in practice mode.
+        CueHelper cues;
 
         // Speedhack watch, restarted at every spawn.
         SpeedMonitor speed;
@@ -136,9 +152,63 @@ class $modify(EngramPlayLayer, PlayLayer) {
                 fields.timingDetection = detectSpeedhackByTiming();
                 fields.firstHit = nullptr;
                 fields.sawHit = false;
+                fields.travel.reset();
+                fields.travelFrame.reset();
+                fields.spawnClock = geode::utils::getInputTimestamp();
             }
         }
         this->refreshLabel();
+        this->startCues();
+    }
+
+    // Picks the cues of the attempt that just spawned. Each section's cues
+    // show on a share of the attempts that falls as its pass rate rises.
+    void startCues() {
+        auto& fields = *m_fields.self();
+        auto* tracker = fields.tracker.get();
+        const CueSettings settings = readCueSettings();
+        if (!m_isPracticeMode || !tracker || !tracker->tracking() || !settings.any()) {
+            fields.cues.clear();
+            return;
+        }
+
+        const Guidance& guidance = tracker->guidanceForLabel();
+        std::vector<Cue> shown;
+        for (const Cue& cue : guidance.cues) {
+            if (cue.section < 0 || cue.section >= guidance.analysis.sectionCount()) continue;
+            const Tally& recent = guidance.analysis.sections[static_cast<std::size_t>(cue.section)].rolling;
+            const double share = cueShare(recent.rate(), guidance.config);
+            if (cueShown(static_cast<int>(fields.spawns), share)) shown.push_back(cue);
+        }
+        std::sort(shown.begin(), shown.end(), [](const Cue& a, const Cue& b) { return a.x < b.x; });
+        fields.cues.begin(this, std::move(shown), settings);
+    }
+
+    // An input the game is applying. `stamp` is the input's own timestamp
+    // on the input clock, in seconds, when it came through the game's queue.
+    void recordClick(bool down, int button, bool isPlayer1, std::optional<double> stamp) {
+        auto& fields = *m_fields.self();
+        auto* tracker = fields.tracker.get();
+        if (!tracker || !tracker->loggingClicks()) return;
+        PlayerObject* player = isPlayer1 || !m_player2 ? m_player1 : m_player2;
+        if (!player) return;
+
+        Click click;
+        click.kind = {down, button, isPlayer1 ? 1 : 2};
+        click.step = m_gameState.m_currentProgress;
+        if (stamp) {
+            // A timestamp that is not near this attempt comes from another
+            // clock than the one read at the spawn, and says nothing.
+            const double ms = (*stamp - fields.spawnClock) * 1000.0;
+            if (ms > -1000.0 && ms < 86'400'000.0) click.timeMs = ms;
+        }
+        click.x = player->getPositionX();
+        click.y = player->getPositionY();
+        click.pct = this->where().pct;
+        const double songOffset = m_levelSettings ? static_cast<double>(m_levelSettings->m_songOffset) : 0.0;
+        click.songMs = (m_gameState.m_levelTime + songOffset) * 1000.0;
+        click.speed = fields.travel.unitsPerSecond();
+        tracker->click(click);
     }
 
     void destroyPlayer(PlayerObject* player, GameObject* object) {
@@ -208,6 +278,10 @@ class $modify(EngramPlayLayer, PlayLayer) {
             && !(m_isPracticeMode && tracker && tracker->tracking())) {
             fields.label->setVisible(false);
         }
+        // The same goes for the cue helper's markers and ticks.
+        if (fields.cues.active() && !(m_isPracticeMode && tracker && tracker->tracking())) {
+            fields.cues.clear();
+        }
         if (!tracker || !tracker->attemptOpen()) return;
 
         // Kept for the ways out of a level that end the layer without a call
@@ -215,6 +289,26 @@ class $modify(EngramPlayLayer, PlayLayer) {
         tracker->seen(this->where());
         if (m_ignoreDamage) tracker->flagNoclip();
         if (!tracker->speedhackFlagged()) this->watchSpeed(fields, *tracker, dt);
+        if (tracker->loggingClicks() || fields.cues.active()) this->watchTravel(fields);
+    }
+
+    // Measures how fast x advances and lets the cue helper tick. A frame
+    // after a pause is too long to be a measurement, and the measure starts
+    // over on it by itself.
+    void watchTravel(Fields& fields) {
+        if (!m_player1 || m_player1->m_isDead) {
+            fields.travelFrame.reset();
+            fields.travel.reset();
+            return;
+        }
+        const auto now = std::chrono::steady_clock::now();
+        const double x = static_cast<double>(m_player1->getPositionX());
+        if (fields.travelFrame) {
+            const std::chrono::duration<double> realDelta = now - *fields.travelFrame;
+            fields.travel.sample(realDelta.count(), x);
+        }
+        fields.travelFrame = now;
+        if (fields.cues.active()) fields.cues.update(x, fields.travel.unitsPerSecond());
     }
 
     // Compares game time with real time, frame by frame. The scheduler's own
@@ -284,6 +378,71 @@ class $modify(EngramPlayLayer, PlayLayer) {
             fields.label->setString(text.c_str());
         }
         fields.label->setVisible(true);
+    }
+};
+
+namespace {
+
+// The inputs the game is about to apply, noted on the way into
+// processQueuedButtons so that each one can be given its timestamp when the
+// game hands it to handleButton. A fixed array: this runs every step.
+struct QueuedInput {
+    PlayerButton button = PlayerButton::Jump;
+    bool push = false;
+    bool player2 = false;
+    double timestamp = 0;
+    bool taken = false;
+};
+
+std::array<QueuedInput, 32> s_queued{};
+std::size_t s_queuedCount = 0;
+
+std::optional<double> takeTimestamp(bool down, int button, bool isPlayer1) {
+    for (std::size_t i = 0; i < s_queuedCount; ++i) {
+        QueuedInput& input = s_queued[i];
+        if (input.taken || input.push != down || static_cast<int>(input.button) != button
+            || input.player2 == isPlayer1) {
+            continue;
+        }
+        input.taken = true;
+        return input.timestamp;
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
+// Click logging reads every input where the game applies it. The game queues
+// inputs with a timestamp and applies them in processQueuedButtons, which
+// calls handleButton for each; other mods deliver inputs through
+// handleButton too. Both hooks pass their arguments on unchanged.
+class $modify(EngramBaseGameLayer, GJBaseGameLayer) {
+    bool isPlayLayer() {
+        return static_cast<GJBaseGameLayer*>(PlayLayer::get()) == this;
+    }
+
+    void processQueuedButtons(float dt, bool clearInputQueue) {
+        auto* tracker = Tracker::active();
+        if (tracker && tracker->loggingClicks() && !m_queuedButtons.empty() && this->isPlayLayer()) {
+            s_queuedCount = std::min(m_queuedButtons.size(), s_queued.size());
+            for (std::size_t i = 0; i < s_queuedCount; ++i) {
+                const PlayerButtonCommand& command = m_queuedButtons[i];
+                s_queued[i] = {command.m_button, command.m_isPush, command.m_isPlayer2, command.m_timestamp, false};
+            }
+        }
+        GJBaseGameLayer::processQueuedButtons(dt, clearInputQueue);
+        s_queuedCount = 0;
+    }
+
+    void handleButton(bool down, int button, bool isPlayer1) {
+        // Read before the original runs: the click's position is where the
+        // player was when the input arrived.
+        if (this->isPlayLayer()) {
+            static_cast<EngramPlayLayer*>(PlayLayer::get())->recordClick(
+                down, button, isPlayer1, takeTimestamp(down, button, isPlayer1)
+            );
+        }
+        GJBaseGameLayer::handleButton(down, button, isPlayer1);
     }
 };
 

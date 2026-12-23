@@ -194,7 +194,7 @@ Analysis build(const LevelLog& log, const Config& config, const std::string_view
 
     std::vector<const Attempt*> counted;
     for (const auto& attempt : log.attempts) {
-        if (attempt.flagged() && !config.countFlagged) continue;
+        if (!attempt.counted(config.countFlagged)) continue;
         if (session && attempt.session != *session) continue;
         counted.push_back(&attempt);
     }

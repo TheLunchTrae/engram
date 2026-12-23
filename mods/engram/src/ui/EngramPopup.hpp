@@ -5,6 +5,7 @@
 #include <Geode/Geode.hpp>
 #include <Geode/ui/Popup.hpp>
 
+#include <engram/export.hpp>
 #include <engram/types.hpp>
 
 #include <functional>
@@ -13,6 +14,7 @@
 namespace engram::gd {
 
 class Tracker;
+struct Guidance;
 
 // The Engram panel, opened from the level page and the pause menu. With
 // tracking off it holds the tracking switch and nothing else.
@@ -36,7 +38,11 @@ private:
     void buildNote(const char* text);
     // The body for a tracked level. `tracker` is the level's tracker while
     // the level is being played.
-    void buildOn(const LevelLog& log, Tracker* tracker);
+    void buildOn(const LevelRecords& records, Tracker* tracker);
+    // The list in the middle of the body: the sections, or the clicks that
+    // deaths are put down to.
+    void buildSectionList(const Guidance& guidance);
+    void buildClickList(const Guidance& guidance);
 
     void onToggleTracking(bool on);
     void onCycleSchedule(int step);
@@ -49,6 +55,7 @@ private:
     geode::Ref<GJGameLevel> m_level;
     std::function<void()> m_onTrackingChanged;
     LevelRef m_ref;
+    bool m_showClicks = false;
     std::vector<geode::Ref<cocos2d::CCNode>> m_built;
 };
 

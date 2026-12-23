@@ -131,6 +131,7 @@ bool decodeAttempt(const Json& json, Attempt& out) {
     record.named("mode", out.mode, modeFromString);
     record.named("source", out.source, sourceFromString);
     record.integer("level_id", out.levelId, INT64_MIN, INT64_MAX);
+    record.text("id", out.id);
     record.text("session", out.session);
     record.integer("tz", out.tzOffsetMin, -kMaxTzOffsetMin, kMaxTzOffsetMin);
     record.integer("dur_ms", out.durationMs, 0, kMaxTimeMs);
@@ -140,6 +141,7 @@ bool decodeAttempt(const Json& json, Attempt& out) {
     record.number("pct_res", out.pctResolution, 0, 100);
     record.flag("speedhack", out.speedhack);
     record.flag("noclip", out.noclip);
+    record.flag("playback", out.playback);
     return record.ok();
 }
 
@@ -177,6 +179,7 @@ Json toJson(const Attempt& attempt) {
     json["type"] = "attempt";
     json["v"] = kLogVersion;
     json["level_id"] = attempt.levelId;
+    if (!attempt.id.empty()) json["id"] = attempt.id;
     json["session"] = attempt.session;
     json["t"] = attempt.timeMs;
     json["tz"] = attempt.tzOffsetMin;
@@ -189,6 +192,7 @@ Json toJson(const Attempt& attempt) {
     json["outcome"] = nameOf(attempt.outcome);
     json["speedhack"] = attempt.speedhack;
     json["noclip"] = attempt.noclip;
+    if (attempt.playback) json["playback"] = true;
     json["source"] = nameOf(attempt.source);
     json["imported"] = attempt.imported();
     json["pct_res"] = attempt.pctResolution;

@@ -5,7 +5,6 @@
 #include <nlohmann/json.hpp>
 
 #include <cstdint>
-#include <fstream>
 #include <optional>
 #include <string>
 #include <system_error>
@@ -116,22 +115,9 @@ bool PrefsStore::save() const {
     root["v"] = kPrefsVersion;
     root["levels"] = std::move(levels);
 
-    std::error_code error;
-    if (m_path.has_parent_path()) std::filesystem::create_directories(m_path.parent_path(), error);
-
-    auto temporary = m_path;
-    temporary += ".tmp";
-    {
-        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
-        if (!out) return false;
-        // A level name is whatever its author typed: replace bytes that are
-        // not UTF-8 instead of failing the whole save.
-        out << root.dump(2, ' ', false, Json::error_handler_t::replace) << '\n';
-        out.flush();
-        if (!out) return false;
-    }
-    std::filesystem::rename(temporary, m_path, error);
-    return !error;
+    // A level name is whatever its author typed: replace bytes that are not
+    // UTF-8 instead of failing the whole save.
+    return replaceFile(m_path, root.dump(2, ' ', false, Json::error_handler_t::replace) + '\n');
 }
 
 } // namespace engram

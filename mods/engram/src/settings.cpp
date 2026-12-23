@@ -56,6 +56,14 @@ Config readConfig(std::optional<double> levelLength) {
     config.weightEnd = real("weight-end");
     config.recencyHalfLifeDays = real("recency-half-life-days");
     config.interleaveRun = integer("interleave-run");
+
+    config.clickMinPasses = integer("click-min-passes");
+    config.killerShare = integer("killer-share") / 100.0;
+    config.killerMinDeaths = integer("killer-min-deaths");
+    // The settings are pass rates in percent. A fade that would end before
+    // it starts ends where it starts.
+    config.cueFadeFrom = integer("cue-fade-from") / 100.0;
+    config.cueFadeTo = std::max(integer("cue-fade-to") / 100.0, config.cueFadeFrom);
     return config;
 }
 
@@ -73,6 +81,19 @@ bool showPracticeLabel() {
 
 bool detectSpeedhackByTiming() {
     return Mod::get()->getSettingValue<bool>("detect-speedhack-timing");
+}
+
+bool logNormalClicks() {
+    return Mod::get()->getSettingValue<bool>("log-normal-clicks");
+}
+
+CueSettings readCueSettings() {
+    CueSettings settings;
+    settings.marker = Mod::get()->getSettingValue<bool>("cue-marker");
+    settings.tick = Mod::get()->getSettingValue<bool>("cue-tick");
+    settings.tickOffsetSeconds = integer("cue-tick-offset") / 1000.0;
+    settings.tickVolume = static_cast<float>(integer("cue-tick-volume")) / 100.f;
+    return settings;
 }
 
 std::string schedulerLabel(SchedulerMode mode) {

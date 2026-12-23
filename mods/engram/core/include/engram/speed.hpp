@@ -37,4 +37,32 @@ private:
     bool m_detected = false;
 };
 
+// How fast the player's x advances in real time, over the last few frames.
+// Click statistics use it to turn a distance in x into milliseconds. It runs
+// every frame, so it never allocates.
+class TravelSpeed {
+public:
+    // Start of an attempt, or a stall: earlier frames say nothing about the
+    // speed from here on.
+    void reset();
+    // One frame: wall-clock seconds since the previous frame, and the
+    // player's x after it. A frame too long to be a measurement resets.
+    void sample(double realDelta, double x);
+    // Units a second, never negative. 0 until the frames held span long
+    // enough to measure.
+    double unitsPerSecond() const;
+
+private:
+    struct Frame {
+        double real = 0;
+        double x = 0;
+    };
+
+    static constexpr std::size_t kWindow = 12;
+
+    std::array<Frame, kWindow> m_frames{};
+    std::size_t m_next = 0;
+    std::size_t m_count = 0;
+};
+
 } // namespace engram

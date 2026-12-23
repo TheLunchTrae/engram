@@ -54,10 +54,48 @@ For each case, check the last line of `attempts.jsonl`.
 - **No hitching**: no visible stall at death or respawn, including on a level with several thousand recorded attempts.
 - **A very long log**: on a level with two or more anchors besides the level start, copy `attempts.jsonl` onto itself until it holds 50,000 lines or more, select **Interleaved review**, and practise the level. A respawn does not stall. Die three times from the anchor the label names: within a few more deaths the label names another anchor, and on pause it matches the recommendation at the top of the panel. Repeat with an instant-respawn mod. Then keep starting from the anchor the label names and restarting by hand without dying: within a minute or two a restart shows another anchor on the label. Opening the panel can take a moment.
 
+## Click log
+
+For each case, play on a tracked level and read the last lines of `levels/<level key>/clicks.jsonl`. [Formats](formats.md) gives the order of a click's values.
+
+- **Practice and start position**: every attempt that adds a line to `attempts.jsonl` adds a line to `clicks.jsonl` with the same ID, also an attempt without any input.
+- **Normal mode**: an attempt from 0% adds no line to `clicks.jsonl` with **Log clicks in normal mode** off, and one with it on.
+- **Every input is there**: tap five times and hold once in an attempt. The line holds six presses and six releases, in order, with `button` 1 and `player` 1. This confirms that the game applies live inputs through `handleButton`.
+- **Platformer buttons do not apply**; in a two-player level with two-player mode on, the second player's inputs have `player` 2.
+- **Step**: for two clicks about a second apart at normal speed, note the difference of their `step` values. It shows whether the counter advances by 1 or by 2 per step of 1/240 second; write the result into [Architecture](architecture.md#click-logging).
+- **Timestamp**: `time_ms` is a number for keyboard and mouse inputs, rises through the attempt, and is close to the attempt's elapsed real time at each click. If it is `null` for every click, the game's inputs do not carry Geode's input clock, and the page says so.
+- **Position**: `x` and `pct` of a click made at a recognisable spot match where the player was. A jump made as late as possible before a spike has an `x` just before the spike's.
+- **Song time**: in normal mode, compare `song_ms` of a click made on a clear beat with that beat's time in the song file, for a level without a song offset and for one with an offset. Past a time warp trigger the value is expected to drift.
+- **x speed**: `speed` is about 311.6 at normal speed and changes at a speed portal. It is 0 only for a click in the first frames after a spawn or a pause.
+- **A held button at a respawn**: hold the jump button through a death and the respawn in practice mode, then release. Note whether the new attempt's track starts with a release or with a press and a release.
+- **Click Between Steps on**: clicks are logged the same way, and `step` values can differ by one from a run with it off.
+- **Click Between Frames installed**: clicks are logged, with `time_ms` `null`.
+- **No stall**: nothing hitches at a death or a respawn after a long attempt with several hundred clicks.
+- **A click log that cannot be opened**: hold `clicks.jsonl` open with no sharing before entering the level. Attempts are still recorded in `attempts.jsonl`, and the Geode log names the click log.
+
+## Click statistics
+
+- The panel has a **Clicks** button beside the title on the level page, and in the pause menu in practice mode and from a start position. It switches the list to clicks and back with **Sections**.
+- With no section at 20 passes with logged clicks, the list says that statistics show once a section has enough passes.
+- After 20 passes of one section with logged clicks and some deaths in it, the list shows a row for each click a death is put down to, most deaths first: section, the click's number and kind, percent, deaths with their share, typical timing as early or late, and spread. The second line names what the deaths were.
+- A click that takes 15% of the section's deaths or more, with at least three deaths, is marked as a killer click and its row is tinted.
+- The rows fit the list at every row count, the list scrolls, and long second lines shrink instead of leaving the panel.
+- **Passes before click statistics show**, **Killer click: share of deaths** and **Killer click: deaths** change the list the next time the panel opens.
+- The level export has `click_sections`, `ranked_clicks`, `cues`, `lab_timings` and `click_tracks`, and each click in `click_tracks` has `song_ms`.
+
+## Cue helper
+
+- In practice mode on a tracked level with a killer click, a thin vertical line stands in the level at the click: white for a press, orange for a release. It scrolls with the level, crosses the whole screen at any camera zoom, and is above the level's objects.
+- A tick sounds as the player reaches the line. With the game at 60 FPS and at a high frame rate the tick is equally on time. **Tick offset** moves it earlier and later, and **Tick volume** changes its loudness.
+- With **Show a marker line at killer clicks** off there is no line, and with **Play a tick at killer clicks** off there is no tick.
+- **Fading**: with the section's **Last 10** at 3 of 10 or lower, every attempt shows the cues. At 5 or 6 of 10, about every second attempt does. At 8 of 10 or higher, none does.
+- The cues disappear on leaving practice mode and on switching to normal mode through PCP, without waiting for a respawn, and on turning tracking off in the pause menu once the game resumes.
+- A cue is silent and its line stays put after the player has passed it; a respawn before the line ticks again.
+
 ## Nothing changes the game
 
-- With the mod on and tracking on, a level plays the same: same physics, same speed, same deaths. A recorded macro or a known frame-perfect input still works.
-- In normal mode on a tracked level, nothing of Engram is on screen at any time.
+- With the mod on and tracking on, a level plays the same: same physics, same speed, same deaths. A recorded macro or a known frame-perfect input still works, with click logging on and with cues showing.
+- In normal mode on a tracked level, nothing of Engram is on screen at any time: no label, no marker line, no tick, and the panel in the pause menu has no **Clicks** button. The end screen shows nothing of Engram.
 
 ## Practice label
 

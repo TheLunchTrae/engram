@@ -40,6 +40,7 @@ std::string lastLine(const std::filesystem::path& path) {
 TEST_CASE("an attempt survives a round trip through the log") {
     Attempt attempt;
     attempt.levelId = 4284013;
+    attempt.id = "1766473200000-1a2b-12";
     attempt.session = "1766473200000-1a2b";
     attempt.timeMs = 1766473200123;
     attempt.tzOffsetMin = -300;
@@ -52,6 +53,7 @@ TEST_CASE("an attempt survives a round trip through the log") {
     attempt.endX = 15999.25;
     attempt.levelLength = 27800;
     attempt.speedhack = true;
+    attempt.playback = true;
 
     LevelLog log;
     decodeLine(encodeLine(attempt), log);
@@ -59,6 +61,7 @@ TEST_CASE("an attempt survives a round trip through the log") {
     REQUIRE(log.attempts.size() == 1);
     const Attempt& read = log.attempts[0];
     CHECK(read.levelId == attempt.levelId);
+    CHECK(read.id == attempt.id);
     CHECK(read.session == attempt.session);
     CHECK(read.timeMs == attempt.timeMs);
     CHECK(read.tzOffsetMin == -300);
@@ -72,7 +75,18 @@ TEST_CASE("an attempt survives a round trip through the log") {
     CHECK(read.levelLength.value() == doctest::Approx(27800));
     CHECK(read.speedhack);
     CHECK_FALSE(read.noclip);
+    CHECK(read.playback);
     CHECK(read.source == Source::Live);
+}
+
+TEST_CASE("an attempt record without an ID or a playback mark is the player's own run without a name") {
+    LevelLog log;
+    decodeLine(R"({"type":"attempt","v":1,"t":1000,"outcome":"died","start_pct":0,"end_pct":10})", log);
+
+    REQUIRE(log.attempts.size() == 1);
+    CHECK(log.attempts[0].id.empty());
+    CHECK_FALSE(log.attempts[0].playback);
+    CHECK(log.attempts[0].counted(false));
 }
 
 TEST_CASE("imported records keep their source and have no position") {
