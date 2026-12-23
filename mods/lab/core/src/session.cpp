@@ -60,12 +60,13 @@ void Session::stop(Notice why) {
 }
 
 void Session::letGo() {
-    m_releases.count = 0;
+    // Added to the releases that wait to be taken: a stop right after a
+    // replay's end must not lose the ones the end asked for.
     for (int player = 1; player <= 2; ++player) {
         for (int button = 1; button <= 3; ++button) {
             const ClickKind release{false, button, player};
             bool& held = m_held[buttonOf(release)];
-            if (held) m_releases.kinds[m_releases.count++] = release;
+            if (held && m_releases.count < m_releases.kinds.size()) m_releases.kinds[m_releases.count++] = release;
             held = false;
         }
     }
@@ -79,6 +80,9 @@ void Session::beginLive(const Frame& at) {
 }
 
 void Session::spawned(const Frame& at) {
+    // The attempt whose click track was still wanted is gone, and its pass
+    // with it: the next attempt's track is not that replay's.
+    if (m_wantsTrack) this->runTrack(nullptr);
     // A respawn lets go of every button, and is the restart a finished
     // replay was waiting for.
     m_held.fill(false);

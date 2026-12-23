@@ -502,6 +502,24 @@ TEST_CASE("stopping between a replay's pass and its click track asks for nothing
     CHECK_FALSE(bench.session.wantsTrack());
     bench.session.runTrack(&bench.track);
     CHECK_FALSE(bench.session.takeReset());
+    // The button the replay held to its end is still let go.
+    CHECK(bench.session.takeReleases().count == 1);
+}
+
+TEST_CASE("a respawn before a pass's click track is read leaves the pass unconfirmed") {
+    Bench bench = holdLevel();
+    REQUIRE(recordAndStart(bench) == Refusal::None);
+    while (!(bench.session.progress().state == State::Sweeping && bench.steps == kLength)) bench.tick();
+    CHECK(bench.session.beforeStep().empty());
+    REQUIRE(bench.session.wantsTrack());
+
+    // The next attempt's track is not the replay's.
+    bench.respawn();
+    CHECK_FALSE(bench.session.wantsTrack());
+    bench.replay();
+
+    REQUIRE(bench.session.findings().size() == 1);
+    CHECK(bench.session.findings()[0].result.untrustedRuns == 1);
 }
 
 TEST_CASE("an input between two replays leaves the sweep running") {
