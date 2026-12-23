@@ -38,3 +38,5 @@ jobs:
         with:
           target: win
           upload: true
+          # The bindings the hooks and member names were checked against.
+          bindings-ref: 5c9c0e1d905433083053ccf56fb450fae7257414
