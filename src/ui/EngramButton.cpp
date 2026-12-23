@@ -46,10 +46,10 @@ bool EngramButton::setUp() {
 }
 
 GJGameLevel* EngramButton::level() {
-    // Looked up through the parents each time and never kept: a node's
-    // parent pointer is cleared when the parent goes away, and a pointer or
-    // a reference of the button's own would either dangle or keep the page
-    // alive.
+    // Looked up through the parents each time and never kept: a pointer or a
+    // reference of the button's own would either dangle or keep the page
+    // alive. Every caller has the button in a menu on screen, so the parents
+    // are alive.
     for (auto* node = this->getParent(); node; node = node->getParent()) {
         if (auto* page = typeinfo_cast<LevelInfoLayer*>(node)) return page->m_level;
     }
@@ -72,7 +72,11 @@ void EngramButton::onEnter() {
 void EngramButton::onOpen(CCObject*) {
     auto* level = this->level();
     if (!isSupported(level)) return;
-    auto* popup = EngramPopup::create(level, [self = Ref(this)] { self->refresh(); });
+    // The panel can outlive the page. A button that has left the screen is
+    // left alone; it matches its colour again when it comes back.
+    auto* popup = EngramPopup::create(level, [self = Ref(this)] {
+        if (self->isRunning()) self->refresh();
+    });
     if (popup) popup->show();
 }
 

@@ -137,16 +137,20 @@ TEST_CASE("an imported whole-percent start joins a live anchor inside its bucket
     CHECK(merged[1].support == 13);
 }
 
-TEST_CASE("too few imported runs from one place are not an anchor") {
-    Aggregate imported;
-    imported.startPct = 43;
-    imported.endPct = 50;
-    imported.pctResolution = 1;
-    imported.count = 2;
-    LogBuilder builder;
-    builder.log.aggregates.push_back(imported);
+TEST_CASE("imported runs from one place are an anchor once there are enough of them") {
+    const auto anchorsFor = [](int count) {
+        Aggregate imported;
+        imported.startPct = 43;
+        imported.endPct = 50;
+        imported.pctResolution = 1;
+        imported.count = count;
+        LogBuilder builder;
+        builder.log.aggregates.push_back(imported);
+        return discoverAnchors(builder.log, config()).size();
+    };
 
-    CHECK(discoverAnchors(builder.log, config()).size() == 1);
+    CHECK(anchorsFor(2) == 1);
+    CHECK(anchorsFor(3) == 2);
 }
 
 TEST_CASE("a start used in one session is an anchor until enough days of play have followed") {
@@ -261,6 +265,17 @@ TEST_CASE("an imported count keeps a place only where no start is returned to") 
         REQUIRE(anchors.size() == 2);
         CHECK(anchors[1].pct == doctest::Approx(startPosition ? 43.8 : 43.2));
     }
+
+    // A start position elsewhere in the level says nothing about them.
+    LogBuilder farAway;
+    farAway.log.aggregates.push_back(counted);
+    for (const char* visit : {"a", "b", "c"}) farAway.session(visit).died(70, 75, 1);
+    playOn(farAway, 30, 4);
+
+    const auto anchors = discoverAnchors(farAway.log, config());
+
+    REQUIRE(anchors.size() == 3);
+    CHECK(anchors[1].pct == doctest::Approx(43.5));
 }
 
 TEST_CASE("flagged attempts are not days of play unless they are counted") {

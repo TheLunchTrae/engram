@@ -5,7 +5,6 @@
 
 #include <filesystem>
 #include <fstream>
-#include <iosfwd>
 #include <optional>
 #include <string>
 #include <string_view>

@@ -173,10 +173,19 @@ TEST_CASE("a value of the wrong type or out of range spoils its line") {
     );
     CHECK(log.aggregates.size() == 1);
 
-    decodeLine("{\"type\":\"import\",\"v\":1,\"t\":5,\"source\":\"gd-native\",\"attempts\":-1}", log);
-    CHECK(log.imports.empty());
-    decodeLine("{\"type\":\"import\",\"v\":1,\"t\":5,\"source\":\"gd-native\",\"attempts\":0}", log);
-    CHECK(log.imports.size() == 1);
+    // An import line counts things: none of its counts is negative or larger
+    // than a count can be.
+    for (const char* count : {"attempts", "aggregates", "aggregate_runs", "skipped_cheated", "skipped_overlap",
+                              "skipped_invalid"}) {
+        CAPTURE(count);
+        const std::string marker = std::string("{\"type\":\"import\",\"v\":1,\"t\":5,\"source\":\"gd-native\",\"") + count;
+        LevelLog read;
+        decodeLine(marker + "\":-1}", read);
+        decodeLine(marker + "\":2147483648}", read);
+        CHECK(read.imports.empty());
+        decodeLine(marker + "\":2147483647}", read);
+        CHECK(read.imports.size() == 1);
+    }
 }
 
 TEST_CASE("text that is not UTF-8 does not stop a record from being written") {

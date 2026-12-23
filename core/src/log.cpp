@@ -7,7 +7,6 @@
 #include <cmath>
 #include <cstdint>
 #include <fstream>
-#include <istream>
 #include <system_error>
 #include <unordered_map>
 #include <vector>

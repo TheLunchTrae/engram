@@ -34,6 +34,10 @@ TEST_CASE("a stream that ends before the file's size is a failed read, not a sho
 
     CHECK(readStream(whole, 21) == "three lines\nof a\nlog\n");
     CHECK_FALSE(readStream(cutShort, 21).has_value());
+
+    // A file that grew after its size was taken is read as it is by then.
+    std::istringstream grown("three lines\nof a\nlog\nand one more\n");
+    CHECK(readStream(grown, 21) == "three lines\nof a\nlog\nand one more\n");
 }
 
 #if defined(__linux__)

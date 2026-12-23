@@ -83,33 +83,36 @@ class $modify(EngramPlayLayer, PlayLayer) {
         return tracker && tracker->tracking() && m_isPracticeMode && showPracticeLabel();
     }
 
-    // A death, wherever it is noticed. The player cannot act until the
-    // respawn, which makes this the time to bring the label's guidance up to
-    // date, however long the log.
-    void recordDeath(Tracker& tracker, Position at) {
-        tracker.died(at);
+    // For right after a death or a completion is recorded. The player cannot
+    // act until the next spawn, which makes this the time to bring the
+    // label's guidance up to date, however long the log.
+    void refreshGuidanceWhileIdle(Tracker& tracker) {
         if (this->labelWanted()) tracker.refreshWhileIdle();
     }
 
     // Ends the attempt in progress where the player is: a restart, a
-    // checkpoint switch or leaving the level. A dead player here means the
-    // death has not been recorded: a mod reset or left the level from inside
-    // destroyPlayer, before the hook below got to look at the result.
-    void endOpenAttempt(Tracker& tracker) {
-        if (!tracker.attemptOpen()) return;
+    // checkpoint switch or leaving the level. Returns whether it ended in a
+    // death: a dead player here means the death has not been recorded, as
+    // when a mod reset or left the level from inside destroyPlayer, before
+    // the hook below got to look at the result.
+    bool endOpenAttempt(Tracker& tracker) {
+        if (!tracker.attemptOpen()) return false;
         const bool dead = (m_player1 && m_player1->m_isDead)
             || (m_gameState.m_isDualMode && m_player2 && m_player2->m_isDead);
         if (dead) {
-            this->recordDeath(tracker, this->where());
+            tracker.died(this->where());
         } else {
             tracker.aborted(this->where());
         }
+        return dead;
     }
 
     void resetLevel() {
         auto& fields = *m_fields.self();
         auto* tracker = fields.tracker.get();
-        if (tracker) this->endOpenAttempt(*tracker);
+        // A mod that respawns at once leaves no idle moment after the death:
+        // this is the nearest thing to one.
+        if (tracker && this->endOpenAttempt(*tracker)) this->refreshGuidanceWhileIdle(*tracker);
 
         PlayLayer::resetLevel();
 
@@ -155,7 +158,8 @@ class $modify(EngramPlayLayer, PlayLayer) {
             fields.firstHit = object;
         }
         if ((player && player->m_isDead) || (m_player1 && m_player1->m_isDead)) {
-            this->recordDeath(*tracker, before);
+            tracker->died(before);
+            this->refreshGuidanceWhileIdle(*tracker);
             return;
         }
         // The player was hit and lived. The game does that to itself once at
@@ -172,7 +176,7 @@ class $modify(EngramPlayLayer, PlayLayer) {
         // after the game has started tearing the attempt down.
         if (auto* tracker = m_fields->tracker.get()) {
             tracker->completed(this->where());
-            if (this->labelWanted()) tracker->refreshWhileIdle();
+            this->refreshGuidanceWhileIdle(*tracker);
         }
         PlayLayer::levelComplete();
     }

@@ -6,6 +6,7 @@
 
 #include <Geode/Geode.hpp>
 
+#include <algorithm>
 #include <exception>
 #include <random>
 
@@ -155,8 +156,9 @@ const Guidance& Tracker::guidance() {
 
 namespace {
 
-// Analysis for the label may take half a percent of play time where it
-// stalls nothing, and a tenth of a percent where it stalls a respawn.
+// Analysis for the label may take half a percent of play time. Where it is
+// long enough to notice and no death or completion led to it, it stalls a
+// respawn, and may take a tenth of a percent.
 constexpr int kIdleWait = 200;
 constexpr int kRespawnWait = 1000;
 constexpr auto kUnnoticed = std::chrono::milliseconds(1);
@@ -171,22 +173,27 @@ const Guidance& Tracker::guidanceForLabel() {
         // notice runs here as readily as anywhere. A longer one waits for an
         // idle moment, and runs here only when none has come for a long
         // while.
-        const int wait = m_cost <= kUnnoticed ? kIdleWait : kRespawnWait;
-        if (std::chrono::steady_clock::now() >= m_refreshed + m_cost * wait) refresh();
+        const int wait = m_pace <= kUnnoticed ? kIdleWait : kRespawnWait;
+        if (std::chrono::steady_clock::now() >= m_refreshed + m_pace * wait) refresh();
     }
     return *m_guidance;
 }
 
 void Tracker::refreshWhileIdle() {
-    if (m_stale && std::chrono::steady_clock::now() >= m_refreshed + m_cost * kIdleWait) refresh();
+    if (m_stale && std::chrono::steady_clock::now() >= m_refreshed + m_pace * kIdleWait) refresh();
 }
 
 void Tracker::refresh() {
+    const bool first = !m_guidance;
     const auto began = std::chrono::steady_clock::now();
     m_guidance = computeGuidance(m_file.log(), m_level, m_levelLength);
     m_stale = false;
     m_refreshed = std::chrono::steady_clock::now();
-    m_cost = m_refreshed - began;
+    // The smaller of the last two costs sets the pace, so that one analysis
+    // the system held up does not keep the label waiting.
+    const auto cost = m_refreshed - began;
+    m_pace = first ? cost : std::min(cost, m_lastCost);
+    m_lastCost = cost;
 }
 
 } // namespace engram::gd

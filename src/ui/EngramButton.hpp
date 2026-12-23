@@ -13,7 +13,8 @@ public:
     static EngramButton* create();
 
     // Matches the button's colour to the level's tracking choice. For when
-    // the button has been added to its menu, and when the choice changes.
+    // the button has been added to its menu, and when the choice changes
+    // while it is on screen.
     void refresh();
 
     // The choice may have changed while the button was off screen.
