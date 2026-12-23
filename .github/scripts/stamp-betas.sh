@@ -34,6 +34,15 @@ for manifest in mods/*/mod.json; do
 done
 
 for manifest in mods/*/mod.json; do
+    # Only the short form is rewritten: the long form can make a dependency
+    # optional, and a requirement written as a string makes it required.
+    long=$(jq -r --argjson stamps "$stamps" '
+        (.dependencies // {}) | to_entries[] | select($stamps[.key] and (.value | type) != "string") | .key
+    ' "$manifest")
+    if [ -n "$long" ]; then
+        echo "::error file=$manifest::The requirement on $long in $manifest has to be a string such as \">=v1.2.3\"."
+        exit 1
+    fi
     jq --tab --argjson stamps "$stamps" '
         .version = $stamps[.id]
         | if has("dependencies") then

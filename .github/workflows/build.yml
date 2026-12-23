@@ -23,6 +23,11 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    # Named, so that a step fails when any command of a pipeline does.
+    shell: bash
+
 concurrency:
   # The event is part of the group so that a manual run, which may be a
   # release, never waits behind pushes to its branch, where a later push
@@ -61,8 +66,6 @@ jobs:
     needs: mods
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    outputs:
-      publish: ${{ steps.newest.outputs.publish }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -78,20 +81,8 @@ jobs:
           cmake --preset core
           cmake --build --preset core --target installer_beta_list_check --parallel
           build/core/mods/installer/core/installer_beta_list_check "$RUNNER_TEMP/site/beta.json"
-      # Only the newest commit of main is published. A run that a later push
-      # overtook, or that is run again later, must not put an older set back.
-      - name: Decide whether to publish
-        id: newest
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: |
-          tip=$(git ls-remote origin refs/heads/main | cut -f 1)
-          if [ "$tip" = "$GITHUB_SHA" ]; then
-            echo "publish=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::main is at $tip, so the build of $GITHUB_SHA is not published."
-          fi
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
-        if: steps.newest.outputs.publish == 'true'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           path: ${{ runner.temp }}/site
 
@@ -99,19 +90,35 @@ jobs:
   # so the site holds one beta set at a time.
   publish:
     name: Publish betas
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.betas.outputs.publish == 'true'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: betas
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # Only the newest commit of main is published. A run that a later push
+      # overtook, or a job of it that is run again later, must not put an
+      # older set back, so this job asks itself, right before it publishes.
+      - name: Check that this is the newest commit of main
+        id: newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [ "$tip" = "$GITHUB_SHA" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main is at $tip, so the build of $GITHUB_SHA is not published."
+          fi
       - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         id: deployment
+        if: steps.newest.outputs.publish == 'true'
 
   release:
     name: Release
@@ -152,6 +159,13 @@ jobs:
           package="$RUNNER_TEMP/package/$(jq -r .id "$manifest").geode"
           if [ ! -f "$package" ]; then
             echo "::error::The build has no package named $(basename "$package")."
+            exit 1
+          fi
+          # A release is built at the version in the repository, never at a
+          # beta version.
+          built=$(unzip -p "$package" mod.json | jq -r .version)
+          if [ "$built" != "$version" ]; then
+            echo "::error::The package was built as $built, and $manifest has $version."
             exit 1
           fi
           # Each mod has its own tags, so two mods can be at the same version.
