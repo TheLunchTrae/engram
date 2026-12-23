@@ -40,7 +40,8 @@ struct Plan {
     // The packages that were asked for.
     std::vector<Package> asked;
     // Everything that changes: the packages asked for, and the versions of
-    // the other mods they bring in. In the order of the list of mods.
+    // the other mods they bring in. `planSet` gives them in the order of the
+    // list of mods.
     std::vector<Change> changes;
 
     // The change of `mod`, when the set has one.
@@ -99,7 +100,9 @@ std::optional<std::string> unmetNeed(
 // package comes after a package of the set that it needs, or before it when
 // that one goes back. While part of the set is in place, a needed mod then
 // has the newer of its two versions, so the mods folder holds a set that
-// Geode loads after each package, whatever stops the rest.
+// Geode loads after each package, whatever stops the rest. That holds while
+// both versions of a needed mod have one major number: across two, Geode
+// loads the mods that need it with only one of them.
 std::vector<Change> placingOrder(const Plan& plan);
 
 } // namespace installer

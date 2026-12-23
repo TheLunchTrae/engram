@@ -136,8 +136,7 @@ std::optional<std::vector<Need>> needsInNotes(std::string_view notes, std::span<
 std::optional<std::vector<Need>> needsInEntry(const Json& entry, std::span<const ManagedMod> mods, std::size_t self) {
     std::vector<Need> needs;
     const auto requires_ = entry.find("requires");
-    if (requires_ == entry.end()) return needs;
-    if (!requires_->is_object()) return std::nullopt;
+    if (requires_ == entry.end() || !requires_->is_object()) return std::nullopt;
     for (const auto& [id, value] : requires_->items()) {
         const auto mod = modWithId(mods, id);
         if (!mod || *mod == self) continue;

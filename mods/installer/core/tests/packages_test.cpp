@@ -226,6 +226,12 @@ TEST_CASE("a release's requirements are the items under the Requires heading of 
     SUBCASE("a mod that is not the installer's is Geode's to find") {
         CHECK(needsOf("## Requires\n\n- geode.node-ids >=v1.23.0\n- thelunchtrae.engram *\n") == Needs{need(kEngram, "*")});
     }
+    SUBCASE("a line about the release's own mod is not a requirement") {
+        CHECK(
+            needsOf("## Requires\n\n- thelunchtrae.engram-extras >=v9.0.0\n- thelunchtrae.engram >=v1.2.0\n")
+            == Needs{need(kEngram, ">=v1.2.0")}
+        );
+    }
     SUBCASE("no heading: nothing is needed") {
         CHECK(needsOf("- A change.\n- thelunchtrae.engram >=v1.2.0\n").empty());
         CHECK(needsOf("").empty());
@@ -275,6 +281,16 @@ TEST_CASE("the beta site's list gives one package for each mod, all from one com
     CHECK(extras.location == kCommit);
     // A requirement on a mod that is not the installer's is Geode's to find.
     CHECK(extras.needs == std::vector<Need>{need(kEngram, ">=v1.2.4-beta.57")});
+}
+
+TEST_CASE("a beta's requirement on its own mod is not one") {
+    Json list = betaList();
+    list["mods"][1]["requires"]["thelunchtrae.engram-extras"] = ">=v9.0.0";
+
+    const auto betas = parseBetas(list.dump(), kMods);
+
+    REQUIRE(betas.has_value());
+    CHECK((*betas)[1].needs == std::vector<Need>{need(kEngram, ">=v1.2.4-beta.57")});
 }
 
 TEST_CASE("a mod the installer does not know is left out of the beta set") {
@@ -348,6 +364,10 @@ TEST_CASE("a beta list that cannot be used for one mod is not used at all") {
         list["mods"][1]["requires"]["thelunchtrae.engram"] = 1;
         CHECK(refused(list));
         list["mods"][1]["requires"] = Json::array();
+        CHECK(refused(list));
+    }
+    SUBCASE("no requirements at all, not even an empty object") {
+        engram.erase("requires");
         CHECK(refused(list));
     }
     SUBCASE("a mod listed twice") {

@@ -178,15 +178,25 @@ std::vector<std::size_t> Session::startupOffers() const {
         return m_entries[mod].installed || (m_mods[mod].installedByDefault && m_presence[mod] != Presence::Removed);
     };
 
+    // The startup offers are installed as one set, so each offer is taken
+    // only when the set with the ones before it is one the game brings up.
     std::vector<std::size_t> mods;
+    std::vector<Package> asked;
     for (std::size_t mod = 0; mod < m_entries.size(); ++mod) {
         const Entry& entry = m_entries[mod];
-        if (!entry.offer || !entry.blocked.empty() || !bringsUp(mod)) continue;
-        if (m_declined[mod] == entry.offer->version) continue;
-        const bool wanted = std::ranges::all_of(entry.plan.changes, [&](const Change& change) {
-            return bringsUp(change.package.mod) && m_unfit[change.package.mod] != change.package.version;
+        if (!entry.offer || !entry.blocked.empty()) continue;
+        asked.push_back(*entry.offer);
+        const Planned together = this->planOf(asked);
+        const bool wanted = together.ok() && std::ranges::all_of(together.plan.changes, [&](const Change& change) {
+            const std::size_t changed = change.package.mod;
+            const Version& version = change.package.version;
+            return bringsUp(changed) && m_declined[changed] != version && m_unfit[changed] != version;
         });
-        if (wanted) mods.push_back(mod);
+        if (wanted) {
+            mods.push_back(mod);
+        } else {
+            asked.pop_back();
+        }
     }
     return mods;
 }
@@ -220,8 +230,7 @@ Session::StartupQuestion Session::startupQuestion() const {
         case Check::Failed: return StartupQuestion::None;
         case Check::Done: break;
     }
-    const Planned planned = this->startupPlan();
-    return planned.ok() && !planned.plan.changes.empty() ? StartupQuestion::Due : StartupQuestion::None;
+    return this->startupOffers().empty() ? StartupQuestion::None : StartupQuestion::Due;
 }
 
 void Session::dropStartupQuestion() {
@@ -230,9 +239,15 @@ void Session::dropStartupQuestion() {
 
 bool Session::request(const Plan& plan) {
     if (plan.changes.empty() || this->busy() || m_check == Check::Running) return false;
-    if (!m_betas && holdsBeta(plan)) return false;
+    // What was asked for is still what may be installed: the same package at
+    // the same address with the same checksum, and no beta while betas are
+    // off. What it brings in is worked out again.
+    const std::vector<Package> allowed = this->allowed();
+    const bool published = std::ranges::all_of(plan.asked, [&](const Package& package) {
+        return std::ranges::find(allowed, package) != allowed.end();
+    });
     const Planned fresh = this->planOf(plan.asked);
-    if (!fresh.ok() || fresh.plan != plan) return false;
+    if (!published || !fresh.ok() || fresh.plan != plan) return false;
 
     this->clearFailure();
     m_set = plan;
@@ -312,10 +327,11 @@ std::vector<std::pair<std::size_t, Version>> Session::finishSet(std::optional<st
         m_presence[mod] = Presence::Installed;
         m_needs[mod] = std::move(m_downloadedNeeds[mod]);
         // A version the player went back from is not brought up by itself
-        // again.
+        // again. One version is remembered for a mod, so a newer one that
+        // was declined before stays: it is what would be offered.
         if (change.goesBack()) {
-            m_declined[mod] = change.from;
-            declined.emplace_back(mod, *change.from);
+            if (!m_declined[mod] || *m_declined[mod] < *change.from) m_declined[mod] = change.from;
+            declined.emplace_back(mod, *m_declined[mod]);
         }
     }
     m_set.reset();
@@ -379,7 +395,6 @@ void Session::clearFailure() {
     if (!m_failed) return;
     for (const Change& change : m_failed->changes) {
         Entry& entry = m_entries[change.package.mod];
-        if (entry.activity != Activity::Failed) continue;
         entry.activity = Activity::None;
         entry.target.reset();
         entry.error.clear();
@@ -405,7 +420,7 @@ void Session::refreshOffers() {
         if (!newest) continue;
         if (!entry.installed || newest->version > *entry.installed) {
             entry.offer = *newest;
-        } else if (!m_betas && !entry.installed->isFinal() && newest->version != *entry.installed) {
+        } else if (!m_betas && !entry.installed->isFinal()) {
             // Betas are off and a beta is installed: the way back is the
             // newest release.
             entry.offer = *newest;

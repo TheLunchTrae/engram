@@ -71,6 +71,8 @@ The requirements in `body` look like this:
 
 Each line is `- `, a mod ID, a space and a [requirement](#versions-and-requirements). Empty lines are skipped, and the lines end at the first other line that does not start with `- `. A line that names a mod outside the catalog, or the release's own mod, is skipped. A release with a line for another catalog mod that cannot be read, or with two lines for one mod, is left out. A release without the heading requires nothing.
 
+Text in any other form, such as another heading or list marker, reads as requiring nothing. The set is then planned without the requirement, and the check of the downloaded package's own `mod.json` refuses it.
+
 The release workflow writes these lines from the `dependencies` of the package's own `mod.json`, so they are not kept by hand. They let the installer work out a set before it downloads anything. When a package arrives, its own `mod.json` is what counts: see [Installing a set](#installing-a-set).
 
 The package is downloaded from `https://github.com/TheLunchTrae/engram/releases/download/<tag>/<id>.geode`. The installer builds this address from the tag and the ID, and does not take one from the answer.
@@ -115,7 +117,7 @@ The set is on GitHub Pages, at `https://engram.traejks.dev`. The address is `kBe
 | `mods[].version` | The beta version the build stamped. It has a suffix. |
 | `mods[].size` | The package's size in bytes: more than 0 and at most 64 MiB. |
 | `mods[].sha256` | The SHA-256 of the package: 64 hex digits. |
-| `mods[].requires` | What the package requires of the other mods: an object of mod IDs and requirements. |
+| `mods[].requires` | What the package requires of the other mods: an object of mod IDs and requirements, empty when it requires none. |
 
 `.github/scripts/beta-site.sh` writes the list from each package's own `mod.json`. `parseBetas` reads it, and takes all of it or none: when anything it says of a catalog mod cannot be used, there is no beta set. A mod the list names that is not in the catalog is skipped, so that an installer made before a mod was added still reads the list.
 
@@ -175,7 +177,7 @@ A set is the packages that are installed together. `planSet` in the core works o
 - **No set rather than a broken one.** When no published version fits, there is no set. The offer is blocked: selecting its button shows which mod requires what, and installs nothing.
 - **A requirement that is broken already is left alone.** A set does not touch an installed mod whose requirement did not hold before it and that none of its packages is about.
 
-The list shows a set before it is installed when it changes more than the button said: more than one mod, or any step back (`asksFirst`). `planText` writes one line for each change. A set that is no longer what its packages require when the player answers, because something was installed or published in between, is not started.
+The list shows a set before it is installed when it changes more than the button said: more than one mod, or any step back (`asksFirst`). `planText` writes one line for each change. A set is not started when it is no longer the one the player saw: when it is no longer what its packages require, because something was installed or published in between, or when a package that was asked for is not published any more with the same address and checksum, as after the beta set was replaced.
 
 ## Going back
 
@@ -183,7 +185,7 @@ The **Versions** button of a row lists every other version of the mod that the l
 
 - Going back follows the rules for sets. Going back with Engram takes the lab back with it when the lab requires the newer Engram, to the newest earlier version of the lab that works with that Engram.
 - When a mod that would have to follow has no earlier version that works, there is no set: **Go back** shows which mod to uninstall first.
-- The version a mod went back from becomes its [declined version](#the-session). The game does not bring it up by itself, and it stays in the list.
+- The version a mod went back from becomes its [declined version](#the-session). The game does not bring it up by itself, also not when a new version of another mod requires it. It stays in the list, and so does an update that requires it, which shows both changes first.
 - Before any step back, the list warns that an earlier version may not read everything a newer one saved. [Formats](formats.md#going-back-to-an-earlier-version) says what an earlier Engram does with each file.
 
 **An earlier version is downloaded again.** The installer keeps no package of an earlier version on disk.
@@ -201,9 +203,9 @@ The beta site holds one set. An earlier beta cannot be gone back to: from a beta
 - **Packages**: the releases the last check found and, while betas are on, the beta set.
 - **Offer**: for each mod, the newest package that is newer than the installed version. With betas off and a beta installed, it is the newest release. Each offer has its set, or the reason it is blocked.
 - **Versions**: every package of a mod but the installed version.
-- **Startup offers**: the offers the game brings up by itself. They are the offers of mods that are installed, and of mods that are installed by default and that the player did not remove. An offer is left out when its version was declined, when it is blocked, and when its set would install a mod the game would not bring up by itself, or a version that does not fit. They are installed as one set.
+- **Startup offers**: the offers the game brings up by itself. They are the offers of mods that are installed, and of mods that are installed by default and that the player did not remove. An offer is left out when it is blocked, and when its set would install a version that was declined or does not fit, or a mod the game would not bring up by itself. They are installed as one set, so an offer that does not go together with the ones before it in the catalog is left out too.
 - **Startup question**: the main menu asks about the startup offers at most once in a run of the game, after the check that was made for it at startup. It is waiting while that check runs and due when the check found startup offers. It is gone once it was asked or the list was opened, and for the rest of the run once that check failed or found nothing to bring up: a later check, such as the one a change of **Install betas** makes, does not bring it back. The answer is about the set the question listed: **Install** installs that set or nothing, and **Not now** declines the versions it listed.
-- **Declined version**: **Not now** declines the version of each startup offer, and going back declines the version that was left. A declined version stays in the list and can be installed from there.
+- **Declined version**: **Not now** declines the version of each startup offer, and going back declines the version that was left. One version is remembered for a mod, and going back keeps a newer one that was declined before, because that is the one that would be offered. A declined version is not brought up alone, and not in the set of another mod's offer. It stays in the list and can be installed from there.
 - **Unfit version**: a package that does not fit the running game. Its version is not brought up either, until Geode or the game is another version.
 - **Presence**: what the installer remembers of a mod from one run of the game to the next: never seen installed, installed, or removed. A mod that was installed and whose package is gone was removed by the player. A removed mod is not a startup offer, whatever its version. Installing it again, from the list or by hand, makes it installed. A package that Geode cannot read is not a removal: the mod counts as not installed and is offered.
 - **Withdrawn set**: when a mod that Geode had a package of, readable or not, is uninstalled after a set with it was asked for, nothing of the set is installed.
@@ -290,6 +292,7 @@ For a beta, the installer trusts the beta site over HTTPS. The list and the pack
 - The installer does not disable or remove mods. Geode does, and the list links to Geode's page for each mod.
 - A package that is uninstalled in Geode after the installer updated it, in the same run of the game, still shows as installed in the list until the game restarts.
 - The installer cannot tell a mod that the player uninstalled from one whose package was deleted some other way. After the mods folder is emptied while the game's saved data stays, such as when the game is installed again, the mods that were in it count as removed, and are installed from the list.
+- The planner takes the newest version of a mod that meets a requirement, and does not try an earlier one when what that version requires in turn is not published. The release job refuses a release whose requirement the newest release of the required mod does not meet, and the mods of a beta set require each other, so published versions do not get there.
 - The installer does not repair a requirement that is broken already, such as after a package was replaced by hand. Geode reports it, and the list offers the versions that fix it when they are published.
 - A game that ends while a set is being put in place, between two packages, leaves part of the set. Geode loads what is there, because of the order the packages are put in place, and the installer offers the rest at the next start. The order cannot help a set that moves a mod to another major version, which the earlier versions of the mods that require it do not load with.
 - The beta site holds only the newest set, and GitHub Pages can serve an address for some minutes after the site was replaced. A list that is read just before a push to `main` is published can name packages that are gone: the downloads fail, and **Check again** reads the new list.

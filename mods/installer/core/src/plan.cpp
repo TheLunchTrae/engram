@@ -128,7 +128,7 @@ Planned planSet(
                     if (draft.met(need)) continue;
                     const std::string needs = needText(mods, mod, package->version, need);
                     if (const auto& other = draft.chosen(need.mod)) {
-                        planned.problem = needs + ", and " + named(mods[need.mod], other->version) + " was asked for.";
+                        planned.problem = needs + ", and " + named(mods[need.mod], other->version) + " is in the same set.";
                         return planned;
                     }
                     const Package* brought = newest(packages, need.mod, [&](const Package& candidate) {
@@ -158,10 +158,13 @@ Planned planSet(
                         return nearer && draft.allMet(candidate.needs);
                     });
                     if (!follows) {
+                        const std::string name(mods[mod].name);
                         planned.problem = needText(mods, mod, has.version, need) + ", and no "
-                            + (back ? "earlier" : "later") + " version of " + std::string(mods[mod].name) + " works with "
-                            + named(mods[need.mod], moved->version) + ". Uninstall " + std::string(mods[mod].name)
-                            + " in Geode first.";
+                            + (back ? "earlier" : "later") + " version of " + name + " works with "
+                            + named(mods[need.mod], moved->version) + ".";
+                        // Going back is the player's choice, and there is a
+                        // way to make it. An update waits for the other mod.
+                        if (back) planned.problem += " Uninstall " + name + " in Geode first.";
                         return planned;
                     }
                     draft.choose(*follows);

@@ -150,6 +150,36 @@ TEST_CASE("going back takes the mods that need the newer version back with it") 
     }
 }
 
+// The mod that follows moves the way the mod it needs moved, also when a
+// version on the other side would work.
+TEST_CASE("a mod follows the mod it needs in the direction that one moved") {
+    SUBCASE("going back, it does not take a later version") {
+        const std::vector<Package> packages = {
+            package(kApp, "v1.0.0"),
+            package(kAddon, "v1.0.0", {need(kApp, ">=v1.0.0")}),
+            package(kAddon, "v1.3.0", {need(kApp, ">=v1.0.0")}),
+        };
+        const Holdings installed = {std::nullopt, has("v1.2.0"), has("v1.2.0", {need(kApp, ">=v1.2.0")})};
+
+        const Planned planned = planSet(kMods, installed, packages, {&packages[0], 1});
+
+        CHECK(changed(planned) == Versions{{kApp, version("v1.0.0")}, {kAddon, version("v1.0.0")}});
+    }
+    SUBCASE("moving up, it does not take an earlier one") {
+        const std::vector<Package> packages = {
+            package(kApp, "v2.0.0"),
+            package(kAddon, "v1.0.0", {need(kApp, ">=v2.0.0")}),
+        };
+        const Holdings installed = {std::nullopt, has("v1.0.0"), has("v1.1.0", {need(kApp, ">=v1.0.0")})};
+
+        const Planned planned = planSet(kMods, installed, packages, {&packages[0], 1});
+
+        CHECK_FALSE(planned.ok());
+        // An update waits for the other mod: there is nothing to uninstall.
+        CHECK(planned.problem == "Addon v1.1.0 needs App v1.0.0 or later, and no later version of Addon works with App v2.0.0.");
+    }
+}
+
 TEST_CASE("there is no way back while a mod that needs the newer version has no earlier one") {
     const std::vector<Package> packages = {package(kApp, "v1.0.0"), package(kAddon, "v1.2.0", {need(kApp, ">=v1.2.0")})};
     const Holdings installed = {std::nullopt, has("v1.2.0"), has("v1.2.0", {need(kApp, ">=v1.2.0")})};
@@ -228,7 +258,7 @@ TEST_CASE("packages asked for together that do not go together are no set") {
     const Planned planned = planSet(kMods, installed, packages, packages);
 
     CHECK_FALSE(planned.ok());
-    CHECK(planned.problem == "App v1.1.0 needs Base v1.1.0 or later, and Base v1.0.0 was asked for.");
+    CHECK(planned.problem == "App v1.1.0 needs Base v1.1.0 or later, and Base v1.0.0 is in the same set.");
 }
 
 TEST_CASE("two versions of one mod are no set") {

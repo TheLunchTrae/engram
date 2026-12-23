@@ -402,6 +402,61 @@ TEST_CASE("a set is not started when it is no longer what its packages need") {
     }
 }
 
+// The player saw a set, and a check may end before the answer. What was
+// asked for has to be what may be installed still: the same file, with the
+// same checksum.
+TEST_CASE("a set is not started when what it was asked for is not published any more") {
+    Session session(kMods);
+    session.setInstalled(kMain, has("v1.0.0"));
+
+    SUBCASE("a release") {
+        check(session, {release(kMain, "v1.1.0")});
+        const Plan seen = session.entries()[kMain].plan;
+        REQUIRE(seen.changes.size() == 1);
+
+        SUBCASE("which is published still") {
+            check(session, {release(kMain, "v1.1.0")});
+            CHECK(session.request(seen));
+        }
+        SUBCASE("whose version is published with another checksum") {
+            Package other = release(kMain, "v1.1.0");
+            other.sha256 = std::string(64, 'b');
+            check(session, {other});
+            CHECK_FALSE(session.request(seen));
+            CHECK_FALSE(session.busy());
+        }
+    }
+    SUBCASE("a beta of a build that the next one replaced") {
+        session.setBetas(true);
+        check(session, {release(kMain, "v1.0.0")}, std::vector<Package>{beta(kMain, "v1.0.1-beta.57")});
+        const Plan seen = session.entries()[kMain].plan;
+        REQUIRE(seen.changes.size() == 1);
+
+        check(session, {release(kMain, "v1.0.0")}, std::vector<Package>{beta(kMain, "v1.0.1-beta.58")});
+
+        CHECK_FALSE(session.request(seen));
+    }
+}
+
+TEST_CASE("starting another set forgets the set that failed") {
+    Session session(kTrio);
+    session.setInstalled(kBase, has("v1.0.0"));
+    session.setInstalled(kApp, has("v1.0.0", {need(kBase, ">=v1.0.0")}));
+    check(session, {release(kBase, "v1.1.0"), release(kApp, "v1.1.0", {need(kBase, ">=v1.1.0")})});
+    REQUIRE(requestOffer(session, kApp));
+    REQUIRE(session.startNext().has_value());
+    session.finishDownload("The download failed.");
+    REQUIRE(session.entries()[kApp].activity == Session::Activity::Failed);
+
+    // The base alone: the app is not part of this set.
+    REQUIRE(changes(session.entries()[kBase].plan) == Versions{{kBase, version("v1.1.0")}});
+    REQUIRE(requestOffer(session, kBase));
+
+    CHECK(session.entries()[kApp].activity == Session::Activity::None);
+    CHECK(session.entries()[kApp].error.empty());
+    CHECK_FALSE(session.retryPlan().ok());
+}
+
 TEST_CASE("checks and sets do not overlap") {
     Session session(kMods);
     check(session, {release(kMain, "v1.0.0")});
@@ -545,16 +600,66 @@ TEST_CASE("a version that does not fit is not brought up, next to the one the pl
     }
 }
 
-// An offer whose set would fail the same way every time is not brought up.
-TEST_CASE("an offer is not brought up when its set needs a version that does not fit") {
+// A version the player turned down or went back from does not come up by
+// itself again, also not as what another mod's new version needs.
+TEST_CASE("an offer is not brought up when its set needs a version that was declined") {
     Session session(kTrio);
     session.setInstalled(kBase, has("v1.0.0"));
     session.setInstalled(kApp, has("v1.0.0", {need(kBase, ">=v1.0.0")}));
     session.setDeclined(kBase, version("v1.1.0"));
 
+    SUBCASE("the app's new version needs the declined base") {
+        check(session, {release(kBase, "v1.1.0"), release(kApp, "v1.1.0", {need(kBase, ">=v1.1.0")})});
+        CHECK(session.startupOffers().empty());
+        // The list has it, and shows both changes first.
+        CHECK(changes(session.entries()[kApp].plan) == Versions{{kBase, version("v1.1.0")}, {kApp, version("v1.1.0")}});
+    }
+    SUBCASE("it works with the installed base") {
+        check(session, {release(kBase, "v1.1.0"), release(kApp, "v1.1.0", {need(kBase, ">=v1.0.0")})});
+        CHECK(session.startupOffers() == Mods{kApp});
+    }
+    SUBCASE("it needs a base that was not declined") {
+        check(session, {
+            release(kBase, "v1.1.0"), release(kBase, "v1.2.0"), release(kApp, "v1.1.0", {need(kBase, ">=v1.1.0")}),
+        });
+        CHECK(session.startupOffers() == Mods{kBase, kApp});
+    }
+}
+
+// The startup offers are installed as one set.
+TEST_CASE("a startup offer that does not go with the ones before it is left out") {
+    Session session(kTrio);
+    session.setInstalled(kBase, has("v0.2.0"));
+    session.expectStartupQuestion();
+    const std::vector<Package> releases = {release(kBase, "v0.2.0"), release(kApp, "v0.3.0", {need(kBase, ">=v0.2.0")})};
+
+    SUBCASE("the app works with the base that is offered") {
+        check(session, releases);
+        CHECK(session.startupOffers() == Mods{kApp});
+    }
+    SUBCASE("the base is offered at another major version, which the app does not work with") {
+        std::vector<Package> found = releases;
+        found.push_back(release(kBase, "v1.0.0"));
+        check(session, found);
+
+        // Each is a set by itself.
+        REQUIRE(session.entries()[kBase].blocked.empty());
+        REQUIRE(session.entries()[kApp].blocked.empty());
+        CHECK(session.startupOffers() == Mods{kBase});
+        CHECK(session.startupPlan().ok());
+        CHECK(session.startupQuestion() == Session::StartupQuestion::Due);
+    }
+}
+
+// An offer whose set would fail the same way every time is not brought up.
+TEST_CASE("an offer is not brought up when its set needs a version that does not fit") {
+    Session session(kTrio);
+    session.setInstalled(kBase, has("v1.0.0"));
+    session.setInstalled(kApp, has("v1.0.0", {need(kBase, ">=v1.0.0")}));
+
     SUBCASE("the base fits") {
         check(session, {release(kBase, "v1.1.0"), release(kApp, "v1.1.0", {need(kBase, ">=v1.1.0")})});
-        CHECK(session.startupOffers() == Mods{kApp});
+        CHECK(session.startupOffers() == Mods{kBase, kApp});
     }
     SUBCASE("the base does not fit") {
         session.setUnfit(kBase, version("v1.1.0"));
@@ -1001,6 +1106,36 @@ TEST_CASE("going back installs the earlier version, and the version left is not 
         check(session, {release(kMain, "v1.0.0"), release(kMain, "v1.1.0"), release(kMain, "v1.2.0")});
         CHECK(session.startupOffers() == Mods{kMain});
     }
+}
+
+// One version is remembered for a mod: the newest one the player turned down
+// or went back from, which is the one that would be offered.
+TEST_CASE("going back again does not bring up a newer version that was left or declined before") {
+    Session session(kMods);
+    const std::vector<Package> releases = {release(kMain, "v1.0.0"), release(kMain, "v1.1.0"), release(kMain, "v1.2.0")};
+    const auto goBack = [&](const Package& to) {
+        const Planned planned = session.planFor(to);
+        REQUIRE(planned.ok());
+        REQUIRE(session.request(planned.plan));
+        return install(session);
+    };
+
+    SUBCASE("it was left by an earlier step back") {
+        session.setInstalled(kMain, has("v1.2.0"));
+        check(session, releases);
+        CHECK(goBack(releases[1]) == Versions{{kMain, version("v1.2.0")}});
+        CHECK(goBack(releases[0]) == Versions{{kMain, version("v1.2.0")}});
+    }
+    SUBCASE("it was turned down") {
+        session.setInstalled(kMain, has("v1.1.0"));
+        session.setDeclined(kMain, version("v1.2.0"));
+        check(session, releases);
+        CHECK(goBack(releases[0]) == Versions{{kMain, version("v1.2.0")}});
+    }
+
+    CHECK(session.entries()[kMain].installed == version("v1.0.0"));
+    CHECK(offered(session, kMain) == version("v1.2.0"));
+    CHECK(session.startupOffers().empty());
 }
 
 TEST_CASE("an update leaves nothing to remember as declined") {

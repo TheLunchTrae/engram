@@ -121,7 +121,8 @@ public:
     // removed by the player.
     void setUnreadable(std::size_t mod);
     // The version of the mod that the player turned down or went back from:
-    // the game does not bring it up by itself again.
+    // the game does not bring it up by itself again, alone or in the set of
+    // another mod's offer.
     void setDeclined(std::size_t mod, std::optional<Version> version);
     // The version of the mod that does not fit this game. It is not brought
     // up either.
@@ -155,9 +156,11 @@ public:
 
     // The mods whose offers the game brings up by itself: those that are
     // installed, and those that are installed by default and that the player
-    // did not remove. An offer is left out when its version was declined or
-    // does not fit, when it is blocked, and when its set would install a mod
-    // that is not installed and that the game would not bring up by itself.
+    // did not remove. An offer is left out when it is blocked, and when its
+    // set would install a version that was declined or does not fit, or a
+    // mod that the game would not bring up by itself. The offers are
+    // installed as one set, so one that does not go with the ones before it
+    // in the list of mods is left out too.
     std::vector<std::size_t> startupOffers() const;
     // The one set that installs every startup offer.
     Planned startupPlan() const;
@@ -176,10 +179,11 @@ public:
     void dropStartupQuestion();
 
     // Starts installing `plan`. False, and nothing changes, when the plan has
-    // no changes, a set or a check is running, the plan has a beta in it
-    // while betas are off, or the plan is no longer the set that installs
-    // what it was asked for: what is installed or published has changed
-    // since the player saw it.
+    // no changes, a set or a check is running, a package it was asked for is
+    // not one that may be installed any more, which a beta is not while
+    // betas are off, or the plan is no longer the set that installs what it
+    // was asked for: what is installed or published has changed since the
+    // player saw it.
     bool request(const Plan& plan);
     // The package to download now: the next one of the running set, when
     // nothing is downloading. It is downloading from then on, until
@@ -200,9 +204,9 @@ public:
     // set can be put in place.
     bool readyToInstall() const;
     // Ends the running set: installed when `error` is nothing, failed with
-    // that reason otherwise. Returns what to remember as declined: each mod
-    // that went back, and the version it went back from, in the order of the
-    // list of mods.
+    // that reason otherwise. Returns what to remember as declined, in the
+    // order of the list of mods: each mod that went back, and the version it
+    // went back from, or a newer one that was declined before.
     std::vector<std::pair<std::size_t, Version>> finishSet(std::optional<std::string> error);
 
     // A set is running.
