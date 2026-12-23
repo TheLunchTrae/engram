@@ -1,0 +1,178 @@
+# Architecture
+
+## Two layers
+
+```text
+game ──hooks──▶ Tracker ──▶ AttemptRecorder ──▶ attempts.jsonl
+                   │
+                   ▼
+        LevelLog ──▶ discoverAnchors ──▶ analyze ──▶ recommend ──▶ panel, practice label
+```
+
+- **The core** (`core/`) holds everything that can be computed from a log: reading and writing records, anchor clustering, statistics, mastery, scheduling, the importers, the export, the attempt recorder, the opt-in store, the speed monitor and the short English texts. It uses the C++ standard library and nlohmann/json, and no Geode or Cocos type. Its tests run natively.
+- **The mod layer** (`src/`) reads the game and draws the UI. It turns game events into calls on the core and core results into nodes. Logic that can be tested belongs in the core.
+
+The core does not throw on input it cannot read: it returns an error, or skips the record and counts it. The mod layer still catches at each call into analysis, import and export, so that nothing escapes into the game's call stack.
+
+## Hooks
+
+Every hook calls the original with the arguments it received and returns what the original returned. None changes input, physics, speed or hitboxes.
+
+| Hook | When | What Engram does |
+| --- | --- | --- |
+| `PlayLayer::init` | before the original | Creates the level's `Tracker`. The first spawn can happen inside the original. |
+| `PlayLayer::resetLevel` | before the original | Ends an attempt still in progress at the player's position: as a death if the player is dead, as aborted otherwise. |
+| `PlayLayer::resetLevel` | after the original | Reads the spawn position and the mode and opens an attempt. Refreshes the practice label. |
+| `PlayLayer::destroyPlayer` | around the original, outermost | Reads the position before; after, records a death if the player is dead, or flags noclip if a hit did not kill. Does nothing after if the level was reset inside the original. After a death in practice mode it can analyse the log for the label. |
+| `PlayLayer::levelComplete` | before the original | Records a completion. In practice mode it can analyse the log for the label. |
+| `PlayLayer::onQuit` | before the original | Ends an attempt in progress the same way `resetLevel` does. |
+| `PlayLayer::updateTimeWarp` | after the original | Remembers the level's time warp for the speed monitor. |
+| `PlayLayer::postUpdate` | after the original | Samples frame timing, tells the tracker where the player is, flags the game's own ignore-damage option, hides the label outside practice mode. |
+| `PauseLayer::customSetup` | after the original | Adds the Engram button to `left-button-menu`. |
+| `LevelInfoLayer::init` | after the original | Adds the Engram button to `left-side-menu`. |
+
+`destroyPlayer` runs at `Priority::First`, so the original and every other mod's hook have run by the time Engram looks at the result. A mod that prevents the death is therefore seen as "hit, not dead".
+
+A mod that respawns the player, or leaves the level, from inside its own `destroyPlayer` hook does so before Engram's hook sees the result. `resetLevel` or `onQuit` then finds an open attempt and a dead player, and records the death. Back in `destroyPlayer`, a spawn counter shows that the attempt Engram was watching is over, and the hook leaves the new one alone.
+
+In dual mode either player counts as dead: the second player's `m_isDead` is read while `m_gameState.m_isDualMode` is set. Both members are in the 2.2091 bindings. That the second player's flag is clear during a live attempt is not visible there; the dual-mode restart in [In-game checks](in-game-checks.md) confirms it.
+
+The play layer can go away without `onQuit`. The tracker then ends an open attempt as aborted at the last position `postUpdate` reported.
+
+The buttons keep no level and no page. A button looks for a `LevelInfoLayer` among its parents and takes that page's current level; without one it takes the level being played. It looks only while its parents are alive: when it has just been added to its menu during the layer's setup, when it comes on screen, when it is clicked, and when the panel reports a change while the button is still running. A running node is between `onEnter` and `onExit`, in the tree of the scene on screen. An open panel can keep a button alive after its page is gone, and such a button is left alone. Geode's `WeakRef` is not used to hold the page: its pool retains the object until some weak reference to it is checked, which would keep every visited level page alive. This is read from `WeakRefPool` in `loader/src/utils/cocos.cpp` of Geode SDK 6.1.0.
+
+Platformer levels get no tracker and no button.
+
+## The spawn position
+
+The true spawn position is the player's position after `PlayLayer::resetLevel` returns. The game places the player there whatever the source: the level start, a start position, a vanilla practice checkpoint, or a checkpoint restored by another mod. Practice Checkpoint Permanence respawns through the game's own `resetLevel` and `loadFromCheckpoint` path with a real checkpoint object, so its spawns are final at the same point.
+
+Engram reads `m_player1`'s x and `getCurrentPercent()` there. It infers nothing from the checkpoint array, the start position object or the attempt counter, which checkpoint mods rewrite.
+
+`getCurrentPercent()` is the canonical coordinate. The game computes it from time for some levels and from x for others; reading the game's own value keeps Engram's percent equal to the one the player sees.
+
+The mode is read at the same moment, at every spawn: practice if `m_isPracticeMode`, else start position if `m_isTestMode`, else normal. Practice Checkpoint Permanence's Integrated Normal Mode switches practice mode on or off before it resets the level, so the mode read after the reset is the mode of the new attempt.
+
+## The attempt recorder
+
+`AttemptRecorder` (core) holds the one attempt in progress.
+
+```text
+          begin()                die() / complete() / abort()
+closed ──────────────▶ open ─────────────────────────────────▶ closed
+                        │  discard()                             ▲
+                        └────────────────────────────────────────┘
+```
+
+- `begin()` on an open attempt replaces it without a record. The mod always calls `abort()` first.
+- `die()`, `complete()` and `abort()` on a closed recorder do nothing. A second `destroyPlayer` call for the other player, or a death during the end animation, leaves no second record.
+- `abort()` writes a record only if the player moved at least half a unit in x. Switching checkpoints respawns the player without a run in between, and can do it several times in a row or twice for one switch; those respawns are not attempts.
+- Flags set while open are cleared by the next `begin()`.
+
+## Anchors
+
+`discoverAnchors` clusters the start percents of all counted attempts and aggregates.
+
+1. Equal starts are grouped, each group weighted by its number of attempts.
+2. Groups are taken in order: exact values before whole-percent buckets, then by weight, heaviest first.
+3. A group joins the nearest existing cluster whose centre is within the tolerance. Otherwise it becomes a new cluster, centred on itself.
+4. A cluster is a candidate when its weight reaches the minimum support and its centre lies more than the tolerance before the level end. The level start is a candidate from the beginning.
+5. Every start is given to the candidate it snaps to, the way attempts are classified. A candidate is an anchor when those starts make it lasting or fresh. The level start is always an anchor.
+
+A cluster's centre is its most used start: a real spawn point, never an average. A cluster is therefore at most two tolerances wide, and a trail of one-off checkpoints cannot chain two anchors together. The centre can change when another start in the cluster becomes the most used one.
+
+### Lasting and fresh
+
+The rule rests on one difference. A start position and a saved checkpoint are expected to spawn the player at exactly the same place in every visit. A practice checkpoint placed by hand is forgotten when the player leaves the level, and the next one lands wherever the player happens to place it. That separates places the player returns to from places the player passed through once.
+
+- A candidate is **lasting** when one exact start that snaps to it was used in `anchorMinSessions` separate sessions, 3 by default. Sessions, not days: a session that runs past midnight is still one visit.
+- Imported attempts all carry the session `imported`, so for them separate local days stand in for sessions. Imported days and sessions are not added up, because an imported run and a session of the same day can be one visit.
+- Imported counts have no dates at all, so `anchorMinAttempts` of them at one start make the candidate they snap to lasting. A whole-percent count cannot say where inside its percent it began: when a candidate within its reach is lasting by sessions or days, that is taken for the place, and the count keeps no other candidate. Death Tracker also counts practice runs, so an old practice checkpoint in its history can become a lasting anchor. An import happens once, so such anchors do not pile up.
+- A candidate is **fresh** when no more than `anchorFreshDays` days of play, 3 by default, have followed its newest start. A day of play is a local day with at least one counted attempt, so time away from the level expires nothing, and one attempt with a wrong clock costs one day. Days of play dated in the future count like any others until the calendar passes them: the analysis takes no clock, so that the same log always gives the same anchors.
+
+A practice checkpoint is thus an anchor while the player works from it, and stops being one a few days of play later. Without this rule every checkpoint ever used three times would stay, and a level practised for months would be cut into sections a fraction of a percent long.
+
+Three sessions, not two, because two hand-placed checkpoints may land on exactly the same spot. If the game moves the player in fixed physics steps, a checkpoint can only be taken where a step left the player, and checkpoints of different visits then coincide by chance: often enough for two visits to matter over months of practice, rarely for three. The step grid is an assumption about the game, not confirmed in the bindings. The core test for scattered checkpoints places them on a grid of 240 positions per second of level, and the hand-placed checkpoint check in [In-game checks](in-game-checks.md) measures what the game does. A spot the player places a checkpoint on in many visits does become lasting in the end, which is what a place the player returns to should do.
+
+On such a grid the rule slows the pile-up of anchors and does not end it. The test covers two months of a dozen scattered checkpoints a day on a one-minute level. Chance meetings of three visits grow with the cube of the number of checkpoints placed, faster on a shorter level, and faster again if checkpoints can only be taken at frame ends on a low frame rate. Raising **Visits that keep an anchor** slows it further. The rule counts sessions over the whole life of the log, so on a grid no setting ends it.
+
+An anchor that goes away takes its section with it: the two sections it separated are analysed as one, from the attempts that are still in the log. Starts that snapped to it can snap to a neighbour that stayed, which is why support is counted last.
+
+Exact repetition is read from code and not yet seen in the game. In the 2.2091 bindings a checkpoint holds the player's position (`PlayerCheckpoint::m_position`) and is loaded through `PlayLayer::loadFromCheckpoint`, and a start position is an object of the level. Practice Checkpoint Permanence's source writes checkpoints to disk and loads them through that same function. Whether the position read after the respawn is equal to the last decimal and equal between visits, and how often hand-placed checkpoints coincide, shows only in the game: [In-game checks](in-game-checks.md) lists those checks, including whether the game's automatic checkpoints repeat between visits.
+
+### Tolerance
+
+Spawns from one start position or one checkpoint are expected to repeat exactly, as the section above explains. The tolerance therefore does not absorb noise. It absorbs a checkpoint that the player places again in roughly the same spot.
+
+The setting is a distance in blocks, 3 by default (90 units, about 0.3 seconds at normal speed). The mod converts it to percent with the level's length: `blocks × 30 / m_levelLength × 100`. For a level whose percent is time-based this is the distance at the level's average speed. When no length is known, the core's default of 0.3 percent stands.
+
+Imported history is in whole percents. Such a start is a bucket one percent wide, and it joins an anchor when the anchor lies within the tolerance of the bucket.
+
+## Sections and entries
+
+Sections are the spans between consecutive anchors, plus the span from the last anchor to 100.
+
+`classify` turns one attempt into a traversal:
+
+- A start that snaps to an anchor **started** that anchor's section. Any other start enters nothing until it crosses the next anchor, and **ran in** from there.
+- Every section whose end the attempt reached is passed. The level end is reached only by a completion.
+- A death fails the section it happened in. An aborted attempt fails nothing.
+
+Counted attempts are replayed in time order. Each entry updates the section's tallies, and each traversal updates the tally of every range it covers.
+
+## Statistics and mastery
+
+Per section and per range:
+
+- **Rolling**: the most recent `warmWindow` entries.
+- **Cold**: the first `coldAttemptsPerDay` entries of each calendar day, in the attempt's own time zone.
+- **Attempts to criterion**: the entry count at which `acquirePasses` passes first fit in `acquireWindow` consecutive entries. Reaching it once makes the span acquired for good.
+- **Mastery**: new with no entries; acquiring until acquired; maintenance while acquired, the most recent `coldDays` decided days each have at least `coldPassesPerDay` cold passes, and the rolling tally has at least `warmPasses` passes; review otherwise.
+
+A day is decided when its cold attempts can no longer change the answer: enough passes already, or too many fails. Undecided days are skipped.
+
+Aggregates have no time. They add to anchor support and to a separate `imported` tally, and to nothing else. Flagged attempts are left out of everything unless `countFlagged` is set.
+
+## Schedules
+
+`recommend` returns the anchor to start from, the boundary to reach, and a reason.
+
+- **Blocked**: the first section that is not acquired; then the first that is not in maintenance; then full runs.
+- **Interleaved review**: the section with the highest weight of `weightCold × (1 − cold rate) + weightRecency × staleness + weightEnd × position`. Staleness is `1 − 0.5^(days since last practised / recencyHalfLifeDays)`, and position is the section's end percent. A section with no cold attempts counts as a cold rate of 0, and one never practised as fully stale. The section the last `interleaveRun` starts were all on is skipped, and later sections win ties.
+- **Backward chain**: the latest anchor whose run to 100 has fewer than `stablePasses` passes in its last `stableWindow` entries.
+- **Growing windows**: windows of one section, then two, and so on, each sliding by one section; the first window with fewer than `windowPasses` passes.
+
+The current time is passed in, so the scheduler is a pure function of the log, the settings and the clock.
+
+## Flags
+
+- **Noclip**: the game's ignore-damage option is on during the attempt, or `destroyPlayer` returns with the player alive for an object that is neither the first object of the attempt nor the game's anti-cheat spike, outside the end animation. The game calls `destroyPlayer` once per attempt with its anti-cheat spike and expects the player to live.
+- **Speedhack**: `SpeedMonitor` compares game time with real time over a sliding window of frames, against the level's own time warp. Sampling starts once the player has moved five units from the spawn and stops while paused or dead. A stall longer than 0.2 seconds discards the window.
+
+Both detectors follow Blitzkrieg's; see [Prior art](prior-art.md). A flag excludes an attempt from statistics, so the panel's totals name the number of flagged attempts.
+
+## The tracker
+
+`Tracker` (mod layer) is one visit to a level. The play layer owns it.
+
+- It creates the session ID, and reads the level's opt-in.
+- With tracking on it holds an open `LogFile` (core): the level's log in memory and the file it mirrors. Each closed attempt is written to the file, and memory takes the record as the reader sees the written line, so the two hold the same records.
+- An attempt whose write fails is counted, the panel shows the count as "not saved", and the next attempt is written normally. One case is not exact: a write that fails after the whole record and before its newline leaves a record on disk that is counted as not saved until the log is read again.
+- `setTracking(false)` discards the attempt in progress and closes the file. `setTracking(true)` reads the log and opens the file; recording starts at the next spawn. If the log cannot be read or opened, tracking stays off and the panel says so instead of showing statistics, until the switch is turned off and on again.
+- An import whose write fails and that cannot be read back closes the file in the middle of a visit, because memory can no longer be made to match it. The effect is the same: nothing more is recorded, the attempts that follow are not counted as "not saved", and the panel says that the log could not be opened.
+- `guidance()` analyses the log for the panel, every time.
+- The practice label's guidance is refreshed when the log has changed since the last analysis and that analysis lies at least 200 times its cost back, which keeps analysis for the label at about half a percent of play time. The cost is the smaller of the last two measurements, so one analysis the system held up does not set the pace. Analysis is linear in the log.
+- The refresh runs right after a death or a completion is recorded in practice mode, when the player cannot act. A death that a mod turns into an instant respawn is recorded at that respawn, and the refresh runs there.
+- Apart from that, a respawn refreshes the label's guidance when there is none yet; under the same rule as a death when the cost is a millisecond or less, so that it goes unnoticed; and otherwise only when the last analysis lies 1,000 times its cost back, which happens to a player who restarts by hand and never dies. On a very long log the label can therefore be a few attempts behind the panel.
+
+On the level page there is no tracker. The panel reads the log file and analyses it directly. An import there opens a `LogFile` of its own for the one write.
+
+## The practice label
+
+The label is created the first time a tracked level is played in practice mode. `resetLevel` sets its text and shows it; `postUpdate` hides it on the first frame where the level is not both tracked and in practice mode, whichever path led there. The panel refreshes it each time the panel rebuilds, because the game is paused then and no frame runs. "Stay at" or "go to" is decided by where the attempt spawned, not by where the player is.
+
+## Storage
+
+Everything is under the mod's save directory. [Formats](formats.md) describes the files.
+
+A level's key is its ID for an online level, `main-<id>` for a main level, and `editor-<slug>-<hash>` of its name for an editor level, which has no ID of its own.

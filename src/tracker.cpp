@@ -1,0 +1,199 @@
+#include "tracker.hpp"
+
+#include "clock.hpp"
+#include "settings.hpp"
+#include "store.hpp"
+
+#include <Geode/Geode.hpp>
+
+#include <algorithm>
+#include <exception>
+#include <random>
+
+using namespace geode::prelude;
+
+namespace engram::gd {
+
+namespace {
+
+Tracker* s_active = nullptr;
+
+std::string newSessionId() {
+    std::random_device device;
+    return fmt::format("{}-{:04x}", nowMs(), device() & 0xffffu);
+}
+
+} // namespace
+
+Guidance computeGuidance(const LevelLog& log, const LevelRef& level, std::optional<double> levelLength) {
+    Guidance guidance;
+    guidance.config = readConfig(levelLength);
+    guidance.mode = schedulerFor(level);
+    // The core does not throw on any log it can read, but nothing may escape
+    // into the game's own call stack.
+    try {
+        guidance.analysis = analyze(log, guidance.config);
+        guidance.recommendation = recommend(guidance.analysis, guidance.mode, guidance.config, nowMs());
+    } catch (const std::exception& error) {
+        log::error("Analysis failed: {}", error.what());
+        guidance.analysis = {};
+        guidance.recommendation = {};
+    }
+    return guidance;
+}
+
+std::optional<double> loggedLevelLength(const LevelLog& log) {
+    for (auto it = log.attempts.rbegin(); it != log.attempts.rend(); ++it) {
+        if (it->levelLength && *it->levelLength > 0) return it->levelLength;
+    }
+    return std::nullopt;
+}
+
+Tracker* Tracker::active() {
+    return s_active;
+}
+
+Tracker::Tracker(LevelRef level)
+    : m_level(std::move(level)), m_session(newSessionId()), m_recorder(m_level.id, m_session) {
+    s_active = this;
+    // If the log cannot be opened nothing is recorded, and the panel says so
+    // until switching tracking off and on opens it.
+    if (isTracked(m_level)) setTracking(true);
+}
+
+Tracker::~Tracker() {
+    // The layer is going away without having said how the attempt ended, as
+    // when the player leaves for the editor. An exception leaving a
+    // destructor ends the game, so none does.
+    try {
+        if (m_recorder.isOpen()) aborted(m_lastSeen);
+    } catch (...) {
+    }
+    if (s_active == this) s_active = nullptr;
+}
+
+void Tracker::setTracking(bool on) {
+    if (on == tracking()) return;
+
+    m_recorder.discard();
+    m_guidance.reset();
+    m_stale = true;
+    if (!on) {
+        m_file.close();
+        return;
+    }
+
+    if (!m_file.open(logPath(m_level))) {
+        log::error("Could not open the attempt log for level {}", m_level.key);
+        return;
+    }
+    if (m_file.log().malformedLines > 0) {
+        log::warn(
+            "Skipped {} unreadable lines in the attempt log of level {}", m_file.log().malformedLines, m_level.key
+        );
+    }
+    if (!m_levelLength) m_levelLength = loggedLevelLength(m_file.log());
+}
+
+void Tracker::spawn(Mode mode, Position at, double levelLength) {
+    if (!tracking()) return;
+    if (levelLength > 0) m_levelLength = levelLength;
+
+    AttemptRecorder::Start start;
+    start.mode = mode;
+    start.at = at;
+    start.timeMs = nowMs();
+    start.tzOffsetMin = tzOffsetMinutes(start.timeMs);
+    start.levelLength = m_levelLength;
+    m_recorder.begin(start);
+    m_lastSeen = at;
+    m_speedhack = false;
+}
+
+void Tracker::died(Position at) {
+    if (const auto attempt = m_recorder.die(at, nowMs())) write(*attempt);
+}
+
+void Tracker::completed(Position at) {
+    if (const auto attempt = m_recorder.complete(at, nowMs())) write(*attempt);
+}
+
+void Tracker::aborted(Position at) {
+    if (const auto attempt = m_recorder.abort(at, nowMs())) write(*attempt);
+}
+
+void Tracker::flagSpeedhack() {
+    m_speedhack = true;
+    m_recorder.flagSpeedhack();
+}
+
+void Tracker::flagNoclip() {
+    m_recorder.flagNoclip();
+}
+
+void Tracker::write(const Attempt& attempt) {
+    if (!tracking()) return;
+    // A failed write is counted by the log and shown in the panel. The log
+    // says so once, not at every death.
+    if (!m_file.append(attempt) && m_file.lostAttempts() == 1) {
+        log::error("Could not write to the attempt log of level {}", m_level.key);
+    }
+    m_stale = true;
+}
+
+bool Tracker::appendImport(const ImportResult& result, const ImportMarker& marker) {
+    if (!tracking()) return false;
+    m_stale = true;
+    return m_file.appendImport(result, marker);
+}
+
+const Guidance& Tracker::guidance() {
+    // Recomputed on every call: the settings may have changed since the last
+    // one, and the panel opens rarely enough not to care about the cost.
+    refresh();
+    return *m_guidance;
+}
+
+namespace {
+
+// Analysis for the label may take half a percent of play time. Where it is
+// long enough to notice and no death or completion led to it, it stalls a
+// respawn, and may take a tenth of a percent.
+constexpr int kIdleWait = 200;
+constexpr int kRespawnWait = 1000;
+constexpr auto kUnnoticed = std::chrono::milliseconds(1);
+
+} // namespace
+
+const Guidance& Tracker::guidanceForLabel() {
+    if (!m_guidance) {
+        refresh();
+    } else if (m_stale) {
+        // A respawn is when the player acts next. An analysis too short to
+        // notice runs here as readily as anywhere. A longer one waits for an
+        // idle moment, and runs here only when none has come for a long
+        // while.
+        const int wait = m_pace <= kUnnoticed ? kIdleWait : kRespawnWait;
+        if (std::chrono::steady_clock::now() >= m_refreshed + m_pace * wait) refresh();
+    }
+    return *m_guidance;
+}
+
+void Tracker::refreshWhileIdle() {
+    if (m_stale && std::chrono::steady_clock::now() >= m_refreshed + m_pace * kIdleWait) refresh();
+}
+
+void Tracker::refresh() {
+    const bool first = !m_guidance;
+    const auto began = std::chrono::steady_clock::now();
+    m_guidance = computeGuidance(m_file.log(), m_level, m_levelLength);
+    m_stale = false;
+    m_refreshed = std::chrono::steady_clock::now();
+    // The smaller of the last two costs sets the pace, so that one analysis
+    // the system held up does not keep the label waiting.
+    const auto cost = m_refreshed - began;
+    m_pace = first ? cost : std::min(cost, m_lastCost);
+    m_lastCost = cost;
+}
+
+} // namespace engram::gd
