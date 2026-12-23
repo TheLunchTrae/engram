@@ -53,3 +53,4 @@ if(ENGRAM_BUILD_MODS)
 endif()
 
 add_subdirectory(mods/engram)
+add_subdirectory(mods/installer)
