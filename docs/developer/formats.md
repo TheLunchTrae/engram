@@ -141,7 +141,7 @@ A click track whose attempt is not in the attempt log is ignored. The attempt re
 | `push`, `button`, `player` | The input, as in the click log. |
 | `baseline_x` | Where the click was in the run the lab replayed. It says which click of the level the timing is for. |
 | `x` | Where the lab recommends the click. |
-| `low_x`, `high_x` | The window: the replayed run still passed with the click anywhere between them. |
+| `low_x`, `high_x` | The window: the replayed run still passed with the click a whole number of steps earlier or later, down to `low_x` and up to `high_x`. |
 | `clicks` | How many clicks the lab moved together to find the timing: 1 for a click on its own. |
 | `time_ms` | When the lab found it, milliseconds since the Unix epoch. |
 

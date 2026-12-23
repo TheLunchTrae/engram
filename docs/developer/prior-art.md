@@ -1,6 +1,6 @@
 # Prior art
 
-Four mods cover ground near Engram's. Each was read at the commit named here. What may be reused depends on its license.
+Eight mods cover ground near Engram's and the lab's. Each was read at the commit named here. What may be reused depends on its license.
 
 | Mod | License | Read at | Reuse |
 | --- | --- | --- | --- |
@@ -8,8 +8,12 @@ Four mods cover ground near Engram's. Each was read at the commit named here. Wh
 | [blitztrainer](https://github.com/phoenixd123/blitztrainer) | MIT | `ef2e87f` | Ideas. No code is reused. |
 | [Practice Checkpoint Permanence](https://github.com/Kevadroz/PracticeCheckpointPermanence) | GPL-3.0 | `244bb6f` | None. Read for behavior only. |
 | [Death Tracker](https://github.com/abb2k/death-tracker) | None | `653bb35` | None. Read for its save format only. |
+| [Click Between Frames](https://github.com/theyareonit/Click-Between-Frames) | MIT | `5c393e4` | Read for how the game times inputs. No code is reused. |
+| [gd-click-trainer](https://github.com/k1ri2o/gd-click-trainer) | None | `cc1625d` | None. Read for behavior only. |
+| [SYNC](https://github.com/crankity/SYNC) | None | `b80cb06` | None. Read for behavior only. |
+| [Frameing](https://github.com/Misanek2012/Frameing) | None | `78203ad` | None. Read for behavior only. |
 
-A mod with no license grants no permission to copy, and GPL-3.0 code cannot go into an MIT mod. For those two, Engram's code is written from a description of behavior and of a file format, never from their source text.
+A mod with no license grants no permission to copy, and GPL-3.0 code cannot go into an MIT mod. For those, the code here is written from a description of behavior and of a file format, never from their source text. Practice Checkpoint Permanence was read again at `f9adbde` for the lab.
 
 The installer follows the idea of Mega Hack's in-game installer: a small mod installed by hand that fetches the real one. That installer's source is not public, and nothing of it was read. How a package is replaced while the game runs was read in the Geode loader's own updater (Boost Software License 1.0, SDK 6.1.0); the installer calls Geode's public functions and copies no code from it.
 
@@ -43,3 +47,27 @@ PCP keeps practice checkpoints across sessions. What matters to Engram is how it
 Death Tracker counts deaths per percent and per run. Engram imports its history; [Formats](formats.md) describes the files as confirmed from its source.
 
 It has no API, so the files are parsed directly. A change to its save format would need a matching change to Engram's importer.
+
+## Click Between Frames
+
+Click Between Frames (version 1.5.2, for Geometry Dash 2.2091) applies inputs between the game's steps. It is the reference for how the game times inputs:
+
+- The game queues an input as a `PlayerButtonCommand` with a timestamp and applies the queue inside its step loop. Click Between Frames takes the queue over in a `getModifiedDelta` hook and applies each input itself, through `handleButton`, at its own fraction of a step.
+- With it installed, an input therefore reaches `handleButton` without passing `processQueuedButtons`. Engram logs such a click without a timestamp, and its position is where the mod applied it.
+- The lab applies inputs at whole steps, so a run recorded with Click Between Frames on does not repeat and is refused.
+
+Nothing is taken from its source: Engram reads the queue in a hook of its own on `processQueuedButtons`, which Click Between Frames does not use.
+
+## gd-click-trainer, SYNC and Frameing
+
+Three mods that record and judge inputs. None has a license, so they were read for what the game does, and nothing in this repository follows their source.
+
+- All three record the player's inputs in a hook on `GJBaseGameLayer::handleButton`, for Geometry Dash 2.2081 or 2.2091. That the game applies every live input through that function is what Engram's click log and the lab's recording rely on; [In-game checks](in-game-checks.md) confirms it for this build.
+- gd-click-trainer and Frameing play inputs back by calling `handleButton` around `GJBaseGameLayer::processCommands`, which they treat as running once for each step. The lab counts steps the same way and confirms it in the game.
+- Frameing replays an unchanged run before it changes anything and marks results it does not trust. The lab's verification and trust rules answer the same problem, and were designed from the requirement, in the core, with tests.
+- SYNC notes that the game sends releases through `handleButton` while a level restarts. The lab ignores inputs between the start and the end of `resetLevel` for that reason, and Engram has no attempt open then.
+- Frameing supports Geometry Dash 2.2081 only.
+
+## Practice Checkpoint Permanence and the lab
+
+Integrated Normal Mode switches a session between practice and normal mode in the middle of a level. It does so from a key or a button, between two frames, by calling `PlayLayer::togglePracticeMode` and then resetting the level. The lab disarms in a hook on that function, before the original runs, and checks the mode again on every step.

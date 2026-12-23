@@ -149,6 +149,59 @@ For each case, play on a tracked level and read the last lines of `levels/<level
 - Every setting appears in Geode's settings page with a readable name.
 - Changing **Anchor merge distance**, **Attempts that make an anchor**, **Visits that keep an anchor** or **Days of play a new anchor stays** changes the anchors the panel shows the next time it opens.
 
+## Lab
+
+These checks need Engram Lab installed, a tracked level, practice mode, and **Click Between Steps** off. To see what a replay did, read its line in `clicks.jsonl` and the attempt's line in `attempts.jsonl`.
+
+### Arming
+
+- Engram Lab loads without an error in Geode's mod list. Without Engram installed, Geode reports the missing dependency and the lab does not load.
+- In practice mode the pause menu shows the pink **L** button in the left menu, beside Engram's. The button opens the lab's panel, which says that the lab is disarmed.
+- **Arm** arms the lab. After resuming, the label **Lab armed** is at the top of the screen in orange, clear of the progress bar, with **Recording starts at the next respawn** under it, and after a respawn **Recording this run**.
+- The **Arm or disarm the lab** key, once set in Geode's settings, arms and disarms the lab while playing and while paused. The label appears and disappears with it.
+- **Disarm** removes the label at once. Leaving the level and entering it again starts disarmed.
+- With Engram and Engram Lab from different releases, arming shows a notice that the two do not match and the lab stays disarmed.
+
+### Normal mode
+
+- In normal mode the pause menu has no **L** button, the key does nothing, and no label shows, during play and on the end screen.
+- From a start position without practice mode the same holds.
+- **Leaving practice mode while armed**: arm the lab, then turn practice mode off in the pause menu. The label is gone when the game resumes, and nothing is played back.
+- **Practice Checkpoint Permanence, Integrated Normal Mode**: start a sweep, and while a replay is running switch to normal mode with PCP's key. Playback stops at once, the label disappears, no button stays held, and the attempt that follows in normal mode is the player's alone: its line in `attempts.jsonl` has no `playback`, and its line in `clicks.jsonl`, with **Log clicks in normal mode** on, holds only inputs you made. This confirms that PCP leaves practice mode through `PlayLayer::togglePracticeMode`.
+
+### Steps and recording
+
+- **One call a step**: arm the lab, record a run with one click, and sweep every click. In `clicks.jsonl`, compare the `step` of a click moved one step later with the `step` of the same click in the recorded run. A difference of one unit of the game's step counter for each step moved confirms that `processCommands` runs once for each step. Note the result in [The lab](lab.md#steps).
+- **Verification passes**: on a level without random triggers, record a run of a few seconds with several clicks from a checkpoint and sweep every click. The label reads **Lab playing back** in red with **Checking that the run repeats**, the level plays itself twice exactly as you played it, and the sweeps start. Note whether two or three unchanged replays ran: three means that the game applies inputs after `processCommands`, and the page says which.
+- The same from a start position in practice mode, from a vanilla practice checkpoint, and from a Practice Checkpoint Permanence checkpoint, also one loaded in a later session and one PCP marks as degraded. For each, note in [The lab](lab.md#verification) whether the run repeats.
+- **A run that cannot repeat**: with **Click Between Steps** on, or with Click Between Frames installed, record and start a sweep. The lab stops after the unchanged replays, pauses the game, and its panel says that the run did not replay the same way twice.
+- **A level with a random trigger** in the recorded part: the lab stops the same way.
+- **A button held at the respawn**: hold the jump button through the respawn, play on, pause and start a sweep. The panel says that a button was already down when the run began.
+- **An untracked level**: the panel says that Engram's click log does not match the recorded run.
+- **Armed in the middle of an attempt, or after a death**: starting a sweep says that no run is recorded yet.
+- **Dual mode**: a recorded run through a dual portal repeats.
+- **No phantom inputs**: during a replay that you do not touch, the lab never stops with **Stopped: you took over**. This confirms that the game calls `handleButton` for inputs only.
+
+### Sweeps
+
+- **A known window**: record a single jump over a spike with room on both sides and sweep it. The window in the panel fits what the level allows, the recommended shift is its middle, and both ends are closed.
+- **Sweep flagged clicks** on a run through a section with a killer click sweeps that click, and on a section with a flagged chain sweeps the chain's clicks together. Without a flagged click in the run, the panel says so.
+- While replays run, the label counts them: **Sweep 1 of 3, replay 5**.
+- A replay that dies respawns in the game's own time, and the next replay starts from the same checkpoint.
+- When the sweeps are done, the game pauses, the label reads **Done. Pause for the results**, and the panel lists each click with its window in steps and in milliseconds.
+- **Stop** in the panel ends the replays and leaves the lab armed. **Disarm** ends them and removes the label.
+- **Taking over**: press the jump button during a replay. The lab stops, the label reads **Stopped: you took over**, your press acts as a press, and no button stays down after you let go.
+- **Restarting during a replay** with the restart key stops the lab.
+- **Automatic checkpoints** on, with one placed during the recorded run: the lab stops and says that a replay did not respawn where the recording began.
+- No stall at a respawn between replays, and no visible slowdown while armed.
+
+### Engram
+
+- Every replay's line in `attempts.jsonl` has `playback` `true`. The attempt you play after the sweeps has none.
+- After a sweep, the section's pass counts, **Last 10**, mastery state and click statistics in Engram's panel are the same as before it.
+- After a trusted sweep, `levels/<level key>/lab.json` holds a timing for each swept click, the click's row in Engram's click list says **cue from the lab**, and the cue helper's line stands at the recommended timing instead of the centre of your own.
+- A sweep with an untrusted replay shows **Not trusted** in the lab's panel and adds nothing to `lab.json`.
+
 ## Installer
 
 These need published releases to read: at least one of Engram and one of the installer. To see an update offered, install a package with a lower version than the newest release, for example a test build made before the version was raised.
@@ -216,6 +269,11 @@ These need published releases to read: at least one of Engram and one of the ins
 
 - With **Check for updates when the game starts** off, the main menu asks nothing, also when a newer release is out. Opening the list checks and finds it.
 - With **Offer prereleases** off, a release with a suffix such as `-beta.1` is not offered. With it on, **Check again** offers it.
+
+### The lab
+
+- With the installer and Engram installed and the lab not: the main menu does not offer the lab, at the first start and at later ones. The installer's list shows **Engram Lab** as not installed with an **Install** button.
+- After **Install** and a restart, the lab is in Geode's mod list. A newer release of the lab is then offered on the main menu like any update.
 
 ### Releases
 

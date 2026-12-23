@@ -1,0 +1,52 @@
+{
+	"geode": "6.1.0",
+	"gd": {
+		"win": "2.2091"
+	},
+	"id": "thelunchtrae.engram-lab",
+	"name": "Engram Lab",
+	"version": "v0.1.0",
+	"developer": "TheLunchTrae",
+	"description": "Finds the timing windows of clicks by replaying your practice runs",
+	"tags": ["gameplay", "utility", "offline"],
+	"links": {
+		"source": "https://github.com/TheLunchTrae/engram"
+	},
+	"dependencies": {
+		"geode.node-ids": ">=v1.23.0",
+		"thelunchtrae.engram": ">=v0.2.0"
+	},
+	"settings": {
+		"arm-key": {
+			"type": "keybind",
+			"name": "Arm or disarm the lab",
+			"description": "Arms the lab in practice mode, and disarms it again. The key does nothing in normal mode. The pause menu's lab button does the same.",
+			"default": [],
+			"category": "gameplay"
+		},
+		"sweep-radius": {
+			"type": "int",
+			"name": "Steps to try for one click",
+			"description": "How far the lab moves a click on its own, in steps each way. A window wider than this is reported as open.",
+			"default": 12,
+			"min": 1,
+			"max": 48
+		},
+		"joint-radius": {
+			"type": "int",
+			"name": "Steps to try for chained clicks",
+			"description": "How far the lab moves each click of a chain, in steps each way. Two clicks at 4 steps can take up to 80 replays and three up to 728.",
+			"default": 4,
+			"min": 1,
+			"max": 8
+		},
+		"max-replays": {
+			"type": "int",
+			"name": "Replays for one sweep",
+			"description": "A sweep stops after this many replays and reports what it has.",
+			"default": 300,
+			"min": 10,
+			"max": 2000
+		}
+	}
+}

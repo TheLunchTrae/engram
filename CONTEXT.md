@@ -27,11 +27,33 @@ The words this repository uses, in the code, the files the mods write and the do
 - **Schedule**: the rule that picks what to practise next: blocked, interleaved review, backward chain or growing windows.
 - **Recommendation**: the anchor to start from next and where to play to, with a reason.
 - **Flagged attempt**: an attempt made with a speedhack or noclip. It is logged with the flag and left out of statistics unless the player chooses otherwise.
+- **Playback attempt**: an attempt in which the lab played an input back. It is logged with the mark and counts towards no anchor and no statistic, whatever the player chooses.
+- **Click**: one press or release of a button, as the game applied it. Its **kind** is the button, the player, and whether it went down or up.
+- **Click track**: every click of one attempt, in order. The **click log** holds a level's click tracks.
+- **Click pattern**: the passes of a section that made the same clicks in the same order.
+- **Surviving range**: for a click of a pattern, the span of x it was at in passes. Its middle is the **centre**; where the player usually clicks is the **typical timing**, and the difference is the **bias**, early or late.
+- **Killer click**: a click that a set share of a section's deaths is put down to.
+- **Chain**: neighbouring clicks of a pattern in which the later click's success depends on where the earlier one was.
+- **Cue**: the marker line and the tick the cue helper gives a killer click in practice mode.
+- **Lab timing**: what the lab found for one click: the x it recommends and the window around it.
 - **Imported record**: history from before Engram, read once per level from Death Tracker or from the game. An imported run with a timestamp is an attempt; one with only a count is an aggregate.
 - **Aggregate**: an imported count of identical runs with no timestamps. Aggregates add to anchor support and to an imported tally of their own, never to pass rates, cold rates or mastery.
 - **Resolution**: the width of the bucket a percent was rounded down into: 0 for exact values, 1 for whole-percent imported history.
 - **Level key**: the name a level's files are stored under.
 - **Core**: the library that holds every calculation. It has no Geode or Cocos types and runs natively on any host.
+
+## The lab
+
+- **Armed**: the lab is watching the player's runs and may play inputs back. It is disarmed until the player arms it, and armed only in practice mode.
+- **Step**: one pass of the game's simulation. The lab counts steps from the respawn, records the step of every input, and moves clicks by whole steps.
+- **Recording**: a run of the player's own, from a respawn to the moment it was captured: its inputs with their steps, and where the players were after every step.
+- **Replay**: one attempt in which the lab plays a recording back, unchanged or with clicks moved.
+- **Verification**: the unchanged replays before any sweep. The recording must take the same course twice, step for step.
+- **Shift**: how many steps a click is moved in a replay: negative is earlier.
+- **Sweep**: the replays that find which shifts of one click, or of the clicks of a chain together, still pass.
+- **Window**: the shifts a click passes with. An end that no death marks is **open**.
+- **Margin**: in a joint sweep, how many steps every click can be off its recommended shift at once.
+- **Untrusted**: a replay that left the recording's course before a moved click could have had an effect. A sweep with such a replay gives an untrusted result, which Engram is not given.
 
 ## The workspace and the installer
 

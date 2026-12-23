@@ -1,0 +1,261 @@
+#include "lab/sweep.hpp"
+
+#include "support.hpp"
+
+#include <doctest/doctest.h>
+
+#include <cstdlib>
+
+using namespace engram;
+using namespace engram::lab;
+using namespace engram::lab::test;
+
+TEST_CASE("a sweep of one click finds its window and recommends the middle") {
+    const Recording recording = recordingOf({{press(), 20}}, 60);
+    Sweep sweep(recording, {{0}}, 12, 300);
+    runSweep(sweep, recording, [](const Shifts& shifts) { return shifts[0] >= -2 && shifts[0] <= 6; });
+
+    const SweepResult result = sweep.result();
+    REQUIRE(result.clicks.size() == 1);
+    const ClickWindow& window = result.clicks[0];
+    CHECK(window.low == -2);
+    CHECK(window.high == 6);
+    CHECK(window.best == 2);
+    CHECK_FALSE(window.lowOpen);
+    CHECK_FALSE(window.highOpen);
+    CHECK(window.lowX == 18);
+    CHECK(window.x == 22);
+    CHECK(window.highX == 26);
+    CHECK(result.margin == 4);
+    CHECK(result.complete);
+    CHECK(result.trusted());
+    // Every shift that passes, and the one beyond it on each side.
+    CHECK(result.runs == 10);
+}
+
+TEST_CASE("of two middles a sweep recommends the one nearer the recording") {
+    const Recording recording = recordingOf({{press(), 20}}, 60);
+
+    Sweep late(recording, {{0}}, 12, 300);
+    runSweep(late, recording, [](const Shifts& shifts) { return shifts[0] >= 0 && shifts[0] <= 3; });
+    CHECK(late.result().clicks[0].best == 1);
+
+    Sweep early(recording, {{0}}, 12, 300);
+    runSweep(early, recording, [](const Shifts& shifts) { return shifts[0] >= -3 && shifts[0] <= 0; });
+    CHECK(early.result().clicks[0].best == -1);
+}
+
+TEST_CASE("a window that reaches the sweep's edge is open there") {
+    const Recording recording = recordingOf({{press(), 20}}, 60);
+    Sweep sweep(recording, {{0}}, 4, 300);
+    runSweep(sweep, recording, [](const Shifts& shifts) { return shifts[0] >= -1; });
+
+    const ClickWindow window = sweep.result().clicks[0];
+    CHECK(window.low == -1);
+    CHECK_FALSE(window.lowOpen);
+    CHECK(window.high == 4);
+    CHECK(window.highOpen);
+}
+
+TEST_CASE("a move the recording cannot make bounds a window without a replay") {
+    // The release follows the press three steps later, so the press can be
+    // moved three steps later and no further.
+    const Recording recording = recordingOf({{press(), 20}, {release(), 23}}, 60);
+    Sweep sweep(recording, {{0}}, 12, 300);
+    runSweep(sweep, recording, [](const Shifts& shifts) { return shifts[0] >= -1; });
+
+    const SweepResult result = sweep.result();
+    CHECK(result.clicks[0].low == -1);
+    CHECK(result.clicks[0].high == 3);
+    CHECK_FALSE(result.clicks[0].highOpen);
+    // Shifts 1 to 3 and -1 pass and -2 dies: five replays, none for shift 4.
+    CHECK(result.runs == 5);
+}
+
+TEST_CASE("a sweep stops at its replay limit and says so") {
+    const Recording recording = recordingOf({{press(), 20}}, 60);
+    const auto always = [](const Shifts&) { return true; };
+
+    Sweep limited(recording, {{0}}, 12, 6);
+    runSweep(limited, recording, always);
+    CHECK(limited.result().runs == 6);
+    CHECK_FALSE(limited.result().complete);
+    CHECK(limited.result().clicks[0].highOpen);
+
+    Sweep whole(recording, {{0}}, 12, 300);
+    runSweep(whole, recording, always);
+    CHECK(whole.result().runs == 24);
+    CHECK(whole.result().complete);
+}
+
+TEST_CASE("a replay that was not trusted marks the result and ends the window") {
+    const Recording recording = recordingOf({{press(), 20}}, 60);
+    Sweep sweep(recording, {{0}}, 12, 300);
+    while (const auto shifts = sweep.next(recording)) {
+        const std::vector<double> xs = {20.0 + (*shifts)[0]};
+        if ((*shifts)[0] == 2) {
+            sweep.report(RunOutcome::Untrusted, {});
+        } else {
+            sweep.report(std::abs((*shifts)[0]) <= 3 ? RunOutcome::Passed : RunOutcome::Died, xs);
+        }
+    }
+
+    const SweepResult result = sweep.result();
+    CHECK_FALSE(result.trusted());
+    CHECK(result.untrustedRuns == 1);
+    CHECK(result.clicks[0].low == -3);
+    CHECK(result.clicks[0].high == 1);
+    CHECK(result.clicks[0].highOpen);
+}
+
+TEST_CASE("the same sweep is handed out until it is reported") {
+    const Recording recording = recordingOf({{press(), 20}}, 60);
+    Sweep sweep(recording, {{0}}, 12, 300);
+    const auto first = sweep.next(recording);
+    REQUIRE(first);
+    CHECK(sweep.next(recording) == first);
+    sweep.report(RunOutcome::Died, {});
+    CHECK(sweep.next(recording) != first);
+}
+
+TEST_CASE("a joint sweep recommends the shifts with the most room on every click at once") {
+    const Recording recording = recordingOf({{press(), 20}, {release(), 40}}, 80);
+    // The first click passes from 0 to 4 steps late, and the second has to
+    // follow it: twice its shift may differ from the first's by one.
+    const auto passes = [](const Shifts& shifts) {
+        return shifts[0] >= 0 && shifts[0] <= 4 && std::abs(2 * shifts[1] - shifts[0]) <= 1;
+    };
+    Sweep sweep(recording, {{0, 1}}, 4, 300);
+    runSweep(sweep, recording, passes);
+
+    const SweepResult result = sweep.result();
+    REQUIRE(result.clicks.size() == 2);
+    // No shifts leave room for a step on both clicks at once, so the sweep
+    // stays with the least movement: the recording itself.
+    CHECK(result.margin == 0);
+    CHECK(result.clicks[0].best == 0);
+    CHECK(result.clicks[1].best == 0);
+    // Each window is the click's own room with the other click where it is.
+    CHECK(result.clicks[0].low == 0);
+    CHECK(result.clicks[0].high == 1);
+    CHECK(result.clicks[1].low == 0);
+    CHECK(result.clicks[1].high == 0);
+}
+
+TEST_CASE("a joint sweep moves off the recording when that gives every click more room") {
+    const Recording recording = recordingOf({{press(), 20}, {release(), 40}}, 80);
+    const auto passes = [](const Shifts& shifts) {
+        return shifts[0] >= 0 && shifts[0] <= 4 && shifts[1] >= -3 && shifts[1] <= 1;
+    };
+    Sweep sweep(recording, {{0, 1}}, 6, 300);
+    runSweep(sweep, recording, passes);
+
+    const SweepResult result = sweep.result();
+    CHECK(result.margin == 2);
+    CHECK(result.clicks[0].best == 2);
+    CHECK(result.clicks[1].best == -1);
+    CHECK(result.clicks[0].x == 22);
+    CHECK(result.clicks[1].x == 39);
+    CHECK(result.clicks[1].lowX == 37);
+    CHECK(result.clicks[1].highX == 41);
+    // The 25 sets of shifts that pass and the 24 around them.
+    CHECK(result.runs == 48);
+}
+
+TEST_CASE("a sweep's result becomes one timing for each click") {
+    const Recording recording = recordingOf({{press(), 20}, {release(), 40}}, 80);
+    Sweep sweep(recording, {{0, 1}}, 6, 300);
+    runSweep(sweep, recording, [](const Shifts& shifts) {
+        return shifts[0] >= 0 && shifts[0] <= 4 && shifts[1] >= -3 && shifts[1] <= 1;
+    });
+
+    const auto timings = toTimings(recording, sweep.result(), 1234);
+    REQUIRE(timings.size() == 2);
+    CHECK(timings[0].kind == press());
+    CHECK(timings[0].baselineX == 20);
+    CHECK(timings[0].x == 22);
+    CHECK(timings[0].lowX == 20);
+    CHECK(timings[0].highX == 24);
+    CHECK(timings[0].clicks == 2);
+    CHECK(timings[0].timeMs == 1234);
+    CHECK(timings[1].kind == release());
+    CHECK(timings[1].baselineX == 40);
+}
+
+TEST_CASE("a timing's window is ordered where x runs backwards") {
+    Recording recording = recordingOf({{press(), 20}}, 60);
+    SweepResult result;
+    ClickWindow window;
+    window.lowX = 30;
+    window.highX = 10;
+    window.x = 20;
+    result.clicks.push_back(window);
+
+    const auto timings = toTimings(recording, result, 0);
+    REQUIRE(timings.size() == 1);
+    CHECK(timings[0].lowX == 10);
+    CHECK(timings[0].highX == 30);
+}
+
+TEST_CASE("the chains Engram flags are swept first, then its killer clicks") {
+    const Recording recording = recordingOf({{press(), 10}, {release(), 20}, {press(), 30}, {release(), 40}}, 60);
+    const ClickAnalysis analysis = analysisOf(
+        {stat(press(), 8, 12, true), stat(release(), 18, 22), stat(press(), 28, 32), stat(release(), 38, 42)},
+        {{2, 3}}
+    );
+
+    const auto targets = planTargets(recording, analysis, Scope::Flagged);
+    REQUIRE(targets.size() == 2);
+    CHECK(targets[0] == Target{{2, 3}});
+    CHECK(targets[1] == Target{{0}});
+}
+
+TEST_CASE("a killer click inside a flagged chain is swept with the chain only") {
+    const Recording recording = recordingOf({{press(), 10}, {release(), 20}}, 60);
+    const ClickAnalysis chained = analysisOf({stat(press(), 8, 12, true), stat(release(), 18, 22)}, {{0, 1}});
+    CHECK(planTargets(recording, chained, Scope::Flagged) == std::vector<Target>{{{0, 1}}});
+
+    const ClickAnalysis alone = analysisOf({stat(press(), 8, 12, true), stat(release(), 18, 22)});
+    CHECK(planTargets(recording, alone, Scope::Flagged) == std::vector<Target>{{{0}}});
+}
+
+TEST_CASE("a flagged click is the recording's input of its kind near its surviving range") {
+    const ClickAnalysis analysis = analysisOf({stat(press(), 28, 32, true)});
+
+    // Of two presses the nearer one is the click.
+    const Recording two = recordingOf({{press(), 24}, {release(), 26}, {press(), 31}}, 60);
+    CHECK(planTargets(two, analysis, Scope::Flagged) == std::vector<Target>{{{2}}});
+
+    // A press far from the range is another click, and so is a release in it.
+    const Recording far = recordingOf({{press(), 10}, {release(), 30}}, 60);
+    CHECK(planTargets(far, analysis, Scope::Flagged).empty());
+}
+
+TEST_CASE("a chain of more than three clicks is swept as its three with the most deaths") {
+    const Recording recording = recordingOf(
+        {{press(), 10}, {release(), 20}, {press(), 30}, {release(), 40}}, 60
+    );
+    const ClickAnalysis analysis = analysisOf(
+        {
+            stat(press(), 8, 12, false, 1),
+            stat(release(), 18, 22, false, 2),
+            stat(press(), 28, 32, false, 2),
+            stat(release(), 38, 42, false, 5),
+        },
+        {{0, 3}}
+    );
+    CHECK(planTargets(recording, analysis, Scope::Flagged) == std::vector<Target>{{{1, 2, 3}}});
+}
+
+TEST_CASE("sections without click statistics flag nothing") {
+    const Recording recording = recordingOf({{press(), 10}}, 60);
+    ClickAnalysis analysis = analysisOf({stat(press(), 8, 12, true)});
+    REQUIRE(planTargets(recording, analysis, Scope::Flagged).size() == 1);
+    analysis.sections[0].state = ClickState::TooFewPasses;
+    CHECK(planTargets(recording, analysis, Scope::Flagged).empty());
+}
+
+TEST_CASE("sweeping every click takes each input on its own, in order") {
+    const Recording recording = recordingOf({{press(), 10}, {release(), 20}}, 60);
+    CHECK(planTargets(recording, {}, Scope::Every) == std::vector<Target>{{{0}}, {{1}}});
+}

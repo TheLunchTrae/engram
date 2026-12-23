@@ -52,5 +52,8 @@ if(ENGRAM_BUILD_MODS)
     add_subdirectory($ENV{GEODE_SDK} ${CMAKE_CURRENT_BINARY_DIR}/geode)
 endif()
 
+# Engram comes before the lab, which depends on it: its core, its interface
+# header, and its mod as one that this build also makes.
 add_subdirectory(mods/engram)
 add_subdirectory(mods/installer)
+add_subdirectory(mods/lab)

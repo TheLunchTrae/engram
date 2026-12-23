@@ -1,11 +1,12 @@
 # Engram developer guide
 
-The repository is a workspace of Geode mods, each in its own directory under `mods/`: Engram, and the installer that installs and updates it. Every mod has two layers: a core library that does every calculation, and a thin layer of hooks and UI over it.
+The repository is a workspace of Geode mods, each in its own directory under `mods/`: Engram, Engram Lab, and the installer that installs and updates them. Every mod has two layers: a core library that does every calculation, and a thin layer of hooks and UI over it.
 
 ## Pages
 
 - [Architecture](architecture.md): Engram's two layers, its hooks, and how anchors, statistics, mastery and schedules are computed.
 - [Formats](formats.md): the attempt log, the opt-in file, the export schema, and the history formats the importers read.
+- [The lab](lab.md): how a run is recorded and replayed, how sweeps find a click's window, and when the lab may play an input back.
 - [The installer](installer.md): the catalog, the releases it reads, and how a package is checked and installed.
 - [In-game checks](in-game-checks.md): what a person verifies in the game on Windows.
 - [Prior art](prior-art.md): related mods, their licenses, and what Engram took from each.
@@ -20,17 +21,20 @@ The repository is a workspace of Geode mods, each in its own directory under `mo
 | `mods/<mod>/` | One mod: its `CMakeLists.txt`, its `mod.json` with the metadata and settings, and `about.md` and `changelog.md`, the texts Geode shows for it. |
 | `mods/<mod>/core/` | The mod's core: public headers in `include/`, sources in `src/`, and tests in `tests/` ([doctest](https://github.com/doctest/doctest)). |
 | `mods/<mod>/src/` | The mod layer: hooks and UI. |
-| `mods/engram/core/src/` | Engram's core: log, anchors, analysis, scheduler, importers, export, recorder, prefs, speed monitor, text. |
-| `mods/engram/src/hooks/` | The hooks into `PlayLayer`, `PauseLayer` and `LevelInfoLayer`. |
+| `mods/engram/core/src/` | Engram's core: log, click log, anchors, analysis, click patterns, cues, scheduler, importers, export, recorder, prefs, speed monitor, text. |
+| `mods/engram/api/` | The header other mods include to call Engram. The lab uses it. |
+| `mods/engram/src/hooks/` | The hooks into `PlayLayer`, `GJBaseGameLayer`, `PauseLayer` and `LevelInfoLayer`. |
 | `mods/engram/src/ui/` | The panel and the button that opens it. |
-| `mods/engram/src/` | The glue between the game and the core: the tracker, level keys, settings, storage and the history import. |
+| `mods/engram/src/` | The glue between the game and the core: the tracker, the cue helper, the interface for other mods, level keys, settings, storage and the history import. |
+| `mods/lab/core/src/` | The lab's core: the recording, the plan of a replay, the sweep, the session, text. |
+| `mods/lab/src/` | The hooks into `PlayLayer`, `GJBaseGameLayer` and `PauseLayer`, the indicator, the panel and the key. |
 | `mods/installer/core/src/` | The installer's core: versions, the catalog, the list of releases, the session, text. |
 | `mods/installer/src/` | The hook into `MenuLayer`, the list, and the downloading and installing. |
 
 ### Add a mod
 
 1. Create `mods/<name>/` with a `CMakeLists.txt`, a `mod.json`, an `about.md` and a `changelog.md`. `<name>` is lowercase letters, digits and hyphens: it is also the start of the mod's release tags.
-2. Add the directory to the root `CMakeLists.txt`.
+2. Add the directory to the root `CMakeLists.txt`, after any mod of this repository that it depends on: a mod configured earlier counts as a dependency that this build provides.
 3. Add the mod to the installer's catalog in `mods/installer/core/src/catalog.cpp`. A core test fails until it is there.
 4. Add `<name>` to the `mod` options in [`build.yml`](../../.github/workflows/build.yml), so that it can be released.
 
