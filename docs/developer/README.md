@@ -67,7 +67,7 @@ Run the `Build` workflow by hand on any branch: on GitHub, select **Actions** > 
 ### Release a version
 
 1. In a pull request, set `version` in `mod.json` and add a section for it at the top of `changelog.md`, under a heading that is `# ` and the version exactly as `mod.json` has it. Merge the pull request.
-2. Check that the `Build` run for the merged commit passed on `main`. A release does not run the core tests again.
+2. Check that the `Build` run that the merge started on `main` passed, core tests included. A manual run does not run them, whether it makes a test build or a release.
 3. Make a test build on `main`, install it, and make the [in-game checks](in-game-checks.md) with it. CI cannot make them.
 4. Run the `Build` workflow on `main` the same way, with **Tag this commit with the version in mod.json and publish a release** selected, or use `gh workflow run build.yml --ref main -f release=true`.
 
