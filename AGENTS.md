@@ -23,7 +23,7 @@ These hold for every change.
 - The mod never changes input, physics, speed or hitboxes. A hook calls the original with the arguments it received and returns what the original returned.
 - In normal mode the mod draws nothing. It logs, and only on a tracked level. The only in-level node is the practice-mode label.
 - A level with tracking off is not logged, and tracking is off until the player turns it on.
-- Anchor clustering, statistics, mastery, scheduling, importers and export live in `core/`, which has no Geode or Cocos types. `src/` holds hooks and UI and stays thin: logic that can be tested goes in the core.
+- Anchor clustering, statistics, mastery, scheduling, importers and export live in `mods/engram/core/`, which has no Geode or Cocos types. `mods/engram/src/` holds hooks and UI and stays thin: logic that can be tested goes in the core.
 - Nothing throws into the game's call stack. The core returns results instead of throwing on bad input, and the mod layer catches at the boundary.
 - Practice Checkpoint Permanence is GPL-3.0 and Death Tracker has no license: read them, copy nothing. Blitzkrieg and blitztrainer are MIT: keep `THIRD_PARTY_NOTICES.md` current when reusing from them.
 - The attempt log is append-only and versioned. A format change updates `docs/developer/formats.md` in the same change.
@@ -34,7 +34,7 @@ A change is done when the core tests pass and the mod cross-compiles to a `.geod
 
 - `cmake --preset core && cmake --build --preset core && ctest --preset core` builds and runs the core tests on the host. No Geode SDK is needed.
 - The `core-sanitize` preset does the same with AddressSanitizer and UndefinedBehaviorSanitizer on Linux. CI runs this one.
-- `geode build` builds the mod on Windows. `geode build -p windows` cross-compiles it from Linux. Both need the Geode SDK and CLI, and both write `thelunchtrae.engram.geode` into the build directory.
+- `geode build` in the repository root builds the mod on Windows. `geode build -p windows` cross-compiles it from Linux. Both need the Geode SDK and CLI, and both write `thelunchtrae.engram.geode` into `mods/engram/` under the build directory.
 
 The game does not run in CI or in a Linux container. A change to hooks or UI adds what a person must verify to `docs/developer/in-game-checks.md`, and the handoff lists those checks.
 

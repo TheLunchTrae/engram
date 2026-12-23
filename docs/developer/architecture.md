@@ -9,8 +9,8 @@ game ──hooks──▶ Tracker ──▶ AttemptRecorder ──▶ attempts.j
         LevelLog ──▶ discoverAnchors ──▶ analyze ──▶ recommend ──▶ panel, practice label
 ```
 
-- **The core** (`core/`) holds everything that can be computed from a log: reading and writing records, anchor clustering, statistics, mastery, scheduling, the importers, the export, the attempt recorder, the opt-in store, the speed monitor and the short English texts. It uses the C++ standard library and nlohmann/json, and no Geode or Cocos type. Its tests run natively.
-- **The mod layer** (`src/`) reads the game and draws the UI. It turns game events into calls on the core and core results into nodes. Logic that can be tested belongs in the core.
+- **The core** (`mods/engram/core/`) holds everything that can be computed from a log: reading and writing records, anchor clustering, statistics, mastery, scheduling, the importers, the export, the attempt recorder, the opt-in store, the speed monitor and the short English texts. It uses the C++ standard library and nlohmann/json, and no Geode or Cocos type. Its tests run natively.
+- **The mod layer** (`mods/engram/src/`) reads the game and draws the UI. It turns game events into calls on the core and core results into nodes. Logic that can be tested belongs in the core.
 
 The core does not throw on input it cannot read: it returns an error, or skips the record and counts it. The mod layer still catches at each call into analysis, import and export, so that nothing escapes into the game's call stack.
 

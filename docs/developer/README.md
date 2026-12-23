@@ -14,15 +14,16 @@ Engram is a Geode mod in two layers: a core library that does every calculation,
 
 | Path | Contents |
 | --- | --- |
-| `core/include/engram/` | The core's public headers. |
-| `core/src/` | The core: log, anchors, analysis, scheduler, importers, export, recorder, prefs, speed monitor, text. |
-| `core/tests/` | The core's tests ([doctest](https://github.com/doctest/doctest)). |
-| `src/hooks/` | The hooks into `PlayLayer`, `PauseLayer` and `LevelInfoLayer`. |
-| `src/ui/` | The panel and the button that opens it. |
-| `src/` | The glue between the game and the core: the tracker, level keys, settings, storage and the history import. |
-| `mod.json` | The mod's metadata and settings. |
-| `about.md`, `changelog.md` | The texts Geode shows for the mod. |
-| `CMakeLists.txt` | Builds the core always, the tests on a native configure, and the mod when the Geode SDK and a Windows target are present. |
+| `mods/engram/core/include/engram/` | The core's public headers. |
+| `mods/engram/core/src/` | The core: log, anchors, analysis, scheduler, importers, export, recorder, prefs, speed monitor, text. |
+| `mods/engram/core/tests/` | The core's tests ([doctest](https://github.com/doctest/doctest)). |
+| `mods/engram/src/hooks/` | The hooks into `PlayLayer`, `PauseLayer` and `LevelInfoLayer`. |
+| `mods/engram/src/ui/` | The panel and the button that opens it. |
+| `mods/engram/src/` | The glue between the game and the core: the tracker, level keys, settings, storage and the history import. |
+| `mods/engram/mod.json` | The mod's metadata and settings. |
+| `mods/engram/about.md`, `mods/engram/changelog.md` | The texts Geode shows for the mod. |
+| `mods/engram/CMakeLists.txt` | The mod's targets: its core, the core's tests, and the mod itself. |
+| `CMakeLists.txt` | The workspace. It adds each mod in `mods/`, and builds the cores always, the tests on a native configure, and the mods when the Geode SDK and a Windows target are present. |
 | `CMakePresets.json` | The native core builds. |
 
 ## Build and test
@@ -45,10 +46,12 @@ The `core-sanitize` preset adds AddressSanitizer and UndefinedBehaviorSanitizer 
 
 The mod needs the [Geode SDK and CLI](https://docs.geode-sdk.org/getting-started/) for Geode 6.1.0, and C++23.
 
+Run these in the repository root:
+
 - On Windows: `geode build`.
 - On Linux, cross-compiling: `geode build -p windows`.
 
-Both write `thelunchtrae.engram.geode` into the build directory. On Windows the Geode CLI also installs it into the game.
+Both write `thelunchtrae.engram.geode` into `mods/engram/` under the build directory. On Windows the Geode CLI also installs it into the game.
 
 ### CI
 
@@ -66,7 +69,7 @@ Run the `Build` workflow by hand on any branch: on GitHub, select **Actions** > 
 
 ### Release a version
 
-1. In a pull request, set `version` in `mod.json` and add a section for it at the top of `changelog.md`, under a heading that is `# ` and the version exactly as `mod.json` has it. Merge the pull request.
+1. In a pull request, set `version` in `mods/engram/mod.json` and add a section for it at the top of `mods/engram/changelog.md`, under a heading that is `# ` and the version exactly as `mod.json` has it. Merge the pull request.
 2. Check that the `Tests` run that the merge started on `main` passed. The `Build` workflow does not run the core tests.
 3. Make a test build on `main`, install it, and make the [in-game checks](in-game-checks.md) with it. CI cannot make them.
 4. Run the `Build` workflow on `main` the same way, with **Tag this commit with the version in mod.json and publish a release** selected, or use `gh workflow run build.yml --ref main -f release=true`.
