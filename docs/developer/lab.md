@@ -34,7 +34,7 @@ Every hook calls the original with the arguments it received and returns what th
 | `PlayLayer::togglePracticeMode` | before the original | Disarms the lab when practice mode is turned off. |
 | `PlayLayer::onQuit` | before the original | Disarms the lab. |
 | `GJBaseGameLayer::update` | before the original | On the play layer, while armed: stops the lab when the level has ended, carries out a restart or a pause the session asked for, and refreshes the indicator. |
-| `GJBaseGameLayer::processCommands` | around the original | On the play layer, while armed: one step. Before and after, applies the inputs that are due; after, records or compares where the players are. |
+| `GJBaseGameLayer::processCommands` | around the original | On the play layer, while armed: one step. Before and after, applies the inputs that are due, takes the click track of a replay that passed, and lets go of its buttons; after, records or compares where the players are. |
 | `GJBaseGameLayer::handleButton` | before the original | On the play layer, while armed: tells the session of an input that is the player's own. |
 | `PauseLayer::customSetup` | after the original | In practice mode, on a level that is not a platformer: adds the lab button to `left-button-menu`. |
 
@@ -46,7 +46,7 @@ The lab applies an input by calling `GJBaseGameLayer::handleButton` on the play 
 
 The lab counts steps from the respawn: a step is one call of `GJBaseGameLayer::processCommands`, which the game makes once for each step of its simulation ([In-game checks](in-game-checks.md) confirms it). An input of the player's belongs to the number of steps completed when `handleButton` receives it.
 
-A replay applies an input when the same number of steps is complete. That leaves two places: just before the next call of `processCommands`, or just after the call that reached the count. Between the two lies whatever the game does between two steps, and which side of it the game applies inputs on is not visible in the bindings. The lab does not assume: verification tries the first place, and when the replay does not repeat the run, the second.
+A replay applies an input when the same number of steps is complete. That leaves two places: just before the next call of `processCommands`, or just after the call that reached the count. Between the two lies whatever the game does between two steps, and which side of it the game applies inputs on is not visible in the bindings. The lab does not assume: verification tries the first place, and when the replay does not repeat the run, the second. A run that repeats at the first place is not tried at the second. A run whose inputs act the same at both places gives no way to tell them apart, and a window measured on it can be a step off at either end.
 
 The game applies inputs at steps, 240 a second at normal time. With **Click Between Steps** on it splits a step for an input whose timestamp falls in its second half ([Architecture](architecture.md#timestamps-and-click-between-steps)), and Click Between Frames applies inputs at any fraction of a step. A replay applies inputs at whole steps only, and its inputs do not pass through the game's input queue, so the game splits no step for them. A run recorded with either on does not repeat, and verification refuses it. A window the lab reports is therefore in whole steps: with Click Between Steps on in normal play, the real window can reach up to half a step further at each end.
 
@@ -79,7 +79,7 @@ What to sweep comes from Engram's click statistics ([Architecture](architecture.
 
 A sweep moves its clicks by whole steps. A set of shifts is a run only when every input stays inside the recording and behind the input before it on its own button, so a press never passes its release.
 
-A replay passes when the players are alive once everything the game does in the recording's last step is done. Deaths come from the game's work between two calls of `processCommands`, so the lab concludes a replay at the start of the step after the last, or at the hook before the next frame when the frame ends first. A death before that is a death of the replay.
+A replay passes when the players are alive once everything the game does in the recording's last step is done. Where in a step the game finds a death is not visible in the bindings, so the lab concludes a replay at the start of the step after the last. It reads the players' `m_isDead` there, besides hearing of deaths through `PlayLayer::destroyPlayer`. A death before that is a death of the replay.
 
 The sweep starts from the recording, which passes, and replays the neighbours of every set of shifts that passed: each click one step earlier, the same, or one step later. It so covers the whole region of passing shifts that is joined to the recording, and the failures around it, and nothing further out. It stops at the radius set for it, 12 steps for one click and 4 for a chain, and at the replay limit.
 
@@ -104,7 +104,7 @@ A sweep with an untrusted replay has an untrusted result. The panel shows it as 
 - After a death the session asks for nothing: in practice mode the game respawns by itself. The same holds when a player dies between a replay's end and the restart it asked for, so that the game's own respawn does not arrive in the middle of the next replay.
 - A restart in the middle of a replay that the lab did not ask for stops the lab. The game lets go of every button in a restart, so the lab releases nothing afterwards.
 - When a replay ends, the lab releases every button it still holds.
-- A level that ends during a replay stops the lab: `m_levelEndAnimationStarted` or `m_hasCompletedLevel` is set on the play layer, the game shows its own end screen, and there is no run to restart into. A recording must end before the level does.
+- A level that ends during a replay stops the lab: `m_levelEndAnimationStarted` or `m_hasCompletedLevel` is set on the play layer, the game shows its own end screen, and there is no run to restart into. A recording must end before the level does. The two members are the ones the game's own `PlayLayer::canPauseGame` reads, which is inline in the bindings. That a restart clears them is an [in-game check](in-game-checks.md#sweeps).
 - When the sweeps are done, and when the lab stops because the run does not repeat, a replay respawns elsewhere, or Engram does not mark a replay, it pauses the game through `PlayLayer::pauseGame`, and the panel shows why. It does not pause when the player takes over or restarts the level, or when the level ends: the game is theirs then.
 
 ## Engram

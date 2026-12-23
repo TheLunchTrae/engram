@@ -177,12 +177,9 @@ std::span<const Input> Session::afterStep(const Frame& frame) {
         }
         return {};
     }
-    if (!m_running) return {};
-    if (m_ended) {
-        // A step began without the session hearing of it.
-        this->passed();
-        return {};
-    }
+    // Past the recording's last step there is no frame to compare with. The
+    // replay is concluded in beforeStep.
+    if (!m_running || m_ended) return {};
 
     ++m_step;
     const bool mustMatch = m_state == State::Verifying || m_step <= m_trustedUntil;

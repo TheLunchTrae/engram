@@ -218,7 +218,11 @@ void Lab::beforeStep() {
             return;
         }
     }
+    // A replay is judged at the start of the step after its last: a death
+    // the game has not reported by now is still that replay's.
+    if (this->dead()) this->noteDeath();
     this->apply(m_session.beforeStep());
+    this->settle();
 }
 
 void Lab::afterStep() {
@@ -228,6 +232,11 @@ void Lab::afterStep() {
         return;
     }
     this->apply(m_session.afterStep(this->frame()));
+    this->settle();
+    if (this->dead()) this->noteDeath();
+}
+
+void Lab::settle() {
     if (m_session.wantsTrack()) {
         auto track = engram::api::attemptClicks();
         if (track.isOk()) {
@@ -238,7 +247,6 @@ void Lab::afterStep() {
         }
     }
     this->letGo();
-    if (this->dead()) this->noteDeath();
 }
 
 void Lab::input(bool down, int button, bool isPlayer1) {

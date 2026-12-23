@@ -136,6 +136,23 @@ struct Bench {
         this->apply(kind);
     }
 
+    // What the mod layer does once a step's inputs are applied.
+    void settle() {
+        if (session.wantsTrack()) {
+            ClickTrack logged = track;
+            if (spoilTrack) spoilTrack(logged);
+            session.runTrack(loseTracks ? nullptr : &logged);
+        }
+        this->letGo();
+    }
+
+    void die() {
+        dead = true;
+        respawnIn = 3;
+        session.died();
+        this->letGo();
+    }
+
     void respawn() {
         if (attempts > 0) tracks.push_back(track);
         track = {};
@@ -158,13 +175,9 @@ struct Bench {
         }
         if (session.takeMark()) marked = true;
         this->applyAll(session.beforeStep());
+        this->settle();
         this->applyAll(session.afterStep(this->frame()));
-        if (session.wantsTrack()) {
-            ClickTrack logged = track;
-            if (spoilTrack) spoilTrack(logged);
-            session.runTrack(loseTracks ? nullptr : &logged);
-        }
-        this->letGo();
+        this->settle();
         if (lateInputs) {
             for (const ClickKind& kind : inputs) this->own(kind);
         }
@@ -174,12 +187,10 @@ struct Bench {
         ++x;
         y = down ? y + 1 : (y > 0 ? y - 1 : 0);
         for (const Gate& gate : gates) {
-            if (gate.x == x && (y < gate.low || y > gate.high)) dead = true;
-        }
-        if (dead) {
-            respawnIn = 3;
-            session.died();
-            this->letGo();
+            if (gate.x == x && (y < gate.low || y > gate.high)) {
+                this->die();
+                return;
+            }
         }
     }
 
@@ -196,17 +207,21 @@ struct Bench {
         }
     }
 
+    // One frame of the game: it carries out the session's requests, then
+    // steps.
+    void tick() {
+        if (session.takeReset()) this->respawn();
+        if (respawnIn > 0 && --respawnIn == 0) this->respawn();
+        if (session.takePause()) {
+            paused = true;
+            return;
+        }
+        for (int i = 0; i < stepsPerFrame; ++i) this->step();
+    }
+
     // Lets the lab play until it stops or pauses the game.
     void replay(int limit = 200'000) {
-        for (int frames = 0; frames < limit && session.playing() && !paused; ++frames) {
-            if (session.takeReset()) this->respawn();
-            if (respawnIn > 0 && --respawnIn == 0) this->respawn();
-            if (session.takePause()) {
-                paused = true;
-                break;
-            }
-            for (int i = 0; i < stepsPerFrame; ++i) this->step();
-        }
+        for (int frames = 0; frames < limit && session.playing() && !paused; ++frames) this->tick();
         if (session.takePause()) paused = true;
     }
 };

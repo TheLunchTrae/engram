@@ -58,6 +58,9 @@ private:
     void apply(std::span<const Input> inputs);
     void inject(const ClickKind& kind);
     void letGo();
+    // What the session asks for once a step's inputs are applied: the click
+    // track of a replay that passed, and the release of its buttons.
+    void settle();
     void handOver();
     void refresh();
 
