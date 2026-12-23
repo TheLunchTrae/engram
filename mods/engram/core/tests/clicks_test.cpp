@@ -213,3 +213,43 @@ TEST_CASE("a missing click log reads as empty and a directory in its place does 
     CHECK_FALSE(file.open(path));
     CHECK_FALSE(file.isOpen());
 }
+
+TEST_CASE("queued inputs give their timestamps to the inputs the game applies, in queue order") {
+    const ClickKind press{true, 1, 1};
+    const ClickKind release{false, 1, 1};
+    QueuedStamps stamps;
+    stamps.add(press, 10.0);
+    stamps.add(release, 10.5);
+    stamps.add(press, 11.0);
+
+    CHECK(stamps.take(press).value() == 10.0);
+    CHECK(stamps.take(press).value() == 11.0);
+    CHECK(stamps.take(release).value() == 10.5);
+    // Each timestamp is one input's, and an input that was not queued has none.
+    CHECK_FALSE(stamps.take(press).has_value());
+    CHECK_FALSE(stamps.take(ClickKind{true, 1, 2}).has_value());
+
+    stamps.add(press, 12.0);
+    stamps.clear();
+    CHECK_FALSE(stamps.take(press).has_value());
+}
+
+TEST_CASE("more queued inputs than the store holds leave the rest without a timestamp") {
+    const ClickKind press{true, 1, 1};
+    QueuedStamps stamps;
+    for (int i = 0; i < 40; ++i) stamps.add(press, i);
+
+    int taken = 0;
+    while (stamps.take(press)) ++taken;
+
+    CHECK(taken == 32);
+}
+
+TEST_CASE("a timestamp counts from the spawn unless it comes from another clock") {
+    CHECK(sinceSpawnMs(100.25, 100.0).value() == doctest::Approx(250.0));
+    // An input queued just before the respawn is this attempt's.
+    CHECK(sinceSpawnMs(99.5, 100.0).value() == doctest::Approx(-500.0));
+    CHECK_FALSE(sinceSpawnMs(98.0, 100.0).has_value());
+    CHECK(sinceSpawnMs(100.0 + 3600.0, 100.0).has_value());
+    CHECK_FALSE(sinceSpawnMs(100.0 + 90'000.0, 100.0).has_value());
+}

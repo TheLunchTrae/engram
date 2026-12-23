@@ -9,17 +9,6 @@
 
 namespace engram {
 
-std::string_view nameOf(DeathCause cause) {
-    switch (cause) {
-        case DeathCause::Early: return "early";
-        case DeathCause::Late: return "late";
-        case DeathCause::Missing: return "missing";
-        case DeathCause::Extra: return "extra";
-        case DeathCause::InRange: return "in_range";
-    }
-    return "in_range";
-}
-
 std::string_view nameOf(ClickState state) {
     switch (state) {
         case ClickState::TooFewPasses: return "too_few_passes";
@@ -157,9 +146,11 @@ Verdict judge(const ClickPattern& pattern, const Entry& death) {
             return deviation(i, i, skipped ? DeathCause::Missing : DeathCause::Extra);
         }
         if (input.x < due.lowX) {
-            // An input nearer the click before than the one it would be is
-            // not that click early: it is an input too many.
-            const bool stray = i > 0 && nearer(input.x, clicks[static_cast<std::size_t>(i) - 1].centreX, due.centreX);
+            // The click itself, early, unless the player made another input
+            // before the place the click belongs: then this one is an input
+            // too many, as in an extra tap inside a hold.
+            const std::size_t after = static_cast<std::size_t>(i) + 1;
+            const bool stray = after < death.inputs.size() && death.inputs[after].x < due.lowX;
             return stray ? deviation(i, i, DeathCause::Extra) : deviation(i, i, DeathCause::Early, true);
         }
         if (input.x > due.highX) {

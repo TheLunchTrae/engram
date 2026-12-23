@@ -81,6 +81,18 @@ TEST_CASE("a cue moves to the newest lab timing for its click") {
     CHECK(cues[0].fromLab);
 }
 
+TEST_CASE("a cue names its click's place in the pattern") {
+    ClickAnalysis analysis = oneKiller();
+    analysis.sections[0].patterns[0].clicks[0].killer = false;
+    analysis.sections[0].patterns[0].clicks[1].killer = true;
+
+    const std::vector<Cue> cues = planCues(analysis, {});
+
+    REQUIRE(cues.size() == 1);
+    CHECK(cues[0].click == 1);
+    CHECK_FALSE(cues[0].kind.push);
+}
+
 TEST_CASE("cues are for ready sections and their most used pattern only") {
     ClickAnalysis analysis = oneKiller();
     ClickPattern rare;
@@ -128,6 +140,55 @@ TEST_CASE("a share of the attempts shows cues, spread evenly") {
     }
 }
 
+TEST_CASE("an attempt has the cues of the sections whose share it falls in, in level order") {
+    // Section 0 is failed every time and section 1 passed every time.
+    Analysis analysis;
+    analysis.sections.resize(2);
+    analysis.sections[0].rolling = {0, 10};
+    analysis.sections[1].rolling = {10, 10};
+    Config config;
+    const std::vector<Cue> cues = {
+        {0, 1, {false, 1, 1}, 140, false},
+        {1, 0, {true, 1, 1}, 300, false},
+        {0, 0, {true, 1, 1}, 100, false},
+        // A cue of a section the analysis does not have is left out.
+        {5, 0, {true, 1, 1}, 900, false},
+    };
+
+    const std::vector<Cue> shown = cuesForAttempt(cues, analysis, config, 0);
+
+    REQUIRE(shown.size() == 2);
+    CHECK(shown[0].x == 100);
+    CHECK(shown[1].x == 140);
+
+    // With the passed section failing as well, its cue shows too.
+    analysis.sections[1].rolling = {0, 10};
+    CHECK(cuesForAttempt(cues, analysis, config, 0).size() == 3);
+}
+
+TEST_CASE("a tick is handed over once the player is the horizon away") {
+    // 300 units a second: 60 units is 0.2 s away, 15 units 0.05 s.
+    CHECK_FALSE(tickDelay(60, 300, 0).has_value());
+    CHECK(tickDelay(15, 300, 0).value() == doctest::Approx(0.05));
+    CHECK(tickDelay(0, 300, 0).value() == doctest::Approx(0));
+
+    // Behind the player, or at a speed that is not known, there is no tick.
+    CHECK_FALSE(tickDelay(-1, 300, 0).has_value());
+    CHECK_FALSE(tickDelay(15, 0, 0).has_value());
+}
+
+TEST_CASE("a tick offset moves the tick without losing it") {
+    // Later: handed over at the same moment, with the offset added. An
+    // offset longer than the horizon still plays.
+    CHECK(tickDelay(15, 300, 0.2).value() == doctest::Approx(0.25));
+    CHECK_FALSE(tickDelay(60, 300, 0.2).has_value());
+
+    // Earlier: handed over that much sooner, and never with a delay below 0.
+    CHECK(tickDelay(60, 300, -0.15).value() == doctest::Approx(0.05));
+    CHECK_FALSE(tickDelay(90, 300, -0.15).has_value());
+    CHECK(tickDelay(15, 300, -0.15).value() == doctest::Approx(0));
+}
+
 TEST_CASE("lab timings survive a save and a reload") {
     const auto path = scratchFile("round-trip");
     {
@@ -173,8 +234,13 @@ TEST_CASE("a lab timing that is not a usable window is not kept") {
     LabTiming inverted = timing(true, 105, 101, 1);
     inverted.lowX = 110;
 
+    LabTiming crowded = timing(true, 105, 101, 1);
+    crowded.clicks = 1001;
+
     CHECK_FALSE(store.add(broken));
     CHECK_FALSE(store.add(inverted));
+    // What a reload would drop is not saved either.
+    CHECK_FALSE(store.add(crowded));
     CHECK(store.all().empty());
 }
 

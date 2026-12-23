@@ -112,13 +112,13 @@ Each click is an array of ten values, in the order the game applied the inputs:
 | 1 | `push`: 1 for a press, 0 for a release. | 0 or 1 |
 | 2 | `button`: the game's button number. 1 is jump, 2 is left, 3 is right. | 1 to 3 |
 | 3 | `player`: 1 or 2. | 1 or 2 |
-| 4 | `time_ms`: the input's own timestamp, in milliseconds since the attempt's spawn, three decimals. `null` when the input did not reach the game through its input queue, or when its timestamp is not within a day of the spawn. | −10¹⁰ to 10¹⁰, or `null` |
+| 4 | `time_ms`: the input's own timestamp, in milliseconds since the attempt's spawn, three decimals. `null` when the input did not reach the game through its input queue, or when its timestamp is earlier than one second before the spawn or later than a day after it. | −10¹⁰ to 10¹⁰, or `null` |
 | 5, 6 | `x`, `y`: where the input's player was, three decimals. | −10¹² to 10¹² |
 | 7 | `pct`: the game's percent, five decimals. | 0 to 100 |
 | 8 | `song_ms`: where the level's song stands at this point of the level, one decimal. It is the level's own time plus the song offset of the level's settings, so it is the same in every mode, whether or not music plays. | −10¹⁰ to 10¹⁰ |
 | 9 | `speed`: how fast x was advancing, in units per second of real time, two decimals. 0 when not known. | 0 to 10⁷ |
 
-A line is skipped when `type` is not `clicks`, `v` is not `1`, `attempt` is missing or empty, `clicks` is not an array of at most 20,000 arrays, or any click has another length, a value of the wrong JSON type, or a value outside its range. The writer brings a value read from the game into its range before writing: a value that is not a number becomes 0, and a timestamp outside its range becomes `null`.
+A line is skipped when `type` is not `clicks`, `v` is not `1`, `attempt` is missing or empty, `clicks` is not an array of at most 20,000 arrays, `truncated` is there and is not a boolean, or any click has another length, a value of the wrong JSON type, or a value outside its range. The writer brings a value read from the game into its range before writing: a value that is not a number becomes 0, and a timestamp outside its range becomes `null`.
 
 A click track whose attempt is not in the attempt log is ignored. The attempt record is written first, so a crash between the two writes leaves an attempt without a track, which click statistics leave out.
 
@@ -145,7 +145,7 @@ A click track whose attempt is not in the attempt log is ignored. The attempt re
 | `clicks` | How many clicks the lab moved together to find the timing: 1 for a click on its own. |
 | `time_ms` | When the lab found it, milliseconds since the Unix epoch. |
 
-A new timing replaces an earlier one of the same input whose `baseline_x` is within 10 units. The timings can be found again by running the lab, so a file that cannot be read, or is not an object with `v` equal to `1` and an array `timings`, is read as empty and replaced by the next save. An entry that lacks a field or holds a value of the wrong type is left out.
+A new timing replaces an earlier one of the same input whose `baseline_x` is within 10 units. The timings can be found again by running the lab, so a file that cannot be read, or is not an object with `v` equal to `1` and an array `timings`, is read as empty and replaced by the next save. An entry is left out when it lacks a field, holds a value of the wrong type or a number that is not finite, names a button other than 1 to 3 or a player other than 1 or 2, has `low_x` above `high_x`, or has `clicks` outside 1 to 1,000. Engram refuses to store a timing it would leave out when reading.
 
 ## The opt-in file
 

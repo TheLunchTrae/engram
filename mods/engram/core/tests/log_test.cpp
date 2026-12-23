@@ -89,6 +89,22 @@ TEST_CASE("an attempt record without an ID or a playback mark is the player's ow
     CHECK(log.attempts[0].counted(false));
 }
 
+TEST_CASE("an attempt's ID and playback mark are written only when it has them") {
+    Attempt plain;
+    plain.outcome = Outcome::Died;
+    Attempt marked = plain;
+    marked.id = "1766473200000-7";
+    marked.playback = true;
+
+    const std::string without = encodeLine(plain);
+    const std::string with = encodeLine(marked);
+
+    CHECK(without.find("\"id\"") == std::string::npos);
+    CHECK(without.find("\"playback\"") == std::string::npos);
+    CHECK(with.find("\"id\":\"1766473200000-7\"") != std::string::npos);
+    CHECK(with.find("\"playback\":true") != std::string::npos);
+}
+
 TEST_CASE("imported records keep their source and have no position") {
     Attempt attempt = test::run(50, 63, Outcome::Died, 1000);
     attempt.source = Source::DeathTracker;

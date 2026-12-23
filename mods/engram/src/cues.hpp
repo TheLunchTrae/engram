@@ -7,6 +7,7 @@
 
 #include <engram/cues.hpp>
 
+#include <array>
 #include <cstddef>
 #include <vector>
 
@@ -24,6 +25,8 @@ public:
 
     // Plays the tick `delaySeconds` from now at `volume` from 0 to 1.
     void play(double delaySeconds, float volume);
+    // Takes back every tick that was handed to the mixer and has not ended.
+    void stop();
     void release();
 
 private:
@@ -31,6 +34,10 @@ private:
     // the game has replaced the mixer, the sound is gone with it.
     FMOD::System* m_system = nullptr;
     FMOD::Sound* m_sound = nullptr;
+    // The ticks handed to the mixer last. A tick is 20 ms long and is handed
+    // over a fraction of a second ahead, so few are out at a time.
+    std::array<FMOD::Channel*, 8> m_pending{};
+    std::size_t m_nextPending = 0;
 };
 
 // The cue helper's part in the level: a thin line where each cue's click
@@ -48,7 +55,10 @@ public:
     // One frame of the attempt: `x` is the player's position and `speed`
     // how fast it advances, in units a second, 0 when not known.
     void update(double x, double speed);
-    // Hides every marker and forgets the cues.
+    // No tick sounds for the rest of the attempt, one already handed to the
+    // mixer included. The markers stay.
+    void silence();
+    // Hides every marker, forgets the cues and takes back pending ticks.
     void clear();
 
 private:

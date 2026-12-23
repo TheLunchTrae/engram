@@ -103,7 +103,8 @@ class $modify(EngramPlayLayer, PlayLayer) {
     // act until the next spawn, which makes this the time to bring the
     // label's guidance up to date, however long the log.
     void refreshGuidanceWhileIdle(Tracker& tracker) {
-        if (this->labelWanted()) tracker.refreshWhileIdle();
+        const bool cuesWanted = tracker.tracking() && m_isPracticeMode && readCueSettings().any();
+        if (this->labelWanted() || cuesWanted) tracker.refreshWhileIdle();
     }
 
     // Ends the attempt in progress where the player is: a restart, a
@@ -173,15 +174,10 @@ class $modify(EngramPlayLayer, PlayLayer) {
         }
 
         const Guidance& guidance = tracker->guidanceForLabel();
-        std::vector<Cue> shown;
-        for (const Cue& cue : guidance.cues) {
-            if (cue.section < 0 || cue.section >= guidance.analysis.sectionCount()) continue;
-            const Tally& recent = guidance.analysis.sections[static_cast<std::size_t>(cue.section)].rolling;
-            const double share = cueShare(recent.rate(), guidance.config);
-            if (cueShown(static_cast<int>(fields.spawns), share)) shown.push_back(cue);
-        }
-        std::sort(shown.begin(), shown.end(), [](const Cue& a, const Cue& b) { return a.x < b.x; });
-        fields.cues.begin(this, std::move(shown), settings);
+        fields.cues.begin(
+            this, cuesForAttempt(guidance.cues, guidance.analysis, guidance.config, static_cast<int>(fields.spawns)),
+            settings
+        );
     }
 
     // An input the game is applying. `stamp` is the input's own timestamp
@@ -196,12 +192,7 @@ class $modify(EngramPlayLayer, PlayLayer) {
         Click click;
         click.kind = {down, button, isPlayer1 ? 1 : 2};
         click.step = m_gameState.m_currentProgress;
-        if (stamp) {
-            // A timestamp that is not near this attempt comes from another
-            // clock than the one read at the spawn, and says nothing.
-            const double ms = (*stamp - fields.spawnClock) * 1000.0;
-            if (ms > -1000.0 && ms < 86'400'000.0) click.timeMs = ms;
-        }
+        if (stamp) click.timeMs = sinceSpawnMs(*stamp, fields.spawnClock);
         click.x = player->getPositionX();
         click.y = player->getPositionY();
         click.pct = this->where().pct;
@@ -234,6 +225,8 @@ class $modify(EngramPlayLayer, PlayLayer) {
                 tracker->died(before);
                 this->refreshGuidanceWhileIdle(*tracker);
             }
+            // A tick for a click the player never reached does not sound.
+            fields.cues.silence();
             return;
         }
         // The player was hit and lived. The game does that to itself once at
@@ -385,30 +378,8 @@ namespace {
 
 // The inputs the game is about to apply, noted on the way into
 // processQueuedButtons so that each one can be given its timestamp when the
-// game hands it to handleButton. A fixed array: this runs every step.
-struct QueuedInput {
-    PlayerButton button = PlayerButton::Jump;
-    bool push = false;
-    bool player2 = false;
-    double timestamp = 0;
-    bool taken = false;
-};
-
-std::array<QueuedInput, 32> s_queued{};
-std::size_t s_queuedCount = 0;
-
-std::optional<double> takeTimestamp(bool down, int button, bool isPlayer1) {
-    for (std::size_t i = 0; i < s_queuedCount; ++i) {
-        QueuedInput& input = s_queued[i];
-        if (input.taken || input.push != down || static_cast<int>(input.button) != button
-            || input.player2 == isPlayer1) {
-            continue;
-        }
-        input.taken = true;
-        return input.timestamp;
-    }
-    return std::nullopt;
-}
+// game hands it to handleButton.
+QueuedStamps s_queued;
 
 } // namespace
 
@@ -424,14 +395,15 @@ class $modify(EngramBaseGameLayer, GJBaseGameLayer) {
     void processQueuedButtons(float dt, bool clearInputQueue) {
         auto* tracker = Tracker::active();
         if (tracker && tracker->loggingClicks() && !m_queuedButtons.empty() && this->isPlayLayer()) {
-            s_queuedCount = std::min(m_queuedButtons.size(), s_queued.size());
-            for (std::size_t i = 0; i < s_queuedCount; ++i) {
-                const PlayerButtonCommand& command = m_queuedButtons[i];
-                s_queued[i] = {command.m_button, command.m_isPush, command.m_isPlayer2, command.m_timestamp, false};
+            for (const PlayerButtonCommand& command : m_queuedButtons) {
+                s_queued.add(
+                    {command.m_isPush, static_cast<int>(command.m_button), command.m_isPlayer2 ? 2 : 1},
+                    command.m_timestamp
+                );
             }
         }
         GJBaseGameLayer::processQueuedButtons(dt, clearInputQueue);
-        s_queuedCount = 0;
+        s_queued.clear();
     }
 
     void handleButton(bool down, int button, bool isPlayer1) {
@@ -439,7 +411,7 @@ class $modify(EngramBaseGameLayer, GJBaseGameLayer) {
         // player was when the input arrived.
         if (this->isPlayLayer()) {
             static_cast<EngramPlayLayer*>(PlayLayer::get())->recordClick(
-                down, button, isPlayer1, takeTimestamp(down, button, isPlayer1)
+                down, button, isPlayer1, s_queued.take({down, button, isPlayer1 ? 1 : 2})
             );
         }
         GJBaseGameLayer::handleButton(down, button, isPlayer1);

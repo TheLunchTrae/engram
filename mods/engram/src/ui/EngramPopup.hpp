@@ -5,10 +5,14 @@
 #include <Geode/Geode.hpp>
 #include <Geode/ui/Popup.hpp>
 
+#include <engram/clicks.hpp>
+#include <engram/cues.hpp>
 #include <engram/export.hpp>
+#include <engram/log.hpp>
 #include <engram/types.hpp>
 
 #include <functional>
+#include <optional>
 #include <vector>
 
 namespace engram::gd {
@@ -28,6 +32,20 @@ protected:
     bool init(GJGameLevel* level, std::function<void()> onTrackingChanged);
 
 private:
+    // A level's records as its files hold them.
+    struct StoredRecords {
+        LevelLog log;
+        ClickLog clicks;
+        LabTimings lab;
+    };
+
+    // The records of the tracked level: the tracker's while the level is
+    // being played, and otherwise the files', read once and kept until
+    // something the panel does changes them. Nothing when the attempt log
+    // cannot be read, which while playing means the tracker could not open
+    // it and is logging nothing.
+    std::optional<LevelRecords> currentRecords();
+
     // Throws away everything below the title and builds it again from the
     // level's current state.
     void rebuild();
@@ -56,6 +74,7 @@ private:
     std::function<void()> m_onTrackingChanged;
     LevelRef m_ref;
     bool m_showClicks = false;
+    std::optional<StoredRecords> m_stored;
     std::vector<geode::Ref<cocos2d::CCNode>> m_built;
 };
 

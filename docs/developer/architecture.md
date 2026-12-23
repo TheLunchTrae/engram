@@ -173,7 +173,7 @@ A click records:
 | --- | --- |
 | Button, direction, player | The arguments of `handleButton`. |
 | Step | `m_gameState.m_currentProgress`, the game's step counter. `m_step` of the queued command stays 0. |
-| Timestamp | The command's `m_timestamp` minus the input clock at the spawn. Geode stamps inputs with `geode::utils::getInputTimestamp()`, which is the performance counter in seconds (`loader/src/platform/windows/util.cpp`, Geode SDK 6.1.0), and Engram reads the same clock when the attempt spawns. A result that is not within a day of the spawn is dropped. |
+| Timestamp | The command's `m_timestamp` minus the input clock at the spawn. Geode stamps inputs with `geode::utils::getInputTimestamp()`, which is the performance counter in seconds (`loader/src/platform/windows/util.cpp`, Geode SDK 6.1.0), and Engram reads the same clock when the attempt spawns. A result earlier than one second before the spawn, or later than a day after it, comes from another clock and is dropped. |
 | x, y | The position of the player the input is for. |
 | Percent | `getCurrentPercent()`. |
 | Song time | `m_gameState.m_levelTime` plus the level settings' `m_songOffset`. It is where the song stands at this point of the level, in every mode and with the music off. A time warp trigger moves the level's time and not the song, so past one the value drifts from what is heard. |
@@ -210,16 +210,18 @@ Engram logs what the game applied: the step counter at that moment, the position
 
 **Per click of a pattern**, over the passes: the range of x it survived in, the median as the centre of the surviving timings, and the median percent, song time and x speed. Over every run that reached the click on the pattern, passes and deaths: the median as the typical timing, and the median distance from it, scaled by 1.4826 to read as a standard deviation, as the spread. The bias is typical minus centre: negative is early.
 
-**Deaths.** A death is read against each pattern, input by input, and belongs to the pattern it follows the longest; the most used pattern wins a tie. The first input that leaves the pattern decides:
+**Deaths.** A death is read against each pattern, input by input, and belongs to the pattern it follows the longest. Of patterns it follows equally long, one that it never leaves comes before one that it leaves, and then the most used comes first. The first input that leaves the pattern decides:
 
 | What the input is | Verdict |
 | --- | --- |
-| The click that is due, before its range | Early. If it is nearer the previous click's centre than its own, it is an extra input instead. |
+| The click that is due, before its range | Early. If the player makes another input before the range begins, it is an extra input instead, as in an extra tap inside a hold. |
 | The click that is due, after its range | Late. If it is nearer the centre of the pattern's next click of the same kind, the due click is missing instead: with one button, presses and releases alternate, so a click that was left out shows as its kind arriving where the next one belongs. |
 | Another kind of input | Extra, or the due click is missing when the input is the pattern's next click and sits nearer that one's centre. |
 | An input after the pattern's last click | Extra, on the last click. |
 
 When no input leaves the pattern, the death is put down to a missing click if the run ended past the range of the next click that was due, and otherwise to the last input before the death, as in range. A death before any input, with no click overdue, is put down to no click. A click's share of deaths is its deaths over all of the section's deaths that have a click track.
+
+A click that passes make in two patterns has a row in each, and each pattern counts only the deaths that follow it. A section the player both starts in and runs into with a button held is the common case: the runs that come in holding begin with a release, the others with a press, and the two are different patterns. The click's deaths are then split between the two rows, and either share can stay under the killer threshold.
 
 **Killer clicks.** A click is a killer click when its share is at least `killerShare` and it has at least `killerMinDeaths` deaths. The panel ranks every click with a death, most deaths first.
 
@@ -229,10 +231,10 @@ When no input leaves the pattern, the death is put down to a missing click if th
 
 The cue helper exists in practice mode on a tracked level, and nowhere else. `planCues` (core) gives one cue per killer click of each ready section's most used pattern. A cue stands at the newest lab timing whose baseline lies in the click's surviving range, and otherwise at the centre of the player's own surviving timings.
 
-At each spawn in practice mode the play layer picks the cues of the attempt. A section's cues show on a share of attempts: all of them while the section's rolling pass rate is at most `cueFadeFrom`, none from `cueFadeTo`, and a share that falls in a straight line between. `cueShown` spreads the attempts with cues evenly by the spawn's number.
+At each spawn in practice mode the play layer asks `cuesForAttempt` (core) for the cues of the attempt. A section's cues show on a share of attempts: all of them while the section's rolling pass rate is at most `cueFadeFrom`, none from `cueFadeTo`, and a share that falls in a straight line between. `cueShown` spreads the attempts with cues evenly by the spawn's number.
 
 - **Marker.** A `CCLayerColor` one unit wide on the play layer's `m_objectLayer`, at the cue's x, white for a press and orange for a release. Markers are made the first time a cue shows and reused.
-- **Tick.** A 20 ms sine burst that Engram synthesises. Each frame the helper works out when the player reaches the next cue from the distance and the x speed. When that is at most 0.1 seconds away it hands the tick to the game's FMOD system: the channel starts paused, gets its start on the mixer's sample clock with `setDelay`, and is released, so the tick starts on that sample at any frame rate. The settings move the tick against the click and set its volume.
+- **Tick.** A 20 ms sine burst that Engram synthesises. Each frame the helper works out when the player reaches the next cue from the distance and the x speed, and `tickDelay` (core) says whether to hand the tick over and with what delay. It goes to the game's FMOD system once the player is at most 0.1 seconds away, or that much sooner when **Tick offset** moves the tick earlier; an offset that moves it later is added to the delay. The channel starts paused, gets its start on the mixer's sample clock with `setDelay`, and is let go, so the tick starts on that sample at any frame rate. A tick that was handed over and has not sounded is taken back when the player dies, at the next spawn, and when the cues are cleared.
 
 `postUpdate` clears the cues on the first frame where the level is not both tracked and in practice mode. Nothing of the cue helper is created in normal mode.
 
@@ -244,7 +246,7 @@ At each spawn in practice mode the play layer picks the cues of the attempt. A s
 | --- | --- | --- |
 | `version` | out | The interface version Engram was built with. |
 | `clickAnalysis` | out | The level's sections with their click patterns, killer clicks and chains. |
-| `attemptClicks` | out | The click track of the attempt in progress. |
+| `attemptClicks` | out | The click track of the attempt in progress, or of the attempt that ended last when none is. |
 | `markPlayback` | in | Marks the attempt in progress as a playback attempt. |
 | `submitTimings` | in | Timings the lab found. Engram stores them in `lab.json` and plans its cues with them. |
 

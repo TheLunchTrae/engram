@@ -22,11 +22,6 @@ constexpr int kMarkerZ = 10000;         // above the level's objects
 constexpr ccColor4B kPressColor = {255, 255, 255, 150};
 constexpr ccColor4B kReleaseColor = {255, 170, 70, 150};
 
-// How far ahead of its moment a tick is handed to the mixer. Longer than a
-// frame at any frame rate worth playing at, and short enough that the speed
-// measured now still holds.
-constexpr double kTickHorizon = 0.1;
-
 constexpr int kTickRate = 48000;
 constexpr int kTickSamples = kTickRate * 20 / 1000;
 
@@ -82,9 +77,23 @@ void TickSound::play(double delaySeconds, float volume) {
     }
     channel->setVolume(std::clamp(volume, 0.f, 1.f));
     channel->setPaused(false);
+    m_pending[m_nextPending] = channel;
+    m_nextPending = (m_nextPending + 1) % m_pending.size();
+}
+
+void TickSound::stop() {
+    auto* engine = FMODAudioEngine::get();
+    const bool sameMixer = engine && engine->m_system == m_system;
+    for (FMOD::Channel*& channel : m_pending) {
+        // A channel is a handle: stopping one whose tick has ended, or that
+        // the mixer gave to another sound since, is refused and does nothing.
+        if (channel && sameMixer) channel->stop();
+        channel = nullptr;
+    }
 }
 
 void TickSound::release() {
+    this->stop();
     auto* engine = FMODAudioEngine::get();
     // Released only on the mixer that made it.
     if (m_sound && engine && engine->m_system == m_system) m_sound->release();
@@ -93,6 +102,7 @@ void TickSound::release() {
 }
 
 void CueHelper::begin(GJBaseGameLayer* layer, std::vector<Cue> cues, const CueSettings& settings) {
+    m_tick.stop();
     m_cues = std::move(cues);
     m_settings = settings;
     m_nextTick = 0;
@@ -128,15 +138,20 @@ void CueHelper::update(double x, double speed) {
             ++m_nextTick;
             continue;
         }
-        if (!(speed > 0)) return;
-        const double due = distance / speed + m_settings.tickOffsetSeconds;
-        if (due > kTickHorizon) return;
-        m_tick.play(std::max(0.0, due), m_settings.tickVolume);
+        const auto delay = tickDelay(distance, speed, m_settings.tickOffsetSeconds);
+        if (!delay) return;
+        m_tick.play(*delay, m_settings.tickVolume);
         ++m_nextTick;
     }
 }
 
+void CueHelper::silence() {
+    m_tick.stop();
+    m_nextTick = m_cues.size();
+}
+
 void CueHelper::clear() {
+    m_tick.stop();
     m_cues.clear();
     m_nextTick = 0;
     for (auto& marker : m_markers) marker->setVisible(false);

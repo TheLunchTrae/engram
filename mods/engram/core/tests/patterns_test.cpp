@@ -188,14 +188,16 @@ TEST_CASE("a death past where a click ever survived, without the click, counts i
     CHECK(missed.clicks[1].deaths.total() == 0);
 }
 
-TEST_CASE("an early input nearer the click before it is an extra input, not the next click early") {
-    ClickScene nearOwn = threeTaps();
-    nearOwn.death(250, {press(104), release(134), press(190)});
-    ClickScene nearPrevious = threeTaps();
-    nearPrevious.death(250, {press(104), release(134), press(140)});
+TEST_CASE("an early input followed by another before the click's place is an extra input, not the click early") {
+    // The third click, a press, survived from 200 to 208. Both deaths press
+    // at 140; only the second lets go again before 200.
+    ClickScene alone = threeTaps();
+    alone.death(250, {press(104), release(134), press(140)});
+    ClickScene tapped = threeTaps();
+    tapped.death(250, {press(104), release(134), press(140), release(150)});
 
-    const ClickStat early = analyzeScene(nearOwn).sections[0].patterns[0].clicks[2];
-    const ClickStat extra = analyzeScene(nearPrevious).sections[0].patterns[0].clicks[2];
+    const ClickStat early = analyzeScene(alone).sections[0].patterns[0].clicks[2];
+    const ClickStat extra = analyzeScene(tapped).sections[0].patterns[0].clicks[2];
 
     CHECK(early.deaths.early == 1);
     CHECK(early.deaths.extra == 0);
@@ -422,12 +424,42 @@ TEST_CASE("only the player's own counted runs with a whole click track make clic
     CHECK(analyzeScene(scene, counting).sections[0].passes == counted + 1);
 }
 
-TEST_CASE("a section where x runs backwards has no click statistics") {
+TEST_CASE("a section where x runs backwards in half of its passes or more has no click statistics") {
+    ClickScene half;
+    half.pass({press(100), release(200)}, 4);
+    half.pass({press(300), release(200)}, 4);
+    ClickScene fewer = half;
+    fewer.pass({press(100), release(200)});
+
+    const SectionClicks backwards = analyzeScene(half).sections[0];
+
+    CHECK(backwards.state == ClickState::Backwards);
+    CHECK(backwards.patterns.empty());
+    CHECK(analyzeScene(fewer).sections[0].state == ClickState::Ready);
+}
+
+TEST_CASE("a death that follows two patterns equally far goes to the one it does not leave, then to the most used") {
+    // The most used pattern has a third click that survived up to 308. The
+    // other one ends after its release.
     ClickScene scene;
-    scene.pass({press(300), release(200)}, 5);
+    scene.pass({press(100), release(130), press(300)}, 3);
+    scene.pass({press(104), release(134), press(308)}, 2);
+    scene.pass({press(102), release(132)}, 3);
+    // Past 308 without the third click: the longer pattern is left, the
+    // shorter one is not.
+    ClickScene past = scene;
+    past.death(350, {press(102), release(132)});
+    // Before the third click is overdue, neither pattern is left.
+    ClickScene before = scene;
+    before.death(200, {press(102), release(132)});
 
-    const SectionClicks section = analyzeScene(scene).sections[0];
+    const SectionClicks left = analyzeScene(past).sections[0];
+    const SectionClicks kept = analyzeScene(before).sections[0];
 
-    CHECK(section.state == ClickState::Backwards);
-    CHECK(section.patterns.empty());
+    REQUIRE(left.patterns.size() == 2);
+    REQUIRE(left.patterns[0].clicks.size() == 3);
+    CHECK(left.patterns[0].deaths == 0);
+    CHECK(left.patterns[1].deaths == 1);
+    CHECK(kept.patterns[0].deaths == 1);
+    CHECK(kept.patterns[1].deaths == 0);
 }

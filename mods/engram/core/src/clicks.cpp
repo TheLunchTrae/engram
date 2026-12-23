@@ -106,6 +106,27 @@ Click storable(Click click) {
     return click;
 }
 
+void QueuedStamps::add(ClickKind kind, double seconds) {
+    if (m_count == m_stamps.size()) return;
+    m_stamps[m_count++] = {kind, seconds, false};
+}
+
+std::optional<double> QueuedStamps::take(ClickKind kind) {
+    for (std::size_t i = 0; i < m_count; ++i) {
+        Stamp& stamp = m_stamps[i];
+        if (stamp.taken || stamp.kind != kind) continue;
+        stamp.taken = true;
+        return stamp.seconds;
+    }
+    return std::nullopt;
+}
+
+std::optional<double> sinceSpawnMs(double stampSeconds, double spawnSeconds) {
+    const double ms = (stampSeconds - spawnSeconds) * 1000.0;
+    if (ms > -1000.0 && ms < 86'400'000.0) return ms;
+    return std::nullopt;
+}
+
 std::string encodeLine(const ClickTrack& track) {
     Json rows = Json::array();
     for (const Click& click : track.clicks) {

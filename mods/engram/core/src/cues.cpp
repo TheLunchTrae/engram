@@ -23,10 +23,13 @@ constexpr double kSameClickDistance = 10.0;
 // rounding.
 constexpr double kBaselineSlack = 1.0;
 
+// More clicks than any sweep moves together.
+constexpr int kMaxTimingClicks = 1000;
+
 bool usable(const LabTiming& timing) {
     return std::isfinite(timing.baselineX) && std::isfinite(timing.x) && std::isfinite(timing.lowX)
         && std::isfinite(timing.highX) && timing.lowX <= timing.highX && timing.clicks >= 1
-        && timing.kind.button >= 1 && timing.kind.button <= 3 && timing.kind.player >= 1 && timing.kind.player <= 2;
+        && timing.clicks <= kMaxTimingClicks && timing.kind.button >= 1 && timing.kind.button <= 3 && timing.kind.player >= 1 && timing.kind.player <= 2;
 }
 
 bool readTiming(const Json& json, LabTiming& out) {
@@ -55,7 +58,8 @@ bool readTiming(const Json& json, LabTiming& out) {
         || !number("x", out.x) || !number("low_x", out.lowX) || !number("high_x", out.highX)) {
         return false;
     }
-    if (button < 1 || button > 3 || player < 1 || player > 2 || clicks < 1 || clicks > 1000) return false;
+    // In range before they are narrowed; `usable` holds the rules.
+    if (button < 1 || button > 3 || player < 1 || player > 2 || clicks < 1 || clicks > kMaxTimingClicks) return false;
     out.kind = {push->get<bool>(), static_cast<int>(button), static_cast<int>(player)};
     out.clicks = static_cast<int>(clicks);
     return usable(out);
@@ -121,10 +125,12 @@ std::vector<Cue> planCues(const ClickAnalysis& clicks, const std::vector<LabTimi
     std::vector<Cue> cues;
     for (const SectionClicks& section : clicks.sections) {
         if (section.state != ClickState::Ready) continue;
-        for (const ClickStat& click : section.patterns.front().clicks) {
+        const std::vector<ClickStat>& pattern = section.patterns.front().clicks;
+        for (std::size_t i = 0; i < pattern.size(); ++i) {
+            const ClickStat& click = pattern[i];
             if (!click.killer) continue;
 
-            Cue cue{section.section, click.kind, click.centreX, false};
+            Cue cue{section.section, static_cast<int>(i), click.kind, click.centreX, false};
             const LabTiming* newest = nullptr;
             for (const LabTiming& timing : timings) {
                 if (timing.kind != click.kind || timing.baselineX < click.lowX - kBaselineSlack
@@ -153,6 +159,28 @@ bool cueShown(int attempt, double share) {
     if (attempt < 0 || !(share > 0)) return false;
     share = std::min(share, 1.0);
     return std::floor((attempt + 1) * share) > std::floor(attempt * share);
+}
+
+std::vector<Cue> cuesForAttempt(
+    const std::vector<Cue>& cues, const Analysis& analysis, const Config& config, int attempt
+) {
+    std::vector<Cue> shown;
+    for (const Cue& cue : cues) {
+        if (cue.section < 0 || cue.section >= analysis.sectionCount()) continue;
+        const Tally& recent = analysis.sections[static_cast<std::size_t>(cue.section)].rolling;
+        if (cueShown(attempt, cueShare(recent.rate(), config))) shown.push_back(cue);
+    }
+    std::sort(shown.begin(), shown.end(), [](const Cue& a, const Cue& b) { return a.x < b.x; });
+    return shown;
+}
+
+std::optional<double> tickDelay(double distance, double speed, double offsetSeconds) {
+    if (!(distance >= 0) || !(speed > 0)) return std::nullopt;
+    const double arrival = distance / speed;
+    // A tick moved earlier is handed over that much sooner. One moved later
+    // still goes once the player is the horizon away, with the rest as delay.
+    if (arrival + std::min(0.0, offsetSeconds) > kTickHorizon) return std::nullopt;
+    return std::max(0.0, arrival + offsetSeconds);
 }
 
 } // namespace engram

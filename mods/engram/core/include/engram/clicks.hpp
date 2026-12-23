@@ -2,7 +2,9 @@
 
 #include "engram/log.hpp"
 
+#include <array>
 #include <compare>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -49,6 +51,35 @@ struct Click {
 // that is not a number becomes 0, one outside its range moves to the nearest
 // end, and a timestamp outside its range is dropped.
 Click storable(Click click);
+
+// The timestamps of the inputs the game is about to apply, kept so that each
+// input can be given its own when the game applies it. Fixed in size: it is
+// filled on every step.
+class QueuedStamps {
+public:
+    void clear() { m_count = 0; }
+    // In the order of the game's queue. An input past the capacity is left
+    // out and gets no timestamp.
+    void add(ClickKind kind, double seconds);
+    // The timestamp of the earliest queued input of this kind that was not
+    // taken yet, which is the one the game applies first.
+    std::optional<double> take(ClickKind kind);
+
+private:
+    struct Stamp {
+        ClickKind kind;
+        double seconds = 0;
+        bool taken = false;
+    };
+    std::array<Stamp, 32> m_stamps{};
+    std::size_t m_count = 0;
+};
+
+// An input's timestamp as milliseconds since its attempt's spawn, both read
+// on the same clock in seconds. Nothing for a timestamp from more than a
+// second before the spawn or more than a day after it: it comes from another
+// clock than the one read at the spawn, and says nothing.
+std::optional<double> sinceSpawnMs(double stampSeconds, double spawnSeconds);
 
 // Every input of one attempt, in the order the game applied them.
 struct ClickTrack {

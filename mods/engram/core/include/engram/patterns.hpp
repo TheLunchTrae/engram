@@ -24,8 +24,6 @@ enum class DeathCause {
     InRange,    // nothing was out of range and this was the last input
 };
 
-std::string_view nameOf(DeathCause cause);
-
 struct DeathTally {
     int early = 0;
     int late = 0;

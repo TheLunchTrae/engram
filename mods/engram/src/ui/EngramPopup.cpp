@@ -66,40 +66,6 @@ Tracker* trackerFor(const LevelRef& ref) {
     return tracker && tracker->level().key == ref.key ? tracker : nullptr;
 }
 
-// A level's records read from its files.
-struct StoredRecords {
-    LevelLog log;
-    ClickLog clicks;
-    LabTimings lab;
-};
-
-// The records of a tracked level: the tracker's while the level is being
-// played, the files otherwise, read into `storage`. Nothing when the attempt
-// log cannot be read, which while playing means the tracker could not open
-// it and is logging nothing.
-std::optional<LevelRecords> currentRecords(const LevelRef& ref, std::optional<StoredRecords>& storage) {
-    if (auto* tracker = trackerFor(ref)) {
-        if (!tracker->tracking()) return std::nullopt;
-        return tracker->records();
-    }
-    auto log = readLogFile(logPath(ref));
-    if (!log) {
-        log::error("Could not read the attempt log of level {}", ref.key);
-        return std::nullopt;
-    }
-    storage.emplace();
-    storage->log = std::move(*log);
-    // Without its click log a level has no click statistics; the rest of the
-    // panel does not depend on them.
-    if (auto clicks = readClickLogFile(clickLogPath(ref))) {
-        storage->clicks = std::move(*clicks);
-    } else {
-        log::error("Could not read the click log of level {}", ref.key);
-    }
-    storage->lab = LabTimings::load(labTimingsPath(ref));
-    return LevelRecords{storage->log, storage->clicks, storage->lab.all()};
-}
-
 // Click statistics are part of practice: while a level is being played in
 // normal mode the panel does not offer them.
 bool clicksOffered() {
@@ -192,6 +158,32 @@ void EngramPopup::rebuildLater() {
     Loader::get()->queueInMainThread([self = Ref(this)] { self->rebuild(); });
 }
 
+std::optional<LevelRecords> EngramPopup::currentRecords() {
+    if (auto* tracker = trackerFor(m_ref)) {
+        if (!tracker->tracking()) return std::nullopt;
+        return tracker->records();
+    }
+    if (!m_stored) {
+        auto log = readLogFile(logPath(m_ref));
+        if (!log) {
+            log::error("Could not read the attempt log of level {}", m_ref.key);
+            return std::nullopt;
+        }
+        StoredRecords stored;
+        stored.log = std::move(*log);
+        // Without its click log a level has no click statistics; the rest of
+        // the panel does not depend on them.
+        if (auto clicks = readClickLogFile(clickLogPath(m_ref))) {
+            stored.clicks = std::move(*clicks);
+        } else {
+            log::error("Could not read the click log of level {}", m_ref.key);
+        }
+        stored.lab = LabTimings::load(labTimingsPath(m_ref));
+        m_stored = std::move(stored);
+    }
+    return LevelRecords{m_stored->log, m_stored->clicks, m_stored->lab.all()};
+}
+
 void EngramPopup::rebuild() {
     for (auto& node : m_built) node->removeFromParent();
     m_built.clear();
@@ -210,12 +202,11 @@ void EngramPopup::rebuild() {
     toggleLabel->setAnchorPoint({0.f, 0.5f});
     this->place(toggleLabel, {kMargin + 34.f, rowY});
 
-    std::optional<StoredRecords> storage;
     if (!tracked) {
         this->buildNote(
             "Tracking is off for this level.\nEngram logs nothing and shows nothing while you play it."
         );
-    } else if (const auto records = currentRecords(m_ref, storage)) {
+    } else if (const auto records = this->currentRecords()) {
         this->buildOn(*records, trackerFor(m_ref));
     } else {
         this->buildNote(
@@ -296,10 +287,14 @@ void EngramPopup::buildOn(const LevelRecords& records, Tracker* tracker) {
     // gone wrong does not hide attempts without anyone noticing.
     int live = 0;
     int flagged = 0;
+    int replays = 0;
     std::int64_t imported = 0;
     for (const auto& attempt : log.attempts) {
         if (attempt.imported()) {
             ++imported;
+        } else if (attempt.playback) {
+            // The lab's attempts, not the player's.
+            ++replays;
         } else {
             ++live;
             if (attempt.flagged()) ++flagged;
@@ -317,6 +312,7 @@ void EngramPopup::buildOn(const LevelRecords& records, Tracker* tracker) {
         );
     }
     if (imported > 0) totals += fmt::format("    {} imported {}", imported, imported == 1 ? "run" : "runs");
+    if (replays > 0) totals += fmt::format("    {} lab {}", replays, replays == 1 ? "replay" : "replays");
     // Attempts the log refused since it was opened. They are in no statistic.
     const int lost = tracker ? tracker->lostAttempts() : 0;
     if (lost > 0) totals += fmt::format("    {} not saved", lost);
@@ -546,8 +542,7 @@ void EngramPopup::buildClickList(const Guidance& guidance) {
             detail += fmt::format("    chain of clicks {} to {}", chain.first + 1, chain.last + 1);
         }
         for (const Cue& cue : guidance.cues) {
-            if (ref.pattern == 0 && cue.section == ref.section && cue.fromLab && cue.kind == click.kind
-                && cue.x >= click.lowX - 30.0 && cue.x <= click.highX + 30.0) {
+            if (ref.pattern == 0 && cue.section == ref.section && cue.click == ref.click && cue.fromLab) {
                 detail += "    cue from the lab";
                 break;
             }
@@ -589,8 +584,7 @@ void EngramPopup::onCycleSchedule(int step) {
 }
 
 void EngramPopup::onImport() {
-    std::optional<StoredRecords> storage;
-    const auto records = currentRecords(m_ref, storage);
+    const auto records = this->currentRecords();
     const HistorySource history = findHistory(m_level, records ? records->log : LevelLog{});
     const std::string body = history.source == Source::DeathTracker
         ? "Import this level's history from <cy>Death Tracker</c>?\n"
@@ -604,6 +598,8 @@ void EngramPopup::onImport() {
         [self = Ref(this)](FLAlertLayer*, bool confirmed) {
             if (!confirmed) return;
             const std::string message = importHistory(self->m_level, self->m_ref);
+            // The import wrote to the attempt log.
+            self->m_stored.reset();
             FLAlertLayer::create("Import history", message, "OK")->show();
             self->rebuildLater();
         }
@@ -611,8 +607,7 @@ void EngramPopup::onImport() {
 }
 
 void EngramPopup::onExport(bool sessionOnly) {
-    std::optional<StoredRecords> storage;
-    const auto records = currentRecords(m_ref, storage);
+    const auto records = this->currentRecords();
     if (!records) {
         Notification::create("The log could not be read", NotificationIcon::Error)->show();
         return;
