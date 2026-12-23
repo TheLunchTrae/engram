@@ -4,8 +4,8 @@ The repository is a workspace of Geode mods, each in its own directory under `mo
 
 ## Pages
 
-- [Architecture](architecture.md): Engram's two layers, its hooks, and how anchors, statistics, mastery and schedules are computed.
-- [Formats](formats.md): the attempt log, the opt-in file, the export schema, and the history formats the importers read.
+- [Architecture](architecture.md): Engram's two layers, its hooks, how anchors, statistics, mastery, schedules, click statistics and cues are computed, and the interface for other mods.
+- [Formats](formats.md): the attempt log, the click log, the opt-in file, the lab timings file, the export schema, and the history formats the importers read.
 - [The lab](lab.md): how a run is recorded and replayed, how sweeps find a click's window, and when the lab may play an input back.
 - [The installer](installer.md): the catalog, the releases it reads, and how a package is checked and installed.
 - [In-game checks](in-game-checks.md): what a person verifies in the game on Windows.
@@ -65,7 +65,7 @@ Run these in the repository root:
 - On Windows: `geode build`.
 - On Linux, cross-compiling: `geode build -p windows`.
 
-Both build every mod and write each package into `mods/<mod>/` under the build directory: `thelunchtrae.engram.geode` and `thelunchtrae.engram-installer.geode`. On Windows the Geode CLI also installs them into the game.
+Both build every mod and write each package into `mods/<mod>/` under the build directory: `thelunchtrae.engram.geode`, `thelunchtrae.engram-lab.geode` and `thelunchtrae.engram-installer.geode`. On Windows the Geode CLI also installs them into the game.
 
 ### CI
 

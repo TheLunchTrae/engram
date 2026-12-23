@@ -86,7 +86,8 @@ For each case, play on a tracked level and read the last lines of `levels/<level
 ## Cue helper
 
 - In practice mode on a tracked level with a killer click, a thin vertical line stands in the level at the click: white for a press, orange for a release. It scrolls with the level, crosses the whole screen at any camera zoom, and is above the level's objects.
-- A tick sounds as the player reaches the line. With the game at 60 FPS and at a high frame rate the tick is equally on time. **Tick offset** moves it earlier and later, and **Tick volume** changes its loudness.
+- A tick sounds as the player reaches the line. With the game at 60 FPS and at a high frame rate the tick is equally on time. **Tick offset** moves it earlier and later, and **Tick volume** changes its loudness. At the offset's two ends, -200 and 200, every cue still ticks.
+- A death just before a line leaves its tick out: no tick sounds between a death and the respawn.
 - With **Show a marker line at killer clicks** off there is no line, and with **Play a tick at killer clicks** off there is no tick.
 - **Fading**: with the section's **Last 10** at 3 of 10 or lower, every attempt shows the cues. At 5 or 6 of 10, about every second attempt does. At 8 of 10 or higher, none does.
 - The cues disappear on leaving practice mode and on switching to normal mode through PCP, without waiting for a respawn, and on turning tracking off in the pause menu once the game resumes.
@@ -95,7 +96,8 @@ For each case, play on a tracked level and read the last lines of `levels/<level
 ## Nothing changes the game
 
 - With the mod on and tracking on, a level plays the same: same physics, same speed, same deaths. A recorded macro or a known frame-perfect input still works, with click logging on and with cues showing.
-- In normal mode on a tracked level, nothing of Engram is on screen at any time: no label, no marker line, no tick, and the panel in the pause menu has no **Clicks** button. The end screen shows nothing of Engram.
+- In normal mode on a tracked level, nothing of Engram is on screen during play: no label, no marker line, and no tick sounds. The pause menu has Engram's **E** button and nothing else of Engram's, and its panel has no **Clicks** button. The end screen shows nothing of Engram.
+- From a start position without practice mode, the same holds during play and on the end screen. The panel has the **Clicks** button there.
 
 ## Practice label
 
@@ -161,6 +163,7 @@ These checks need Engram Lab installed, a tracked level, practice mode, and **Cl
 - The **Arm or disarm the lab** key, once set in Geode's settings, arms and disarms the lab while playing and while paused. The label appears and disappears with it.
 - **Disarm** removes the label at once. Leaving the level and entering it again starts disarmed.
 - With Engram and Engram Lab from different releases, arming shows a notice that the two do not match and the lab stays disarmed.
+- **A platformer level** in practice mode: the pause menu has no **L** button, the key does nothing, and no label shows.
 
 ### Normal mode
 
@@ -188,18 +191,21 @@ These checks need Engram Lab installed, a tracked level, practice mode, and **Cl
 - **Sweep flagged clicks** on a run through a section with a killer click sweeps that click, and on a section with a flagged chain sweeps the chain's clicks together. Without a flagged click in the run, the panel says so.
 - While replays run, the label counts them: **Sweep 1 of 3, replay 5**.
 - A replay that dies respawns in the game's own time, and the next replay starts from the same checkpoint.
-- When the sweeps are done, the game pauses, the label reads **Done. Pause for the results**, and the panel lists each click with its window in steps and in milliseconds.
+- When the sweeps are done, the game pauses, the label reads **Done. The results are in the lab's panel**, and the panel lists each click with its window in steps and in milliseconds.
+- **The last step counts**: record a run that ends a moment before a spike that your last click clears, and sweep that click. A shift that hits the spike just after the recording's end may pass, and one that hits it within the recording does not: no window reaches a shift whose replay you saw die.
 - **Stop** in the panel ends the replays and leaves the lab armed. **Disarm** ends them and removes the label.
 - **Taking over**: press the jump button during a replay. The lab stops, the label reads **Stopped: you took over**, your press acts as a press, and no button stays down after you let go.
-- **Restarting during a replay** with the restart key stops the lab.
+- **Taking over at the respawn**: hold the jump button down from just before a replay's respawn. The attempt that follows is yours: its line in `attempts.jsonl` has no `playback`.
+- **Restarting during a replay** with the restart key stops the lab, and no button stays down in the attempt that follows.
+- **The level's end**: record a run that ends shortly before the end of a short level, and sweep its last click late enough that a replay finishes the level. The lab stops, the label reads **Stopped: a replay reached the level's end**, the game's own end screen shows, and nothing restarts. This confirms `m_levelEndAnimationStarted` and `m_hasCompletedLevel`.
 - **Automatic checkpoints** on, with one placed during the recorded run: the lab stops and says that a replay did not respawn where the recording began.
 - No stall at a respawn between replays, and no visible slowdown while armed.
 
 ### Engram
 
 - Every replay's line in `attempts.jsonl` has `playback` `true`. The attempt you play after the sweeps has none.
-- After a sweep, the section's pass counts, **Last 10**, mastery state and click statistics in Engram's panel are the same as before it.
-- After a trusted sweep, `levels/<level key>/lab.json` holds a timing for each swept click, the click's row in Engram's click list says **cue from the lab**, and the cue helper's line stands at the recommended timing instead of the centre of your own.
+- After a sweep, the section's pass counts, **Last 10**, mastery state and click statistics in Engram's panel are the same as before it. The totals show the same number of attempts as before and name the replays apart, as **lab replays**.
+- After a trusted sweep, `levels/<level key>/lab.json` holds a timing for each swept click, the result in the lab's panel says **Sent to Engram**, the click's row in Engram's click list says **cue from the lab**, and the cue helper's line stands at the recommended timing instead of the centre of your own.
 - A sweep with an untrusted replay shows **Not trusted** in the lab's panel and adds nothing to `lab.json`.
 
 ## Installer

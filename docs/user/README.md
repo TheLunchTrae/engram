@@ -90,7 +90,7 @@ The **E** button opens the panel. On a tracked level it shows, from top to botto
 
 - **Schedule**, with arrows that switch between the four schedules. Each level remembers its own.
 - What to practise next: the anchor to start from, where to play to, and the reason.
-- One line of totals: anchors, attempts, attempts that were flagged, and imported runs.
+- One line of totals: anchors, attempts, attempts that were flagged, imported runs, and Engram Lab's replays. Replays are not among the attempts.
 - A table with one row per section. The highlighted rows are the ones the recommendation covers.
 
 | Column | Meaning |
@@ -104,6 +104,8 @@ The **E** button opens the panel. On a tracked level it shows, from top to botto
 | Learned in | How many attempts the section took to become acquired. |
 
 Engram only recommends. You switch to the anchor yourself, with whatever you normally use: a start position, a practice checkpoint, or a checkpoint mod.
+
+If Engram cannot open a level's record, the panel says so in place of the table, and nothing is recorded for that level until it can. If the totals show a number of attempts as **not saved**, those attempts could not be written and are not in any number. Check that the disk is not full and that no other program has the file open.
 
 ## Killer clicks
 
@@ -136,8 +138,6 @@ In practice mode, Engram marks each killer click with a thin vertical line in th
 The cues fade as you improve. While you pass the section in 30% of your recent attempts or fewer, every attempt has them. From 80% on, none has. In between, a shrinking share of attempts has them.
 
 The cue helper does not exist in normal mode. You can turn the line and the tick off separately, move the tick earlier or later if it sounds off the click, and change the fade in the settings.
-
-If Engram cannot open a level's record, the panel says so in place of the table, and nothing is recorded for that level until it can. If the totals show a number of attempts as **not saved**, those attempts could not be written and are not in any number. Check that the disk is not full and that no other program has the file open.
 
 ## Mastery states
 
@@ -218,9 +218,9 @@ Engram's settings are in Geode's mod list.
 
 Engram Lab measures how much room a click has. You play a part of a level once, and the lab plays your run back from the same checkpoint again and again, each time with one click a little earlier or later, and notes which replays survive.
 
-The lab works in practice mode only, on a tracked level. In normal mode it does not exist: its button is not in the pause menu, its key does nothing, and nothing is shown.
+The lab works in practice mode only, on a tracked level that is not a platformer. In normal mode it does not exist: its button is not in the pause menu, its key does nothing, and nothing is shown.
 
-The lab never changes an input you make. It plays inputs back only while you have armed it, and it stops the moment you click or the level leaves practice mode. Attempts the lab plays in are left out of every statistic.
+The lab never changes an input you make. It plays inputs back only while you have armed it, and it stops the moment you click during a replay or the level leaves practice mode. Attempts the lab plays in are left out of every statistic.
 
 ### Install the lab
 
@@ -230,14 +230,14 @@ The lab is not installed with Engram. Open the installer with the **E** button o
 
 1. Turn off **Click Between Steps** in the game's options, and mods that change when inputs are applied, such as Click Between Frames. The lab plays inputs back on the game's own steps and refuses a run it cannot repeat exactly.
 2. In practice mode, pause and select the pink **L** button, then **Arm**. You can also set a key for this in the lab's settings. While the lab is armed, **Lab armed** shows at the top of the screen.
-3. Respawn at your checkpoint and play the part you want to test without dying. Do not place checkpoints on the way.
+3. Respawn at your checkpoint and play the part you want to test without dying. Do not place checkpoints on the way, and stop before the end of the level.
 4. A little after the part, pause, open the lab again and choose what to measure:
    - **Sweep flagged clicks** takes the chains and killer clicks that Engram has found in the part you played.
    - **Sweep every click** takes each press and release of your run in turn.
 5. The game resumes and plays your run back by itself. First it repeats the run unchanged, twice, to check that the level replays the same way. Then it tries the clicks at other timings. The label at the top says how far it is.
-6. When it is done, the game pauses and the lab's panel lists each click with its **window**: how many steps early and late the click still works, and the timing with the most room on both sides.
+6. When it is done, the game pauses. Select **L** again: the lab's panel lists each click with its **window**: how many steps early and late the click still works, and the timing with the most room on both sides.
 
-Replays run at the game's normal speed, so a long part or a wide window takes a while. To stop early, pause and select **Stop**, or just click: the lab hands the level back to you.
+Replays run at the game's normal speed, so a long part or a wide window takes a while. To stop early, pause and select **Stop**, or just click while a replay is running: the lab hands the level back to you.
 
 A **step** is the game's own time unit, 240 to the second at normal speed. Clicks of a chain are moved together, and the lab reports the timings that leave every click of the chain the most room at once.
 
@@ -247,9 +247,11 @@ Engram's cue helper uses the lab's timings from then on: its line and tick move 
 
 - **The run did not replay the same way twice.** The level has something random in it, or an option or a mod changes when inputs are applied. The lab measures nothing on a run it cannot repeat.
 - **A replay did not respawn where the recording began.** A checkpoint changed during the run. Turn off automatic checkpoints.
+- **A replay reached the end of the level.** Record a run that ends before the level does.
 - **A button was already down when the run began.** Respawn with every button up.
 - **Engram's click log does not match the recorded run.** Turn tracking on for the level in Engram.
 - **Not trusted** beside a result means that a replay went wrong before the moved click was even reached. Such a result is shown and not passed on to Engram.
+- **Engram did not save it** beside a result means that Engram could not store the timings, and the cue helper keeps to your own. Sweep again to send them again.
 
 ### Settings
 

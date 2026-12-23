@@ -51,7 +51,7 @@ The words this repository uses, in the code, the files the mods write and the do
 - **Verification**: the unchanged replays before any sweep. The recording must take the same course twice, step for step.
 - **Shift**: how many steps a click is moved in a replay: negative is earlier.
 - **Sweep**: the replays that find which shifts of one click, or of the clicks of a chain together, still pass.
-- **Window**: the shifts a click passes with. An end that no death marks is **open**.
+- **Window**: the shifts a click passes with. An end is closed where the next shift dies or the recording leaves no room for it, and **open** otherwise.
 - **Margin**: in a joint sweep, how many steps every click can be off its recommended shift at once.
 - **Untrusted**: a replay that left the recording's course before a moved click could have had an effect. A sweep with such a replay gives an untrusted result, which Engram is not given.
 
