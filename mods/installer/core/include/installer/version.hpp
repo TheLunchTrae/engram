@@ -35,4 +35,24 @@ struct Version {
     friend std::strong_ordering operator<=>(const Version&, const Version&) = default;
 };
 
+// What one mod needs of another, as Geode reads a dependency in mod.json: a
+// version or a later one, or any version.
+struct Requirement {
+    // The lowest version that will do. Nothing when any version will.
+    std::optional<Version> atLeast;
+
+    // ">=v1.2.3", "v1.2.3", which means the same, or "*". Nothing for any
+    // other text: Geode refuses a dependency with another comparison.
+    static std::optional<Requirement> parse(std::string_view text);
+
+    std::string toString() const;
+
+    // Whether Geode loads a mod that has this requirement next to `version`
+    // of the mod it needs: a version that is not older and has the same major
+    // number.
+    bool metBy(const Version& version) const;
+
+    friend bool operator==(const Requirement&, const Requirement&) = default;
+};
+
 } // namespace installer

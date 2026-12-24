@@ -13,7 +13,24 @@ exports/<level key>/session-<session id>.json
 
 A session export is named after its session ID only when the ID is made of letters, digits and dashes. Any other ID, which can only come from an edited log, is replaced by the local time in the file name.
 
-The installer writes no files of its own design: [The installer](installer.md) names the saved values it keeps, the fields it reads of a release, and the package file it writes.
+The installer writes no files of its own design: [The installer](installer.md) names the saved values it keeps, the fields it reads of a release and of the beta list, and the package files it writes.
+
+## Going back to an earlier version
+
+The installer can replace a mod with an earlier version: an earlier release, or the latest release in place of a beta. The earlier version then meets files that a later one wrote. Every release of Engram reads and writes the same form of each file here, the one this page describes, so today a step back loses nothing.
+
+When a format's version is raised, an earlier Engram does this with a file of the later form:
+
+| File | What an earlier version does |
+| --- | --- |
+| `attempts.jsonl`, `clicks.jsonl` | Skips and counts each line whose `v` it does not know, and never rewrites it. Those attempts are missing from its statistics and count again after an update. |
+| `levels.json` | Renames the file to `levels.json.corrupt` and reads it as empty: no level is tracked. A later version reads the new `levels.json`, so the earlier choices come back only when the file is renamed back by hand. |
+| `lab.json` | Reads it as empty and replaces it at the next save. The timings can be found again by running the lab. |
+| An export | Is not read back by Engram. |
+
+`levels.json` and `lab.json` are written whole from the fields a version knows (`prefs.cpp` and `cues.cpp` in Engram's core). A field that a later version adds without raising `v`, as `cue_tags` is in `lab.json`, is read as absent by a version from before it and is gone once that version saves the file.
+
+The installer cannot tell which case a step back is, so it warns before every one that an earlier version may not read everything a newer one saved. A change that raises `v` of `levels.json` says so in the mod's changelog.
 
 A level key is the level's ID for an online level, `main-<id>` for a main level, and `editor-<slug>-<hash>` for an editor level, where the slug and the FNV-1a hash come from the level's name.
 

@@ -8,7 +8,7 @@ Engram Lab is a separate add-on that replays your own practice runs to measure h
 
 Engram needs Geometry Dash 2.2091 and Geode 6 on Windows.
 
-Engram is not on the Geode index, so Geode neither installs nor updates it for you. The Engram Installer, a small mod of its own, does both.
+Engram is not on the Geode index, so Geode neither installs nor updates it for you. The Engram Installer, a small mod of its own, does both, and Engram needs it: without the installer, Engram and Engram Lab do not load.
 
 1. Download `thelunchtrae.engram-installer.geode` from the [latest release](https://github.com/TheLunchTrae/engram/releases/latest).
 2. Put it in the `geode/mods` folder inside your Geometry Dash folder, and start the game.
@@ -16,18 +16,54 @@ Engram is not on the Geode index, so Geode neither installs nor updates it for y
 4. On the main menu, the installer asks whether to install Engram. Select **Install**.
 5. When the download is done, select **Restart**. Engram appears in Geode's mod list.
 
-To install Engram without the installer, download `thelunchtrae.engram.geode` from the [releases page](https://github.com/TheLunchTrae/engram/releases) and put it in the same folder. To update it, replace the file that is there.
+The installer is the only file you put in the folder by hand. It picks versions of the mods that work together, which a file you copy in yourself may not.
 
 ## Updates
 
-Each time the game starts, the installer asks GitHub which versions are out. When there is a newer Engram or a newer installer, it asks on the main menu whether to install it. An installed update is loaded the next time the game starts.
+Each time the game starts, the installer asks GitHub which versions are out. When there is a newer version of a mod you have, it asks on the main menu whether to install it. An installed update is loaded the next time the game starts.
 
 - **Not now** stops the question for that version. The next version asks again.
 - The round **E** button in the bottom row of the main menu opens the installer at any time. It lists what is installed and what is available, with a button to install it.
+- The mods need certain versions of each other. When an update needs a newer version of another mod, the installer installs both together, and tells you everything that will change before it starts. If one download fails, nothing is installed, and **Try again** starts over.
 - The installer asks nothing while you are in a level or on another page: the question waits for the main menu.
-- The installer contacts GitHub only, for the list of releases and for the packages. A request names the installer and its version, and nothing about you or your game.
-- The installer's settings are in Geode's mod list. With **Check for updates when the game starts** off, it goes online only when you open it. **Offer prereleases** adds test versions.
+- The installer contacts GitHub only, for the list of releases and for the packages, unless you turn [betas](#betas) on. A request names the installer and its version, and nothing about you or your game.
+- The installer's settings are in Geode's mod list. With **Check for updates when the game starts** off, it goes online only once you open it.
 - After a Geometry Dash update, Engram and the installer do not load until versions made for it are out. Install that installer by hand, as in the steps above.
+
+## Go back to an earlier version
+
+If a new version gives you trouble, you can go back to an earlier one.
+
+1. Open the installer with the **E** button on the main menu.
+2. Select **Versions** in the mod's row. The button is there when the mod has other versions to offer.
+3. Select **Go back** beside the version you want, read what will change, and select **Install**.
+4. Restart the game.
+
+- If another mod needs the newer version, the installer takes it back too, and says so first. Going back with Engram can take Engram Lab back with it.
+- The installer does not ask you to update to the version you left. That version stays in the list, and the version after it asks as usual.
+- An earlier version may not read everything a newer one saved, and the installer warns you before it goes back. Attempts and clicks that the earlier version cannot read are kept, and count again after you update. Your choice of tracked levels is different: if the earlier version cannot read it, Engram sets the file aside as `levels.json.corrupt` in its save folder and starts with no level tracked.
+
+## Betas
+
+A beta is the newest state of the mods, built each time their code changes. It has what the next release will have, earlier and less tested.
+
+To get betas, open the Engram Installer's settings in Geode's mod list and turn on **Install betas**. It is off unless you turn it on.
+
+- The installer then offers the newest beta of every mod you have, the installer itself included, and installs them together. It does not add a mod you have not installed.
+- A beta has a version such as `v0.2.1-beta.57`. The number after `beta` goes up with every build.
+- Betas come from `engram.traejks.dev`, a site of the Engram project, and not from GitHub's releases. The installer asks that site only while **Install betas** is on. It checks each package against the checksum the site publishes, which catches a damaged download. That checksum comes from the same site as the package, so it cannot catch a package that someone who took over the site or its address put there. A release is checked against a checksum that GitHub publishes.
+- When you turn **Install betas** off, the installer offers to take each mod back to its latest release. **Not now** keeps the betas you have. A mod that has no release yet keeps its beta, and so do the mods it needs, until you uninstall it.
+- Only the newest beta is kept on the site. To leave a beta that gives you trouble, turn **Install betas** off and go back to the releases.
+- If a beta of the installer itself gives you trouble, replace `thelunchtrae.engram-installer.geode` in `geode/mods` with the one from the [latest release](https://github.com/TheLunchTrae/engram/releases/latest). Then turn **Install betas** off, answer **Not now** if the installer offers its beta again, and go back to the releases with the other mods. Until you do, they do not load, because a beta needs the installer's beta.
+
+## If Engram does not load
+
+Geode's mod list says why a mod did not load. For Engram it is nearly always the installer.
+
+- **The installer is missing.** Geode says that Engram needs another mod, and shows an error where that mod would be, because Geode cannot fetch the installer. Install it by hand, as in [Install](#install), and restart the game.
+- **The installer is disabled.** Open the installer's page in Geode's mod list, select **Enable**, and restart the game.
+- **The installer is too old for your Engram.** The installer still runs. Open it with the **E** button, update it, and restart the game.
+- **The game does not start any more.** Start it in Geode's safe mode: hold Shift while the game starts, or select **Restart in safe mode** in Geode's crash window. Safe mode loads no mods. In Geode's mod list, uninstall the mod that causes it, or replace `thelunchtrae.engram-installer.geode` in `geode/mods` with the one from the [latest release](https://github.com/TheLunchTrae/engram/releases/latest). Then start the game again. Your Engram data stays where it is through all of this.
 
 ## Turn a mod off or remove it
 
@@ -36,6 +72,7 @@ Geode disables and uninstalls mods, and the installer goes along with what you c
 - In the installer's list, the **i** button next to an installed mod opens Geode's page for it, with **Disable**, **Enable** and **Uninstall**. Geode's own mod list has the same page.
 - A mod you disable stays disabled. The installer still offers its updates, installs them when you say so, and does not turn the mod back on.
 - A mod you uninstall stays uninstalled. The installer does not ask about it again by itself. The list keeps an **Install** button for it. The same goes for a mod whose file you delete from the `geode/mods` folder.
+- Engram needs the installer, and Engram Lab needs Engram. When you disable the installer, Geode tells you first that Engram will not load, and the lab does not load without Engram. Without the installer, disabled or uninstalled, they stay off until it is back. Your Engram data is not touched.
 - If the game does not start, or crashes, with a mod installed, start it in Geode's safe mode: hold Shift while the game starts, or select **Restart in safe mode** in Geode's crash window. Safe mode loads no mods, the installer included, and Geode's mod list still works there. Disable or uninstall the mod in it, then start the game again.
 
 ## Turn tracking on for a level
@@ -224,7 +261,7 @@ The lab never changes an input you make. It plays inputs back only while you hav
 
 ### Install the lab
 
-The lab is not installed with Engram. Open the installer with the **E** button on the main menu, select **Install** beside **Engram Lab**, and restart the game. The installer never installs it by itself.
+The lab is not installed with Engram. Open the installer with the **E** button on the main menu, select **Install** beside **Engram Lab**, and restart the game. The installer never installs it by itself. If the lab needs a newer Engram than you have, the installer updates Engram with it and says so first.
 
 ### Measure a click
 

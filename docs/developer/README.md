@@ -1,13 +1,13 @@
 # Engram developer guide
 
-The repository is a workspace of Geode mods, each in its own directory under `mods/`: Engram, Engram Lab, and the installer that installs and updates them. Every mod has two layers: a core library that does every calculation, and a thin layer of hooks and UI over it.
+The repository is a workspace of Geode mods, each in its own directory under `mods/`: Engram, Engram Lab, and the installer that installs them and keeps their versions together. Every mod has two layers: a core library that does every calculation, and a thin layer of hooks and UI over it.
 
 ## Pages
 
 - [Architecture](architecture.md): Engram's two layers, its hooks, how anchors, statistics, mastery, schedules, click statistics and cues are computed, and the interface for other mods.
 - [Formats](formats.md): the attempt log, the click log, the opt-in file, the lab timings file with its cue tags, the export schema, and the history formats the importers read.
 - [The lab](lab.md): how a run is recorded and replayed, how sweeps find a click's window, when the lab may play an input back, and how it compares a section's click patterns.
-- [The installer](installer.md): the catalog, the releases it reads, and how a package is checked and installed.
+- [The installer](installer.md): the catalog, why Engram requires it, the releases and betas it reads, how it works out a set of versions, and how a set is checked and installed.
 - [In-game checks](in-game-checks.md): what a person verifies in the game on Windows.
 - [Prior art](prior-art.md): related mods, their licenses, and what Engram took from each.
 - [Checkpoint mod API](checkpoint-mod-api.md): what Practice Checkpoint Permanence would need to expose for Engram to switch anchors by itself.
@@ -28,15 +28,19 @@ The repository is a workspace of Geode mods, each in its own directory under `mo
 | `mods/engram/src/` | The glue between the game and the core: the tracker, the cue helper, the interface for other mods, level keys, settings, storage and the history import. |
 | `mods/lab/core/src/` | The lab's core: the recording, the plan of a replay, the sweep, the session, the comparison of click patterns, text. |
 | `mods/lab/src/` | The hooks into `PlayLayer`, `GJBaseGameLayer` and `PauseLayer`, the indicator, the panel and the key. |
-| `mods/installer/core/src/` | The installer's core: versions, the catalog, the list of releases, the session, text. |
-| `mods/installer/src/` | The hook into `MenuLayer`, the list, and the downloading and installing. |
+| `mods/installer/core/src/` | The installer's core: versions and requirements, the catalog, the lists of releases and betas, the planning of a set, the session, text. |
+| `mods/installer/src/` | The hook into `MenuLayer`, the list, the list of a mod's versions, and the downloading and installing. |
+| `.github/scripts/` | What the `Build` workflow runs to stamp beta versions and to write the beta site. |
 
 ### Add a mod
 
 1. Create `mods/<name>/` with a `CMakeLists.txt`, a `mod.json`, an `about.md` and a `changelog.md`. `<name>` is lowercase letters, digits and hyphens: it is also the start of the mod's release tags.
-2. Add the directory to the root `CMakeLists.txt`, after any mod of this repository that it depends on: a mod configured earlier counts as a dependency that this build provides.
-3. Add the mod to the installer's catalog in `mods/installer/core/src/catalog.cpp`. A core test fails until it is there.
-4. Add `<name>` to the `mod` options in [`build.yml`](../../.github/workflows/build.yml), so that it can be released.
+2. In its `mod.json`, give it a version without a suffix, and list the mods of this repository that it needs under `dependencies` in the short form, `"<ID>": ">=<version>"`. A mod that needs Engram gets the installer through it. Core tests read both.
+3. Add the directory to the root `CMakeLists.txt`, after any mod of this repository that it depends on: a mod configured earlier counts as a dependency that this build provides.
+4. Add the mod to the installer's catalog in `mods/installer/core/src/catalog.cpp`. A core test fails until it is there.
+5. Add `<name>` to the `mod` options in [`build.yml`](../../.github/workflows/build.yml), so that it can be released.
+
+The beta set takes in every mod in `mods/` by itself.
 
 One SDK builds every mod, so every `mod.json` names the same Geode and Geometry Dash versions.
 
@@ -71,38 +75,55 @@ Both build every mod and write each package into `mods/<mod>/` under the build d
 
 Two workflows run on every pull request and every push to `main`, one for each gate. [`tests.yml`](../../.github/workflows/tests.yml) runs the core tests with sanitizers. [`build.yml`](../../.github/workflows/build.yml) builds the mods for Windows and uploads their packages as one artifact; it also runs by hand, to make a test build or a release. The Windows build uses the bindings commit pinned in the workflow, the one the hooks and member names were checked against.
 
+Every run of `build.yml` but a release stamps the mods with [beta versions](installer.md#beta-versions) before it builds, writes the beta site from the packages, and checks the site's list with the installer's own reader. A pull request therefore tests what a push to `main` publishes. Only a push to `main` publishes it: see [Betas](#betas).
+
 The game runs in neither CI nor a Linux container, so nothing automated exercises the hooks or the UI. A change to either adds what a person must verify to [In-game checks](in-game-checks.md).
 
 ## Distribution
 
-No mod here is on the Geode index. Each is installed from its package file: the one attached to a [release](https://github.com/TheLunchTrae/engram/releases), the artifact of a CI run, or a local build. A player installs the installer by hand, and [the installer](installer.md) installs the rest from the releases.
+No mod here is on the Geode index. A player installs the installer by hand, from its package in the [latest release](https://github.com/TheLunchTrae/engram/releases/latest), and [the installer](installer.md) installs the rest: from the releases, or from the beta site when the player turns betas on. Engram requires the installer, so a package of Engram or the lab that is put in the mods folder by hand loads only next to it.
 
-Each mod is released by itself and has its own tags, the mod's directory name and its version: `engram-v0.1.0`, `installer-v0.1.0`. A release holds one mod's package.
+Each mod is released by itself and has its own tags, the mod's directory name and its version: `engram-v0.1.0`, `installer-v0.1.0`. A release holds one mod's package. A release has a version without a suffix. Versions with one are betas.
+
+### Betas
+
+Every push to `main` publishes the mods built from that commit as the beta set, on GitHub Pages at the address in [The installer](installer.md#betas). It needs no step by hand, makes no release and no tag, and replaces the set before it.
+
+- The `Windows mods` job stamps the beta versions and builds. `Beta set` writes the site and checks its list. `Publish betas` is the only job with permission to write to GitHub Pages, and it runs only for a push to `main`.
+- Only the newest commit of `main` is published. `Publish betas` asks GitHub for the tip of `main` right before it publishes. A run that a later push overtook, or a job that is run again later, publishes nothing, so an older set never replaces a newer one.
+- Publishing needs settings of the repository on GitHub, which no file here sets: Pages with GitHub Actions as the source and the custom domain, and a `github-pages` environment that lets `main` deploy.
+- To change the site's address, change the domain in the Pages settings, `kBetaSite` in the installer's core, and the address in the text a player reads: the installer's `mod.json` and `about.md`, and the docs. Installers that are out already keep asking the old address.
 
 ### Make a test build
 
-Run the `Build` workflow by hand on any branch: on GitHub, select **Actions** > **Build** > **Run workflow**, or use `gh workflow run build.yml --ref <branch>`. The run's `geode-build-win` artifact holds every mod's package, whichever mod is chosen. Nothing is tagged or published.
+Run the `Build` workflow by hand on any branch: on GitHub, select **Actions** > **Build** > **Run workflow**, or use `gh workflow run build.yml --ref <branch>`. The run's `geode-build-win` artifact holds every mod's package, whichever mod is chosen. Nothing is tagged or published. The packages have beta versions and require each other at those versions, so install the ones you test together, the installer's included.
 
 ### Release a version of a mod
 
-1. In a pull request, set `version` in the mod's `mod.json` and add a section for it at the top of the mod's `changelog.md`, under a heading that is `# ` and the version exactly as `mod.json` has it. Merge the pull request.
+1. In a pull request, set `version` in the mod's `mod.json` and add a section for it at the top of the mod's `changelog.md`, under a heading that is `# ` and the version exactly as `mod.json` has it. When the version needs something new of another mod here, raise the requirement on that mod under `dependencies` too. Merge the pull request.
 2. Check that the `Tests` run that the merge started on `main` passed. The `Build` workflow does not run the core tests.
 3. Make a test build on `main`, install it, and make the [in-game checks](in-game-checks.md) with it. CI cannot make them.
 4. Run the `Build` workflow on `main` the same way, with the mod chosen under **Mod to release** and **Tag this commit with the mod's version and publish a release** selected, or use `gh workflow run build.yml --ref main -f mod=<mod> -f release=true`.
 
-The run takes the commit at the tip of `main`, so check first that it is still the one tested. It builds the packages again, tags the commit `<mod>-<version>`, and publishes a GitHub release named for the mod, with the mod's package and the version's changelog section. A version with a hyphen, such as `v0.2.0-beta.1`, is published as a prerelease.
+The run takes the commit at the tip of `main`, so check first that it is still the one tested. It builds the packages again at the versions in the repository, tags the commit `<mod>-<version>`, and publishes a GitHub release named for the mod, with the mod's package and the version's changelog section. Under that text it writes what the package requires of the other mods here, read from the package's own `mod.json`.
 
-The repository's latest release is always the newest full release of the installer: it is the package a player downloads by hand, and the link in the README leads to it. A release of any other mod is never marked as the latest.
+Release a mod after the mods it requires: the installer first, then Engram, then the lab. The installer installs a mod only together with releases of what it requires, so the job refuses a release whose requirement no release meets.
+
+The repository's latest release is always the newest release of the installer: it is the package a player downloads by hand, and the link in the README leads to it. A release of any other mod is never marked as the latest.
 
 The installer finds a mod's releases by their tags and by the name of the package, both of which the workflow takes from the mod's directory and `mod.json`. [The installer](installer.md#releases) lists what it needs of a release.
+
+After a release, the mod's betas are stamped with the patch after it, so they sort above the release without a change to `mod.json`.
 
 The `Release` job tags and publishes nothing in these cases:
 
 - The run is not on `main`.
 - `mods/` has no mod by the name given.
-- The version is not `v` and three numbers with at most a suffix that Geode reads: `-alpha`, `-beta`, `-prerelease` or `-pr`, each with an optional number as in `-beta.1`.
+- The version is not `v` and three numbers, such as `v1.2.3`.
 - The build has no package for the mod.
 - The mod's tag for the version exists already.
 - The mod's `changelog.md` has no text for the version.
+- The package requires another mod here in a form other than `>=` and such a version, or `*`.
+- The package requires a version of another mod here that the newest release of that mod does not meet.
 
 When a job fails for a reason outside the repository, such as a download that did not finish, re-run the failed jobs. If a workflow file on `main` has changed since the run started, start a new run instead: GitHub refuses the release of the older commit.

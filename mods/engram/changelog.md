@@ -6,6 +6,7 @@
 - An interface for Engram Lab, and lab timings for the cue helper.
 - For Engram Lab's pattern comparison: a death past the clicks two patterns share goes to the pattern whose click was mistimed, and cue tags are kept with the lab's timings.
 - The export carries click statistics, cues, lab timings and every click with its song time.
+- Requires the Engram Installer, which installs Engram and keeps its version in step with Engram Lab's.
 
 # v0.1.0
 

@@ -23,6 +23,11 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    # Named, so that a step fails when any command of a pipeline does.
+    shell: bash
+
 concurrency:
   # The event is part of the group so that a manual run, which may be a
   # release, never waits behind pushes to its branch, where a later push
@@ -37,6 +42,15 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A beta's number is the count of commits up to this one.
+          fetch-depth: 0
+      # A release is built at the versions in the repository. Every other
+      # build is stamped as a beta, so that a pull request checks what a push
+      # to main publishes.
+      - name: Stamp the beta versions
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.release) }}
+        run: .github/scripts/stamp-betas.sh
       # One configure in the repository root builds every mod in mods/, and
       # the artifact holds each mod's package.
       - uses: geode-sdk/build-geode-mod-docker@c408640f78711808b73a006dde93ecde6b9e207b # v1.2.2
@@ -45,6 +59,66 @@ jobs:
           upload: true
           # The bindings the hooks and member names were checked against.
           bindings-ref: 5c9c0e1d905433083053ccf56fb450fae7257414
+
+  betas:
+    name: Beta set
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.release) }}
+    needs: mods
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: geode-build-win
+          path: ${{ runner.temp }}/package
+      - name: Write the beta site
+        run: .github/scripts/beta-site.sh "$RUNNER_TEMP/package" "$GITHUB_SHA" "$RUNNER_TEMP/site"
+      # The installer's own reader and planner take the list, so one that the
+      # script writes and the installer cannot use never reaches the site.
+      - name: Check that the installer reads the list
+        run: |
+          cmake --preset core
+          cmake --build --preset core --target installer_beta_list_check --parallel
+          build/core/mods/installer/core/installer_beta_list_check "$RUNNER_TEMP/site/beta.json"
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          path: ${{ runner.temp }}/site
+
+  # The only job that may write to GitHub Pages. It replaces the whole site,
+  # so the site holds one beta set at a time.
+  publish:
+    name: Publish betas
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: betas
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      # Only the newest commit of main is published. A run that a later push
+      # overtook, or a job of it that is run again later, must not put an
+      # older set back, so this job asks itself, right before it publishes.
+      - name: Check that this is the newest commit of main
+        id: newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [ "$tip" = "$GITHUB_SHA" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main is at $tip, so the build of $GITHUB_SHA is not published."
+          fi
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        id: deployment
+        if: steps.newest.outputs.publish == 'true'
 
   release:
     name: Release
@@ -60,7 +134,7 @@ jobs:
         with:
           name: geode-build-win
           path: ${{ runner.temp }}/package
-      - name: Check the branch, the version and the changelog, then publish
+      - name: Check the branch, the version, the requirements and the changelog, then publish
         env:
           GH_TOKEN: ${{ github.token }}
           MOD: ${{ inputs.mod }}
@@ -76,10 +150,10 @@ jobs:
             exit 1
           fi
           version=$(jq -r .version "$manifest")
-          # The form the installer reads, with the suffixes that Geode's
-          # version parser reads.
-          if ! [[ $version =~ ^v[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}(-(alpha|beta|prerelease|pr)(\.[0-9]{1,9})?)?$ ]]; then
-            echo "::error file=$manifest::The version in $manifest is \"$version\". A release needs one such as v1.2.3 or v1.2.3-beta.1."
+          # A release has a version without a suffix. Versions with one are
+          # the betas that the Build workflow stamps.
+          if ! [[ $version =~ ^v[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}$ ]]; then
+            echo "::error file=$manifest::The version in $manifest is \"$version\". A release needs one such as v1.2.3."
             exit 1
           fi
           package="$RUNNER_TEMP/package/$(jq -r .id "$manifest").geode"
@@ -87,10 +161,17 @@ jobs:
             echo "::error::The build has no package named $(basename "$package")."
             exit 1
           fi
+          # A release is built at the version in the repository, never at a
+          # beta version.
+          built=$(unzip -p "$package" mod.json | jq -r .version)
+          if [ "$built" != "$version" ]; then
+            echo "::error::The package was built as $built, and $manifest has $version."
+            exit 1
+          fi
           # Each mod has its own tags, so two mods can be at the same version.
           tag="$MOD-$version"
-          existing=$(git ls-remote --tags origin "refs/tags/$tag")
-          if [ -n "$existing" ]; then
+          tags=$(git ls-remote --tags origin | sed 's|.*refs/tags/||; s|\^{}$||')
+          if grep -qxF "$tag" <<<"$tags"; then
             echo "::error file=$manifest::The tag $tag exists already. Set the next version in $manifest."
             exit 1
           fi
@@ -99,20 +180,45 @@ jobs:
             echo "::error file=$changelog::$changelog has no text under the heading \"# $version\"."
             exit 1
           fi
-          case "$version" in
-            *-*) prerelease=true ;;
-            *) prerelease=false ;;
-          esac
+          # What the package requires of the other mods here goes into the
+          # release's text, where the installer reads it, and each
+          # requirement needs a release that meets it: the installer installs
+          # a mod only together with releases of what it requires.
+          requires=""
+          readable='^(\*|>=v[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$'
+          for other in mods/*/mod.json; do
+            id=$(jq -r .id "$other")
+            requirement=$(unzip -p "$package" mod.json | jq -r --arg id "$id" '.dependencies[$id] // empty')
+            if [ -z "$requirement" ]; then
+              continue
+            fi
+            if ! [[ $requirement =~ $readable ]]; then
+              echo "::error file=$manifest::The requirement on $id is \"$requirement\". A release needs one such as >=v1.2.3."
+              exit 1
+            fi
+            slug=$(basename "$(dirname "$other")")
+            newest=$({ grep -E "^$slug-v[0-9]+\.[0-9]+\.[0-9]+$" <<<"$tags" || true; } | sed "s|^$slug-||" | sort -V | tail -n 1)
+            needed=${requirement#>=}
+            # Geode meets a requirement only with a version of the same major
+            # number.
+            if [ -z "$newest" ] || { [ "$needed" != "*" ] && { [ "${newest%%.*}" != "${needed%%.*}" ] || [ "$(printf '%s\n' "$needed" "$newest" | sort -V | tail -n 1)" != "$newest" ]; }; }; then
+              echo "::error file=$manifest::$MOD $version requires $id $requirement, which the newest release of $slug, ${newest:-none}, does not meet. Release $slug first, or change the requirement."
+              exit 1
+            fi
+            requires+="- $id $requirement"$'\n'
+          done
+          if [ -n "$requires" ]; then
+            printf '\n## Requires\n\n%s' "$requires" >> "$RUNNER_TEMP/notes.md"
+          fi
           # The installer is the package a player downloads by hand, so the
           # repository's latest release is always one of the installer's.
-          if [ "$MOD" = installer ] && [ "$prerelease" = false ]; then
+          if [ "$MOD" = installer ]; then
             latest=true
           else
             latest=false
           fi
           gh release create "$tag" "$package" \
             --target "$GITHUB_SHA" \
-            --prerelease="$prerelease" \
             --latest="$latest" \
             --title "$(jq -r .name "$manifest") $version" \
             --notes-file "$RUNNER_TEMP/notes.md"

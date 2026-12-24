@@ -70,14 +70,20 @@ The words this repository uses, in the code, the files the mods write and the do
 
 - **Mod**: one Geode mod of this repository, in its own directory under `mods/`. Each has a core and a mod layer.
 - **Package**: a mod's `.geode` file, named after the mod's ID. It is what a build makes, a release holds and Geode loads.
-- **Release**: one published version of one mod: a GitHub release with the tag `<mod's directory>-<version>` and the mod's package.
-- **Installer**: the mod that installs and updates the mods of this repository from their releases.
+- **Release**: one published version of one mod: a GitHub release with the tag `<mod's directory>-<version>` and the mod's package. Its version has no suffix.
+- **Beta**: a build of a mod from the main branch, with a version such as `v0.2.1-beta.57`. It is never a release.
+- **Beta set**: the betas of every mod from one commit, published together on the **beta site**. The site holds one set at a time.
+- **Installer**: the mod that installs the mods of this repository, from their releases or the beta set, and keeps their versions together. Engram requires it.
 - **Catalog**: the installer's list of the mods it looks after, itself included. A mod in it is **installed by default** when the game offers it by itself while it is missing.
-- **Check**: one reading of the repository's list of releases.
-- **Offer**: the release the installer would install for a mod: the newest one that is newer than the installed version.
+- **Requirement**: what one mod needs of another: at least a version, within the same major number. It is the dependency in the mod's `mod.json`, and Geode loads the mod only while it is met.
+- **Check**: one reading of the repository's list of releases and, while betas are on, of the beta set's list.
+- **Offer**: the package the installer would install for a mod: the newest one that is newer than the installed version, or, with betas off and a beta installed, the newest release.
+- **Set**: the packages the installer installs together so that every requirement between the mods is met afterwards. It is installed whole or not at all.
+- **Blocked offer**: an offer with no set, because a requirement between the mods has no published version that meets it.
+- **Go back**: install an earlier version of a mod than the one installed. Mods that require the newer version go back with it.
 - **Startup offer**: an offer the game brings up by itself on the main menu, for a mod that is installed or installed by default.
-- **Declined version**: a version the player turned down. It is not brought up again, and can still be installed from the list.
+- **Declined version**: a version the player turned down or went back from. It is not brought up again, alone or with another mod's offer, and can still be installed from the list. Only a newer release, or a newer beta for a beta, is brought up.
 - **Unfit version**: a version whose package does not fit the running game or Geode. It is not brought up again until either is another version.
-- **Withdrawn download**: a download of a mod that the player uninstalled after asking for it. Its package is not installed.
+- **Withdrawn set**: a set with a mod that the player uninstalled after asking for it. Nothing of it is installed.
 - **Removed mod**: a mod that was installed and that the player took out. It is not brought up again, whatever its version, and can still be installed from the list.
 - **Disabled mod**: a mod the player turned off in Geode. Its updates are offered, and installing one leaves it disabled.

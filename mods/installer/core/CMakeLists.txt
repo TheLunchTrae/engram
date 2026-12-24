@@ -1,11 +1,12 @@
-# Installer core: versions, the mods the installer looks after, reading the
-# list of releases, deciding what to offer and download, and the short English
-# texts. It uses the C++
-# standard library and nlohmann/json only, so it builds and tests natively on
-# any host.
+# Installer core: versions and requirements, the mods the installer looks
+# after, reading the lists of releases and betas, working out the set to
+# install, deciding what to offer and download, and the short English texts.
+# It uses the C++ standard library and nlohmann/json only, so it builds and
+# tests natively on any host.
 add_library(installer_core STATIC
     src/catalog.cpp
-    src/releases.cpp
+    src/packages.cpp
+    src/plan.cpp
     src/session.cpp
     src/text.cpp
     src/version.cpp
@@ -31,7 +32,8 @@ if(ENGRAM_BUILD_TESTS)
     add_executable(installer_core_tests
         tests/main.cpp
         tests/catalog_test.cpp
-        tests/releases_test.cpp
+        tests/packages_test.cpp
+        tests/plan_test.cpp
         tests/session_test.cpp
         tests/text_test.cpp
         tests/version_test.cpp
@@ -45,4 +47,13 @@ if(ENGRAM_BUILD_TESTS)
         CXX_EXTENSIONS OFF
     )
     add_test(NAME installer_core_tests COMMAND installer_core_tests)
+
+    # The Build workflow runs this on the beta list it is about to publish.
+    add_executable(installer_beta_list_check tests/beta_list_check.cpp)
+    target_link_libraries(installer_beta_list_check PRIVATE installer_core)
+    set_target_properties(installer_beta_list_check PROPERTIES
+        CXX_STANDARD 20
+        CXX_STANDARD_REQUIRED ON
+        CXX_EXTENSIONS OFF
+    )
 endif()

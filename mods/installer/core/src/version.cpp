@@ -74,4 +74,21 @@ std::string Version::toString() const {
     return text;
 }
 
+std::optional<Requirement> Requirement::parse(std::string_view text) {
+    if (text == "*") return Requirement{};
+    take(text, ">=");
+    const auto version = Version::parse(text);
+    if (!version) return std::nullopt;
+    return Requirement{*version};
+}
+
+std::string Requirement::toString() const {
+    return atLeast ? ">=" + atLeast->toString() : "*";
+}
+
+bool Requirement::metBy(const Version& version) const {
+    if (!atLeast) return true;
+    return version.major == atLeast->major && version >= *atLeast;
+}
+
 } // namespace installer

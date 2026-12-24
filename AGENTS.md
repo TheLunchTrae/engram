@@ -1,6 +1,6 @@
 # Agent Guide
 
-Engram is a Geode mod for Geometry Dash: a practice trainer that learns a level by sections, measures retention, and recommends what to practise next. The repository is a workspace of mods, each in `mods/`: Engram, Engram Lab, which replays the player's practice runs to find how much room a click has and compares the click patterns of a section, and the installer that installs and updates the mods here.
+Engram is a Geode mod for Geometry Dash: a practice trainer that learns a level by sections, measures retention, and recommends what to practise next. The repository is a workspace of mods, each in `mods/`: Engram, Engram Lab, which replays the player's practice runs to find how much room a click has and compares the click patterns of a section, and the installer that installs the mods here and keeps their versions together.
 
 Read `CONTEXT.md` first. Then read the docs that own the change before changing architecture or domain language.
 
@@ -13,7 +13,7 @@ Read `CONTEXT.md` first. Then read the docs that own the change before changing 
 - [`docs/developer/architecture.md`](docs/developer/architecture.md): the core and mod layers, the hooks, and how anchors, statistics and schedules are computed.
 - [`docs/developer/formats.md`](docs/developer/formats.md): the files Engram writes and the history formats it reads.
 - [`docs/developer/lab.md`](docs/developer/lab.md): the lab's recording, replays and sweeps, when it may play an input back, and how it compares click patterns.
-- [`docs/developer/installer.md`](docs/developer/installer.md): the installer's catalog, the releases it reads, and how it checks and installs a package.
+- [`docs/developer/installer.md`](docs/developer/installer.md): the installer's catalog, why Engram requires it, the releases and betas it reads, how it works out a set of versions, and how it checks and installs one.
 - [`docs/developer/in-game-checks.md`](docs/developer/in-game-checks.md): what a person checks in the game on Windows.
 - [`docs/developer/prior-art.md`](docs/developer/prior-art.md): related mods, their licenses, and what may be reused.
 - [`docs/developer/checkpoint-mod-api.md`](docs/developer/checkpoint-mod-api.md): the upstream API that automatic anchor switching needs.
@@ -29,15 +29,19 @@ These hold for every change.
 - Outside practice mode, which includes normal mode and a start position without practice mode, no mod here draws anything during play or on the end screen, plays a sound, or answers a key. Engram logs, and only on a tracked level; its cue helper and the lab do not exist there. The pause menu has Engram's button, which opens its panel, and nothing of the lab.
 - In practice mode the in-level nodes are Engram's practice-mode label, the cue helper's marker lines, and the lab's indicator, which is on screen exactly while the lab is armed. The only sound is the cue helper's tick, the only key the lab's, and the pause menu also has the lab's button. The lab reports a failure to arm, or to hand its timings to Engram, with a Geode notification. Click statistics show in the panel, never during play.
 - A level with tracking off is not logged, and tracking is off until the player turns it on.
-- Each mod has a `core/` with no Geode or Cocos types and a `src/` that holds hooks and UI and stays thin: logic that can be tested goes in the core. Engram's anchor clustering, statistics, mastery, scheduling, click statistics, cue planning, importers and export live in `mods/engram/core/`. The lab's recording, replay planning, sweeps, session and pattern comparison live in `mods/lab/core/`. The installer's versions, catalog, release reading and decisions live in `mods/installer/core/`.
+- Each mod has a `core/` with no Geode or Cocos types and a `src/` that holds hooks and UI and stays thin: logic that can be tested goes in the core. Engram's anchor clustering, statistics, mastery, scheduling, click statistics, cue planning, importers and export live in `mods/engram/core/`. The lab's recording, replay planning, sweeps, session and pattern comparison live in `mods/lab/core/`. The installer's versions, requirements, catalog, reading of releases and betas, planning of sets and decisions live in `mods/installer/core/`.
 - The lab reaches Engram only through `mods/engram/api/`. The two pass core types by value, so a change to that interface or to a type it passes raises `engram::api::kVersion`.
 - Nothing throws into the game's call stack. The core returns results instead of throwing on bad input, and the mod layer catches at the boundary.
 - Practice Checkpoint Permanence is GPL-3.0, and Death Tracker, gd-click-trainer, SYNC and Frameing have no license: read them, copy nothing. Blitzkrieg, blitztrainer and Click Between Frames are MIT: keep `THIRD_PARTY_NOTICES.md` current when reusing from them.
 - The attempt log and the click log are append-only and versioned. A format change updates `docs/developer/formats.md` in the same change.
-- The installer goes online only to GitHub, and only for this repository's releases. It installs a package only after the package matches the SHA-256 that GitHub reports and names the mod and version that were asked for. It shows nothing outside the main menu.
+- Engram requires the installer as a Geode dependency, and the lab requires Engram. Geode keeps a mod from loading without what it requires: no mod here has code that looks for another mod and does nothing without it.
+- The installer goes online to GitHub, and only for this repository's releases. While betas are on, and only then, it also goes to the beta site, `https://engram.traejks.dev`, for the beta set. That address is in the code once, as `kBetaSite`. Betas are off until the player turns them on.
+- The installer installs a package only after the package matches the published SHA-256, which GitHub reports for a release and the beta site's list for a beta, and names the mod and version that were asked for. It shows nothing outside the main menu.
+- The installer installs a set whole or not at all, and only a set in which every requirement between the mods is met by the packages' own `mod.json`. It shows everything a set changes before it installs more than the one package the player pointed at, or any earlier version.
 - Geode disables and uninstalls mods, and the installer follows it: it never enables a mod, and never brings up by itself a mod that the player uninstalled.
 - The lab is not installed by default: the installer installs it only when the player asks for it in the list.
-- Every mod in `mods/` is in the installer's catalog and in the `mod` options of the `Build` workflow. A release of a mod has the tag `<directory>-<version>`.
+- Every mod in `mods/` is in the installer's catalog and in the `mod` options of the `Build` workflow. A release of a mod has the tag `<directory>-<version>` and a version without a suffix. A `mod.json` never holds a beta version: the `Build` workflow stamps betas and commits nothing.
+- Only a push to `main` publishes the beta set, and only the `Build` workflow's publishing job has permission to write to GitHub Pages.
 
 ## Commands
 

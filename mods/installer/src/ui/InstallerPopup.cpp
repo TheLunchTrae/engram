@@ -1,6 +1,8 @@
 #include "InstallerPopup.hpp"
 
 #include "../Installer.hpp"
+#include "VersionsPopup.hpp"
+#include "Widgets.hpp"
 
 #include <Geode/ui/GeodeUI.hpp>
 #include <Geode/utils/general.hpp>
@@ -15,37 +17,19 @@ namespace {
 
 constexpr float kWidth = 420.f;
 constexpr float kMargin = 14.f;
-constexpr float kRowHeight = 46.f;
+constexpr float kRowHeight = 54.f;
 constexpr float kHeaderHeight = 44.f;
 constexpr float kFooterHeight = 62.f;
 constexpr float kButtonColumn = 84.f;
 constexpr float kInfoColumn = 26.f;
 constexpr float kRowWidth = kWidth - 2.f * kMargin;
-constexpr float kTextWidth = kRowWidth - kButtonColumn - kInfoColumn - 16.f;
-constexpr float kStatusScale = 0.6f;
+// The name shares its line with the buttons. The status line below has the
+// whole row.
+constexpr float kNameWidth = kRowWidth - 2.f * kButtonColumn - kInfoColumn - 16.f;
+constexpr float kStatusWidth = kRowWidth - 16.f;
 
 float heightFor(std::size_t rows) {
     return kHeaderHeight + static_cast<float>(rows) * kRowHeight + kFooterHeight;
-}
-
-CCLabelBMFont* label(const std::string& text, const char* font, float scale, float maxWidth) {
-    auto* node = CCLabelBMFont::create(text.c_str(), font);
-    node->limitLabelWidth(maxWidth, scale, 0.1f);
-    return node;
-}
-
-CCScale9Sprite* darkPanel(CCSize size) {
-    // Drawn at double size and scaled down, which keeps the corners small.
-    auto* sprite = CCScale9Sprite::create("square02b_001.png");
-    sprite->setColor({0, 0, 0});
-    sprite->setOpacity(70);
-    sprite->setContentSize({size.width * 2.f, size.height * 2.f});
-    sprite->setScale(0.5f);
-    return sprite;
-}
-
-ButtonSprite* buttonSprite(const char* caption, const char* texture = "GJ_button_01.png") {
-    return ButtonSprite::create(caption, 70, true, "bigFont.fnt", texture, 24.f, 0.4f);
 }
 
 } // namespace
@@ -101,8 +85,8 @@ void InstallerPopup::onTick(float) {
     const auto downloading = session.downloading();
     if (percent == m_shownPercent || !downloading || !m_progressLabel) return;
     m_shownPercent = percent;
-    m_progressLabel->setString(statusText(session.entries()[*downloading], percent).c_str());
-    m_progressLabel->limitLabelWidth(kTextWidth, kStatusScale, 0.1f);
+    m_progressLabel->setString(statusText(session, *downloading, percent).c_str());
+    m_progressLabel->limitLabelWidth(kStatusWidth, kStatusScale, 0.1f);
 }
 
 void InstallerPopup::onGeodeTick(float) {
@@ -126,22 +110,24 @@ void InstallerPopup::rebuild() {
     for (std::size_t mod = 0; mod < entries.size(); ++mod) {
         const Session::Entry& entry = entries[mod];
         const float y = height - kHeaderHeight - (static_cast<float>(mod) + 0.5f) * kRowHeight;
+        const float buttonY = y + 9.f;
 
         this->place(darkPanel({kRowWidth, kRowHeight - 4.f}), {kWidth / 2.f, y});
 
-        auto* name = label(std::string(entry.mod->name), "bigFont.fnt", 0.45f, kTextWidth);
+        auto* name = label(std::string(entry.mod->name), "bigFont.fnt", 0.45f, kNameWidth);
         name->setAnchorPoint({0.f, 0.5f});
-        this->place(name, {kMargin + 8.f, y + 9.f});
+        this->place(name, {kMargin + 8.f, buttonY});
 
-        auto* status = label(statusText(entry, m_shownPercent), "chatFont.fnt", kStatusScale, kTextWidth);
+        auto* status = label(statusText(session, mod, m_shownPercent), "chatFont.fnt", kStatusScale, kStatusWidth);
         status->setAnchorPoint({0.f, 0.5f});
-        status->setColor(entry.activity == Session::Activity::Failed ? ccColor3B{255, 150, 130} : ccColor3B{210, 210, 210});
-        this->place(status, {kMargin + 8.f, y - 10.f});
+        status->setColor(entry.activity == Session::Activity::Failed ? kFailedColor : kStatusColor);
+        this->place(status, {kMargin + 8.f, y - 15.f});
         if (entry.activity == Session::Activity::Downloading) m_progressLabel = status;
 
         // Geode's own page for the mod, where the player disables, enables
         // or uninstalls it.
         const std::string id(entry.mod->id);
+        float right = kWidth - kMargin - 4.f;
         if (Loader::get()->getInstalledMod(id)) {
             anyInGeode = true;
             auto* icon = CCSprite::createWithSpriteFrameName("GJ_infoIcon_001.png");
@@ -150,16 +136,31 @@ void InstallerPopup::rebuild() {
                 if (auto* found = Loader::get()->getInstalledMod(id)) geode::openInfoPopup(found);
             });
             info->setID(fmt::format("manage-{}"_spr, entry.mod->slug));
-            this->placeItem(info, {kWidth - kMargin - 4.f - kInfoColumn / 2.f, y});
+            this->placeItem(info, {right - kInfoColumn / 2.f, buttonY});
         }
+        right -= kInfoColumn;
 
-        const std::string action = actionText(entry);
-        if (action.empty()) continue;
-        auto* item = CCMenuItemExt::createSpriteExtra(buttonSprite(action.c_str()), [mod](CCMenuItemSpriteExtra*) {
-            Installer::get().install(mod);
-        });
-        item->setID(fmt::format("install-{}"_spr, entry.mod->slug));
-        this->placeItem(item, {kWidth - kMargin - 4.f - kInfoColumn - kButtonColumn / 2.f, y});
+        if (const std::string action = actionText(session, mod); !action.empty()) {
+            auto* item = CCMenuItemExt::createSpriteExtra(buttonSprite(action.c_str()), [mod](CCMenuItemSpriteExtra*) {
+                Installer::get().install(mod);
+            });
+            item->setID(fmt::format("install-{}"_spr, entry.mod->slug));
+            this->placeItem(item, {right - kButtonColumn / 2.f, buttonY});
+        }
+        right -= kButtonColumn;
+
+        // The other versions of the mod, when there is one besides the offer.
+        const bool others = session.versions(mod).size() > (entry.offer ? 1u : 0u);
+        if (others && !session.busy()) {
+            auto* item = CCMenuItemExt::createSpriteExtra(
+                buttonSprite("Versions", "GJ_button_05.png"),
+                [mod](CCMenuItemSpriteExtra*) {
+                    if (auto* popup = VersionsPopup::create(mod)) popup->show();
+                }
+            );
+            item->setID(fmt::format("versions-{}"_spr, entry.mod->slug));
+            this->placeItem(item, {right - kButtonColumn / 2.f, buttonY});
+        }
     }
 
     std::string note;
@@ -168,13 +169,17 @@ void InstallerPopup::rebuild() {
         case Session::Check::Running: note = "Checking for new versions..."; break;
         case Session::Check::Failed: note = "Could not check for new versions. " + installer.checkError(); break;
         case Session::Check::Done:
-            if (session.restartPending() && !session.busy()) note = "Restart the game to load what was installed.";
+            if (session.restartPending() && !session.busy()) {
+                note = "Restart the game to load what was installed.";
+            } else if (!installer.betaError().empty()) {
+                note = "Could not read the betas. " + installer.betaError();
+            }
             break;
     }
     if (note.empty() && anyInGeode) note = "To disable or uninstall a mod, select its info button.";
     if (!note.empty()) {
         auto* noteLabel = label(note, "chatFont.fnt", kStatusScale, kRowWidth);
-        noteLabel->setColor({210, 210, 210});
+        noteLabel->setColor(kStatusColor);
         this->place(noteLabel, {kWidth / 2.f, 48.f});
     }
 

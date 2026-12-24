@@ -3,12 +3,15 @@
 #include <Geode/Geode.hpp>
 #include <Geode/ui/Popup.hpp>
 
+#include <cstddef>
+#include <optional>
 #include <vector>
 
 namespace installer::gd {
 
 // The list of the mods the installer looks after: what is installed, what is
-// available, and the button that installs it. Opened from the main menu.
+// available, the button that installs it, and the way to a mod's other
+// versions. Opened from the main menu.
 class InstallerPopup : public geode::Popup {
 public:
     static InstallerPopup* create();
