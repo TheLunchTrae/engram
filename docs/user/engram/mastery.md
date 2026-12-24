@@ -52,4 +52,4 @@ A skipped day neither helps nor hurts: Engram looks at the two most recent days 
 
 ## How the states are used
 
-The **Blocked** schedule works on the first section that is not acquired, and once every section is acquired, on the first that is not in Maintenance. The cue helper and the other schedules use pass rates directly. [Schedules](schedules.md) has the details.
+The **Blocked** schedule works on the first section that is not acquired, and once every section is acquired, on the first that is not in Maintenance. The cue helper and the other schedules use passes and pass rates directly. [Schedules](schedules.md) has the details.

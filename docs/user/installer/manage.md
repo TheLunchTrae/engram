@@ -15,13 +15,13 @@ Engram needs the installer, and Engram Lab needs Engram.
 
 - When you disable the installer, Geode tells you first that Engram will not load. The lab does not load without Engram.
 - Without the installer, disabled or uninstalled, Engram and the lab stay off until it is back.
-- Your Engram data is not touched by any of this.
+- Disabling or uninstalling the installer does not touch your Engram data.
 
 ## If the game does not start
 
 If the game does not start, or crashes, with a mod installed, start it in Geode's safe mode:
 
-- **Windows:** hold Shift while the game starts, or select **Restart in safe mode** in Geode's crash window.
-- **macOS:** hold Shift while the game starts. Geode has no crash window on a Mac.
+- **Windows:** hold Shift while the game starts and confirm when Geode asks, or select **Restart in safe mode** in Geode's crash window.
+- **macOS:** hold Shift while the game starts and confirm when Geode asks. Geode has no crash window on a Mac.
 
 Safe mode loads no mods, the installer included, and Geode's mod list still works there. Disable or uninstall the mod in it, then start the game again.

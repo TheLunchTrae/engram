@@ -2,7 +2,7 @@
 
 Each mod has its settings in Geode's mod list: open the list, select the mod, and open its settings. This page lists every setting by the name the game shows, with the value it has until you change it.
 
-Changing a setting of Engram changes nothing that is recorded. Engram works its numbers out from the level's record each time, so a changed value applies to your whole record, and setting it back brings the earlier numbers back.
+Two of Engram's settings decide what is recorded from then on: **Log clicks in normal mode** and **Detect speedhacks from frame timing**. Every other setting of Engram changes nothing that is recorded. Engram works its numbers out from the level's record each time, so a changed value applies to your whole record, and setting it back brings the earlier numbers back.
 
 ## Engram
 
@@ -92,7 +92,7 @@ These belong to [Speedhack and noclip](../engram/tracking.md#speedhack-and-nocli
 | --- | --- | --- |
 | **Arm or disarm the lab** | No key | The key that arms the lab in practice mode and disarms it again. It does nothing outside practice mode or on a platformer level. |
 | **Steps to try for one click** | 12 | How far the lab moves a click on its own, in steps each way. A window that reaches this far is shown as "or more". |
-| **Steps to try for chained clicks** | 4 | How far the lab moves each click of a chain. Two clicks at 4 steps can take up to 80 replays, and three up to 728. |
+| **Steps to try for chained clicks** | 4 | How far the lab moves each click of a chain. Two clicks at 4 steps can take up to 80 replays, and three up to 728, which is more than **Replays for one sweep** allows until you raise it. |
 | **Replays for one sweep** | 300 | A sweep stops after this many replays and reports what it has. |
 | **Comfortable presses a second** | 6 | The fastest you can keep pressing without losing consistency. See [Compare click patterns](../lab/patterns.md#settings). |
 | **Strain penalty (%)** | 100 | How much a pattern loses for being faster than that. 0 turns the penalty off. |

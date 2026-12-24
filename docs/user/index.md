@@ -33,7 +33,7 @@ After that, each page of this guide covers one topic. The pages under **Practise
 ## What you need
 
 - Geometry Dash 2.2091.
-- [Geode](https://geode-sdk.org/install) 6.
+- [Geode](https://geode-sdk.org/install) 6, version 6.1 or later.
 - Windows, or macOS on Apple Silicon or Intel. The mods are the same on both, and this guide says where a step differs.
 
 Platformer levels are not supported. [Limits](reference/limits.md) lists what else Engram does not do.

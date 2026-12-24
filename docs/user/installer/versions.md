@@ -24,7 +24,7 @@ An earlier version may not read everything a later one saved, and the installer 
 | File | What an earlier version does with a file it cannot read |
 | --- | --- |
 | Attempts and clicks | Keeps them, and leaves out the ones it cannot read. They count again after you update. |
-| Your choice of tracked levels | Sets the file aside as `levels.json.corrupt` in its [data folder](../engram/history.md#where-your-data-is) and starts with no level tracked. |
+| Your choice of tracked levels | Sets the file aside as `levels.json.corrupt` in its [data folder](../engram/history.md#where-your-data-is) and starts with no level tracked. Updating again does not bring the choices back by itself: see [Troubleshooting](../reference/troubleshooting.md#my-tracked-levels-are-gone-after-going-back-a-version). |
 | Engram Lab's timings and your cue tags | Starts without them. You can measure the timings again with the lab. |
 
 Engram's changelog says when a version changes the file of tracked levels in a way that an earlier version cannot read.

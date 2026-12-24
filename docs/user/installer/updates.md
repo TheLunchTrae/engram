@@ -39,7 +39,7 @@ The mods need certain versions of each other: Engram needs the installer, and En
 
 ## What is checked before anything is installed
 
-The installer installs a package only after the download matches the size and the checksum that GitHub publishes for it, and only when the package names the mod and the version that were asked for and fits your versions of Geometry Dash and Geode. A package that fails any of this is deleted.
+The installer installs a package only after the download matches the size and the checksum published for it, by GitHub for a release and by the beta site for a [beta](betas.md), and only when the package names the mod and the version that were asked for and fits your versions of Geometry Dash and Geode. A package that fails any of this is deleted.
 
 Nothing in use is touched until every package of a set has passed.
 
@@ -47,6 +47,7 @@ Nothing in use is touched until every package of a set has passed.
 
 - The installer contacts GitHub only, for the list of releases and for the packages, unless you turn [betas](betas.md) on.
 - A request names the installer and its version, and nothing about you or your game.
+- Geode's own pages, such as the one the **i** button in the list opens, belong to Geode and go online as Geode does.
 - With **Check for updates when the game starts** off, the installer goes online only once you open it. The setting is in Geode's mod list, under Engram Installer.
 
 GitHub answers a limited number of such requests an hour from one network. If the list says that GitHub is limiting requests, try again later.

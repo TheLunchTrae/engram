@@ -24,10 +24,10 @@ If the lab says in a level that Engram and Engram Lab are not from the same rele
 
 Start it in Geode's safe mode, which loads no mods:
 
-- **Windows:** hold Shift while the game starts, or select **Restart in safe mode** in Geode's crash window.
-- **macOS:** hold Shift while the game starts.
+- **Windows:** hold Shift while the game starts and confirm when Geode asks, or select **Restart in safe mode** in Geode's crash window.
+- **macOS:** hold Shift while the game starts and confirm when Geode asks.
 
-In Geode's mod list, uninstall the mod that causes it, or replace `thelunchtrae.engram-installer.geode` in Geode's `mods` folder with the one from the [latest release](https://github.com/TheLunchTrae/engram/releases/latest). Then start the game again. Your Engram data stays where it is through all of this.
+In Geode's mod list, uninstall the mod that causes it, or replace `thelunchtrae.engram-installer.geode` in Geode's `mods` folder with the one from the [latest release](https://github.com/TheLunchTrae/engram/releases/latest). Then start the game again. Safe mode and the installer leave your Engram data where it is. If you uninstall Engram itself and Geode offers to delete the mod's saved data, decline.
 
 ### The installer does not ask or cannot check
 
@@ -46,12 +46,19 @@ When one download of a set fails, nothing of the set is installed. The row says 
 | --- | --- |
 | No answer came. Check the connection. | Check the connection and select **Try again**. |
 | The file was not found. | The version was replaced while you were looking at it, as happens when a newer beta comes out. Select **Check again**. |
+| The download is not complete. | Select **Try again**. |
+| The download does not match the published checksum. | The installer deleted the download. Select **Try again**, and [report it](#report-a-problem) if it stays. |
+| It is made for another version of the game or of Geode. | The version does not fit your Geometry Dash or your Geode. Update Geode, or pick another version of the mod under **Versions**. |
 | GitHub has no record of this build. | The installer installs a beta only when GitHub has a record of its build. Select **Check again**, and [report it](#report-a-problem) if it stays. |
-| "Nothing was installed. Look at the list and try again." | What is installed or published changed between your looking and your selecting. The list is up to date: select the button again. |
+| Part of the set is in place. Restart the game to see what is installed. | An install failed, and the installer could not put everything back as it was. Restart the game, open the installer, and install what it offers. |
+
+A notification that says "Nothing was installed. Look at the list and try again." means that what is installed or published changed between your looking and your selecting. The list is up to date: select the button again.
 
 ### My tracked levels are gone after going back a version
 
-An earlier version of Engram that cannot read the newer file of tracked levels sets it aside as `levels.json.corrupt` in Engram's [data folder](../engram/history.md#where-your-data-is) and starts with no level tracked. Your attempts and clicks are still there. Update Engram again, or turn tracking on again for each level.
+An earlier version of Engram that cannot read the newer file of tracked levels sets it aside as `levels.json.corrupt` in Engram's [data folder](../engram/history.md#where-your-data-is) and starts with no level tracked. Your attempts and clicks are still there. Turn tracking on again for each level.
+
+Updating Engram again does not bring the earlier choices back by itself. To get them back, update Engram, close the game, and rename `levels.json.corrupt` to `levels.json` in the data folder, in place of the file that is there.
 
 ## Buttons and the panel
 
@@ -119,7 +126,9 @@ The lab's button is in the pause menu in practice mode only, on a level that is 
 
 ### The lab does not arm, or stops
 
-The lab's panel says why. [When the lab refuses or stops](../lab/measure.md#when-the-lab-refuses-or-stops) lists each message and what to do.
+When the lab does not arm, a notification names the setting to change, and the lab's panel says why when you arm from it. See [Before you arm it](../lab/index.md#before-you-arm-it) and [Click Between Frames](../lab/click-between-frames.md).
+
+When a sweep does not start, or stops, the panel says why. [When the lab refuses or stops](../lab/measure.md#when-the-lab-refuses-or-stops) lists the messages and what to do.
 
 ## Report a problem
 

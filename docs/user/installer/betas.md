@@ -1,6 +1,6 @@
 # Betas
 
-A beta is the newest state of the mods, built each time their code changes. It has what the next release will have, earlier and less tested.
+A beta is the newest state of the mods, built each time their code changes. It has what the next release will have, earlier and untried.
 
 Betas are off unless you turn them on.
 
@@ -8,7 +8,8 @@ Betas are off unless you turn them on.
 
 Open the Engram Installer's settings in Geode's mod list and turn on **Install betas**.
 
-- The installer then offers the newest beta of every mod you have, the installer itself included, and installs them together. It does not add a mod you have not installed.
+- The installer's list then offers the newest beta of every mod at once, and the main menu asks about the betas the next time the game starts.
+- The betas of the mods you have are installed together, the installer's own included. As with releases, the installer adds no mod you have not installed by itself, apart from Engram.
 - A beta has a version such as `v0.2.1-beta.57`. The number after `beta` goes up with every build.
 - A release that is newer than the beta is still offered: the newest version wins.
 
@@ -27,9 +28,9 @@ If GitHub does not answer the question about a build, the beta is not installed,
 
 ## Leave the betas
 
-When you turn **Install betas** off, the installer offers to take each mod back to its latest release.
+When you turn **Install betas** off, the installer's list offers each mod its latest release at once, with a **Go back** button, and the main menu asks about it the next time the game starts.
 
-- **Not now** keeps the betas you have.
+- **Not now** there keeps the betas you have.
 - A mod that has no release yet keeps its beta, and so do the mods it needs, until you uninstall it.
 - Only the newest beta is kept on the site. To leave a beta that gives you trouble, turn **Install betas** off and go back to the releases.
 

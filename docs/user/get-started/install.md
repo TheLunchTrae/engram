@@ -6,7 +6,7 @@ The installer is the only file you put in a folder by hand. It picks versions of
 
 ## Before you start
 
-You need Geometry Dash 2.2091 with [Geode](https://geode-sdk.org/install) 6, on Windows or on a Mac. Start the game once after installing Geode, so that its folders exist.
+You need Geometry Dash 2.2091 with [Geode](https://geode-sdk.org/install) 6, version 6.1 or later, on Windows or on a Mac. Start the game once after installing Geode, so that its folders exist.
 
 ## Install the installer and Engram
 
@@ -39,10 +39,10 @@ The mods work the same way on both. These are the places where a step differs:
 | --- | --- | --- |
 | Geode's `mods` folder | `geode\mods` in the Geometry Dash folder | `Contents/geode/mods` inside the Geometry Dash application |
 | Engram's data | `%LOCALAPPDATA%\GeometryDash\geode\mods\thelunchtrae.engram` | `~/Library/Application Support/GeometryDash/geode/mods/thelunchtrae.engram` |
-| Geode's safe mode | Hold Shift while the game starts, or select **Restart in safe mode** in Geode's crash window | Hold Shift while the game starts |
+| Geode's safe mode | Hold Shift while the game starts and confirm, or select **Restart in safe mode** in Geode's crash window | Hold Shift while the game starts and confirm |
 | Open a context menu | Right-click | Control-click |
 
-**Open folder** in Engram's panel opens the data folder on either system, so you rarely need the path.
+On a tracked level, **Open folder** in Engram's panel opens the data folder on either system, so you rarely need the path.
 
 ## After a Geometry Dash update
 

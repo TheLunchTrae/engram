@@ -8,7 +8,7 @@ A section's pass rate says that a section gives you trouble. The click list says
 
 Clicks are recorded in practice mode and from start positions, and in normal mode only if you turn that on. See [Tracking](tracking.md#clicks).
 
-A section gets click statistics once you have passed it 20 times with your clicks recorded. Until then the list says how many sections are still short of that.
+A section gets click statistics once you have passed it 20 times with your clicks recorded, unless you change **Passes before click statistics show** in the [settings](../reference/settings.md#clicks). Until then the list says how many sections are still short of that.
 
 ## The list
 
@@ -73,9 +73,11 @@ Engram Lab can [compare the patterns](../lab/patterns.md) and say which one to p
 
 ## When the list is empty
 
+The last two lines of this table also show under a list that has rows.
+
 | The list says | Meaning |
 | --- | --- |
-| "Click statistics show once a section has enough passes with logged clicks." | No section has 20 passes with recorded clicks yet. Passes in normal mode count only with **Log clicks in normal mode** on. |
+| "Click statistics show once a section has enough passes with logged clicks." | No section has click statistics yet. None has 20 passes with recorded clicks, or the ones that have are named in the last line of this table. Passes in normal mode count only with **Log clicks in normal mode** on. |
 | "No death is put down to a click yet." | A section has click statistics, and no click of it has a death so far. |
 | "2 of 5 sections have fewer than 20 passes with logged clicks." | Those sections show nothing yet. |
 | "1 section has no click pattern to measure." | No three passes of the section share a pattern, or the section runs backwards. |

@@ -57,7 +57,7 @@ Backward chain builds a run to the end of the level, starting at the back.
 2. A run is **stable** when 3 of your last 5 runs from that anchor reach the end. The start then moves back one anchor.
 3. This repeats until the start is the start of the level. Then it recommends full runs.
 
-The reason gives the count, as in "Runs from 71.0% to the end are not stable yet: 1 of the last 4, 3 needed."
+The reason gives the count, as in "Runs from 71.0% to the end are not stable yet: 1 of the last 4, 3 needed." The 3 and the 5 are [settings](../reference/settings.md#recommendations).
 
 A run counts for an anchor when it starts there or comes through it from an earlier anchor, and then either completes the level or dies on the way. A run that completes the level from 22% is therefore also a completed run from 47% and from 71%.
 
@@ -69,7 +69,7 @@ Growing windows joins sections into longer stretches, in stages.
 2. Stage 2 asks for every pair of neighbouring sections: 1 and 2, then 2 and 3, and so on.
 3. Each stage after that makes the window one section longer, up to the whole level.
 
-A window is done when you pass it once: you start at its first anchor, or come in from before it, and reach its end. The reason says where you are, as in "Stage 2 of 4: a window of 2 sections, passed 0 of 1 times."
+A window is done when you pass it once, or as often as the [setting](../reference/settings.md#recommendations) **Growing windows: passes per window** says: you start at its first anchor, or come in from before it, and reach its end. The reason says where you are, as in "Stage 2 of 4: a window of 2 sections, passed 0 of 1 times."
 
 A long run finishes every window inside it. A run from 0% that reaches 71% passes sections 1, 2 and 3, the pairs 1 and 2 and 2 and 3, and the window of all three.
 

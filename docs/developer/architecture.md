@@ -111,7 +111,7 @@ Spawns from one start position or one checkpoint are expected to repeat exactly,
 
 The setting is a distance in blocks, 3 by default (90 units, about 0.3 seconds at normal speed). The mod converts it to percent with the level's length: `blocks × 30 / m_levelLength × 100`. For a level whose percent is time-based this is the distance at the level's average speed. When no length is known, the core's default of 0.3 percent stands.
 
-Imported history is in whole percents. Such a start is a bucket one percent wide, and it joins an anchor when the anchor lies within the tolerance of the bucket.
+The game's counts, and Death Tracker's counts in whole percents, do not say where in the percent a run started. Such a start is a bucket one percent wide, and it joins an anchor when the anchor lies within the tolerance of the bucket. An imported run with an exact position is matched like any other start.
 
 ## Sections and entries
 

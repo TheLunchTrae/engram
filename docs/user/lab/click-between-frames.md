@@ -10,7 +10,7 @@ The lab records where inside its step each of your clicks landed, and plays the 
 
 A sweep first moves a click by whole steps, as it does without the mod. Then, at each end of the window where a replay died, it moves the click by parts of a step: it tries the middle between the last timing that passed and the first that died, and halves again, three replays for each end. That finds where the window ends to an eighth of a step, about half a millisecond.
 
-Such a window is shown in milliseconds, as in "3.1 ms early to 1.0 ms late", and takes a few replays more: up to seven for one click, and up to six for each click of a chain.
+With Click Between Frames in its normal mode, the lab shows every window in milliseconds, as in "3.1 ms early to 1.0 ms late". Finding the ends inside steps takes a few replays more: up to seven for one click, and up to six for each click of a chain.
 
 ## Click Between Frames' settings
 
@@ -27,7 +27,7 @@ If you change **Click on Steps** or **Disable CBF** after recording a run, recor
 
 ## What stays in whole steps
 
-Some things stay in whole steps with Click Between Frames on:
+Some things are measured in whole steps with Click Between Frames on. The lab still shows such a window in milliseconds, in steps of about 4.2 ms:
 
 - A click in the first frame after a respawn or after you resume from a pause. Click Between Frames itself applies those on a step.
 - A click that the game buffers, such as a cube's jump that you press in the air before the landing. Where inside its step such a click lands makes no difference to the game. A window that ends on such a click stays in whole steps too.

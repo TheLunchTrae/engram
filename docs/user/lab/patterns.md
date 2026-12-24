@@ -10,6 +10,8 @@ Pause in practice mode, select the pink **L** button, then **Patterns** beside t
 
 The view shows one section at a time, and the arrows at the bottom go to the next section that has more than one pattern. If no section has two patterns yet, the view says so.
 
+A section is compared once Engram has [click statistics](../engram/killer-clicks.md) for it: 20 passes with recorded clicks, unless you change **Passes before click statistics show**. Until then the view counts it as having no two patterns. The lab compares up to six patterns of a section. On a level that is not tracked in Engram, the view says that Engram has no click statistics for the level.
+
 ## The verdict
 
 The top of the view gives the verdict and the reason:
@@ -17,7 +19,7 @@ The top of the view gives the verdict and the reason:
 | Verdict | Meaning |
 | --- | --- |
 | **Play pattern 2 (confident)** | You have played both enough, and you pass this one clearly more often. |
-| **Play pattern 2 (leaning)** | It looks easier, from fewer attempts or from the estimate alone. More play can still change it. |
+| **Play pattern 2 (leaning)** | It looks easier, from fewer attempts, from a lead that is not yet sure, or from the estimate alone. More play can still change it. |
 | **Close call** | You have played both enough and pass them about as often. Play the one you like. |
 | **Too early to tell** | There is not enough to go on yet. The lab names no winner on a handful of attempts. |
 
@@ -73,7 +75,7 @@ The comparison is fair to a pattern you have only just started. A pattern you ha
 
 What makes a click easy is often its cue: an object that lines up, or a beat in the song. The lab cannot see or hear the level, so it does not guess. A good cue shows in your spread, and your spread is what the lab measures.
 
-You can tell the lab what you time a click by. Select **Cue tags** in the Patterns view, move to a click with the arrows, and select **Cue** to change its tag: **visual** for something you see, **audio** for something you hear, **none** when you time it by feel.
+You can tell the lab what you time a click by. Select **Cue tags** in the Patterns view, move to a click with the arrows, and select the **Cue** button, which shows the click's tag, to change it. Each press moves on to the next tag: **visual** for something you see, **audio** for something you hear, **none** when you time it by feel, and **not set**, which removes the tag.
 
 A tag changes what the lab assumes about a click while it has few of your timings: a click with a cue is assumed to be easier to place, one without a cue harder. Once the lab has around 20 of your own timings for the click, they count and the tag hardly matters.
 

@@ -39,7 +39,7 @@ The table has one row for each section. The highlighted rows are the ones the re
 | State | New, Acquiring, Review or Maintenance. See [Mastery states](mastery.md). |
 | Last 10 | Passes among your most recent attempts at the section, as in 7/10. |
 | Cold | Passes among your first attempts at the section on each day. |
-| Attempts | Attempts at the section. A second number after `+` counts imported runs. |
+| Attempts | Attempts at the section, with the imported runs that have a time. A second number after `+` counts [imported totals](history.md#what-imported-totals-count-for), which have none. |
 | Learned in | How many attempts the section took to become acquired. A dash while it is not. |
 
 An attempt is "at" a section when it entered it and then passed or failed it. [Passes and fails](anchors.md#passes-and-fails) has the rules.

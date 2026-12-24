@@ -8,7 +8,7 @@ Engram can bring in what you did on a level before you tracked it, and write out
 
 Engram reads one of two sources:
 
-- **Death Tracker.** If Death Tracker has a file for the level, Engram reads it. Runs that Death Tracker stored with a time become attempts. Runs it stored only as a count are kept as totals. Runs it marked as cheated are skipped, and so are runs dated after Engram started recording the level, because Engram already has them.
+- **Death Tracker.** If Death Tracker has a file for the level, Engram reads it. Runs that Death Tracker stored with the time they started become attempts: these are its runs that did not start at 0%. Its deaths from 0% carry only the time they were saved, so they are kept as totals, like runs it stored only as a count. Runs it marked as cheated are skipped, and so are runs dated after Engram started recording the level, because Engram already has them.
 - **Geometry Dash.** Otherwise Engram reads the death counts the game keeps itself. They have no times, so they are all kept as totals.
 
 When the import is done, a message says how many attempts and counted runs came in and what was skipped.
@@ -28,7 +28,7 @@ Engram cannot tell when a total happened, and every number on the right depends 
 ### Things to know before you import
 
 - **Import right after you turn tracking on.** Death counts that have no time cannot be told apart from attempts Engram recorded itself, so an import after weeks of tracking can count the same runs twice.
-- Imported history is in whole percents: a start at 47% can be anywhere from 47% up to 48%. It joins an anchor that lies in that percent or within three blocks of it.
+- The game's own counts, and Death Tracker's counts in whole percents, do not say where inside the percent a run started: a start at 47% can be anywhere from 47% up to 48%. Such a start joins an anchor that lies in that percent or within three blocks of it. Runs that Death Tracker stored with an exact position keep it, and are matched like your own attempts.
 - A place that only imported totals point to stays an anchor for good, because totals have no dates to judge it by. Death Tracker also counts practice runs, so an old practice checkpoint in its history can become an anchor.
 - Death Tracker counts a manual restart as a death unless you told it otherwise, and its files do not say which deaths those were.
 - Death Tracker's history for levels made in the editor is not imported.
@@ -36,7 +36,7 @@ Engram cannot tell when a total happened, and every number on the right depends 
 ## Export
 
 - **Export level** writes everything Engram knows about the level to one JSON file: settings, anchors, sections, ranges, the recommendation, click statistics and every record. Each recorded click carries the song time it happened at, so you can lay your clicks against the music in another program.
-- **Export session** does the same for one visit: the one you are in, or the most recent one when you export from the level page.
+- **Export session** writes one visit: the one you are in, or the most recent one when you export from the level page. The file has the settings, the level's anchors, the sections and ranges with that visit's numbers only, and the visit's attempts and clicks. It has no recommendation, no click statistics and no imported totals, and a state in it describes that visit, not the level.
 
 A notification names the file, as in "Saved exports/12345678/level-…json". Engram does not read an export back: it is for you and for other tools.
 
