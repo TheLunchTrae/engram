@@ -395,11 +395,11 @@ Duel duel(const Candidate& a, const Candidate& b, const Evidence& evidence, cons
     // A leader with more practice has to lead at matched practice too: the
     // lower chance counts. One with less practice leads in spite of it.
     const bool morePractice = leader.practice > other.practice;
-    const double now = forLeader(latest);
-    const double then = forLeader(matched);
-    result.chance = morePractice ? std::min(now, then) : now;
-    const double byResults =
-        morePractice ? std::min(forLeader(latestResults), forLeader(matchedResults)) : forLeader(latestResults);
+    const auto lead = [&](double byLatest, double byMatched) {
+        return morePractice ? std::min(forLeader(byLatest), forLeader(byMatched)) : forLeader(byLatest);
+    };
+    result.chance = lead(latest, matched);
+    const double byResults = lead(latestResults, matchedResults);
 
     // The parts of the two estimates, each as what the leader is ahead by.
     const double byTiming = std::log(std::max(leader.timing, 1e-9)) - std::log(std::max(other.timing, 1e-9));
@@ -422,11 +422,14 @@ Duel duel(const Candidate& a, const Candidate& b, const Evidence& evidence, cons
     } else {
         // What the pass rates differ by may be practice. Each chance is
         // that the more practised pattern passes more often, by the pass
-        // rates alone: an estimate says nothing about practice.
+        // rates alone: an estimate says nothing about practice, and neither
+        // do fewer attempts than say anything by themselves.
         const auto forOlder = [&](double chance) { return morePractice ? forLeader(chance) : 1 - forLeader(chance); };
         const double olderNow = forOlder(latestResults);
         const double olderThen = forOlder(matchedResults);
-        if (olderNow >= weights.leaning && olderThen < weights.leaning) {
+        if (fewest < weights.minAttempts) {
+            result.split = Split::None;
+        } else if (olderNow >= weights.leaning && olderThen < weights.leaning) {
             result.split = Split::AheadByPractice;
         } else if (1 - olderThen >= weights.leaning && 1 - olderNow < weights.leaning) {
             result.split = Split::CatchingUp;
@@ -496,9 +499,7 @@ Duel duel(const Candidate& a, const Candidate& b, const Evidence& evidence, cons
             // The less practised pattern has to catch up before the two
             // readings can agree.
             int& less = morePractice ? result.otherAttempts : result.leaderAttempts;
-            int& more = morePractice ? result.leaderAttempts : result.otherAttempts;
             less = std::max(less, std::min(std::abs(leader.practice - other.practice), weights.recentAttempts));
-            more = 0;
         }
         const auto unswept = [&](const Side& side) {
             return side.attempts < weights.settledAttempts

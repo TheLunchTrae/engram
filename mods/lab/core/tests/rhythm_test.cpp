@@ -67,6 +67,14 @@ TEST_CASE("the beat is read from the first four minutes of presses") {
     CHECK_FALSE(findBeat(presses(60'000)).has_value());
 }
 
+TEST_CASE("more presses than the search reads keep the beat they are on") {
+    // Reading every other press of these would give a beat half as fast.
+    const auto beat = findBeat(pressesOn(400, 600));
+
+    REQUIRE(beat.has_value());
+    CHECK(beat->periodMs == doctest::Approx(400).epsilon(0.001));
+}
+
 TEST_CASE("presses that keep no beat, or too few of them, give none") {
     CHECK_FALSE(findBeat(scattered(40)).has_value());
     // Eight presses on a beat would be a beat, were there more of them.

@@ -53,7 +53,9 @@ std::string times(std::string_view word, int count) {
 
 // A pattern of these clicks. `runs` are its runs in the order they were
 // played, P for a pass and D for a death, each of which tells the pattern
-// from every other.
+// from every other. A click is sampled once a run at most, so a pattern
+// with runs has clicks of no more samples than that. Without runs, the
+// clicks stand alone: what is rated is the estimate.
 ClickPattern patternOf(std::vector<ClickStat> clicks, std::string_view runs = "") {
     ClickPattern pattern;
     pattern.links.resize(clicks.empty() ? 0 : clicks.size() - 1);
@@ -61,6 +63,9 @@ ClickPattern patternOf(std::vector<ClickStat> clicks, std::string_view runs = ""
     for (const char run : runs) {
         pattern.outcomes.push_back({run == 'P', 0});
         ++(run == 'P' ? pattern.passes : pattern.deaths);
+    }
+    if (!runs.empty()) {
+        for (ClickStat& click : pattern.clicks) click.samples = std::min(click.samples, static_cast<int>(runs.size()));
     }
     return pattern;
 }
@@ -325,13 +330,33 @@ TEST_CASE("from enough attempts on both patterns, the estimate has no say") {
 
     const Duel sooner = compared(section(2)).duels[0];
     CHECK(sooner.leader.which == Which{true, 0});
-    CHECK(sooner.confidence == Confidence::Leaning);
-    CHECK(sooner.basis == Basis::Estimate);
-    CHECK(sooner.reason == Reason::Timing);
+    CHECK(sooner.leader.expected > sooner.other.expected + 0.05);
 
     const Duel settled = compared(section(6)).duels[0];
     CHECK(settled.confidence == Confidence::CloseCall);
     CHECK(settled.leader.expected == doctest::Approx(settled.other.expected));
+}
+
+TEST_CASE("an estimate that has all but lost its say carries no lean") {
+    // The estimate is clearly for the pattern that is held, which also
+    // passes a little more often: six times in ten against five. The two
+    // cases differ in how many attempts that is of: twenty, or twenty-six.
+    const std::vector<ClickStat> held = after(hold(200));
+    const std::vector<ClickStat> tapped = after({marked(made(press(), 300, 2, 4, 40)), easy(release(), 330)});
+
+    const Duel sooner =
+        compared(sectionOf({patternOf(held, times("PPPDD", 4)), patternOf(tapped, times("PD", 10))})).duels[0];
+    CHECK(sooner.confidence == Confidence::Leaning);
+    CHECK(sooner.basis == Basis::Estimate);
+    CHECK(sooner.reason == Reason::Timing);
+
+    // The pass rates do not lean by themselves, and what is left of the
+    // estimates does not either, though the two together would.
+    const Duel later =
+        compared(sectionOf({patternOf(held, times("PPPDD", 5) + "P"), patternOf(tapped, times("PD", 13))})).duels[0];
+    CHECK(later.leader.which == Which{true, 0});
+    CHECK(later.chance >= Weights{}.leaning);
+    CHECK(later.confidence == Confidence::TooEarly);
 }
 
 TEST_CASE("a lead that neither the pass rates nor the estimates carry by themselves is no lean") {
@@ -360,14 +385,17 @@ TEST_CASE("a lead that neither the pass rates nor the estimates carry by themsel
 
 TEST_CASE("an estimate does not lead against pass rates that say otherwise") {
     // The estimate is for the pattern that is held, which passes three
-    // times in five. The other is tried nine times. The two cases differ in
-    // how those went: eight passes, or four.
+    // times in five. The other is tried nine times. The cases differ in how
+    // those went: nine passes or eight, or four.
     const std::vector<ClickStat> held = after(hold(200));
     const std::vector<ClickStat> tapped = after({marked(made(press(), 300, 2, 4, 40)), easy(release(), 330)});
     const ClickPattern known = patternOf(held, times("PPPDD", 10));
 
-    const Duel refuted = compared(sectionOf({known, patternOf(tapped, "PPPPPPPPD")})).duels[0];
-    CHECK(refuted.confidence == Confidence::TooEarly);
+    for (const char* runs : {"PPPPPPPPP", "PPPPPPPPD"}) {
+        const Duel refuted = compared(sectionOf({known, patternOf(tapped, runs)})).duels[0];
+        CHECK(refuted.leader.which == Which{true, 1});
+        CHECK(refuted.confidence == Confidence::TooEarly);
+    }
 
     const Duel borne = compared(sectionOf({known, patternOf(tapped, "PDPDPDPDD")})).duels[0];
     CHECK(borne.leader.which == Which{true, 0});
@@ -440,6 +468,42 @@ TEST_CASE("a newer pattern that is level already, with far less practice, is not
     CHECK(close.confidence == Confidence::CloseCall);
 }
 
+TEST_CASE("practice explains nothing of a pattern with too few attempts to say anything") {
+    // The old pattern passed three times in its first ten attempts and
+    // passes four times in five by now. The newer one passes three times in
+    // four. The two cases differ in its attempts: nine, or ten.
+    const ClickPattern learned = patternOf(after(hold(200)), "DDPDDDPDDP" + times("PPPPD", 30));
+    const auto duel = [&](std::string_view runs) {
+        return compared(sectionOf({learned, patternOf(after(tap(300)), runs)})).duels[0];
+    };
+
+    const Duel thin = duel("PPPDPPPDP");
+    CHECK(thin.split == Split::None);
+    CHECK(thin.confidence == Confidence::TooEarly);
+
+    CHECK(duel("PPPDPPPDPP").split == Split::CatchingUp);
+}
+
+TEST_CASE("a comparison that practice leaves open needs attempts on a more practised pattern that is not settled") {
+    // The newer pattern is level already with the older one. The two cases
+    // differ in the older one's attempts: fifteen, or fifty.
+    const ClickPattern fresh = patternOf(after(tap(300)), "PDPDPDPDPD");
+    const auto duel = [&](std::string_view olderRuns) {
+        return compared(sectionOf({patternOf(after(hold(200)), olderRuns), fresh})).duels[0];
+    };
+    const auto olderAttempts = [](const Duel& duel) {
+        return duel.leader.which == Which{true, 0} ? duel.leaderAttempts : duel.otherAttempts;
+    };
+
+    const Duel unsettled = duel("DDDDDDDDDDPPPPP");
+    CHECK(unsettled.split == Split::CatchingUp);
+    CHECK(olderAttempts(unsettled) > 0);
+
+    const Duel settled = duel("DDDDDDDDDD" + times("PD", 20));
+    CHECK(settled.split == Split::CatchingUp);
+    CHECK(olderAttempts(settled) == 0);
+}
+
 TEST_CASE("practice explains nothing where the pass rates are clear at both readings") {
     // Twelve attempts on the newer pattern and a hundred on the old one,
     // with an estimate that holds the verdict back: it is for the pattern
@@ -454,13 +518,15 @@ TEST_CASE("practice explains nothing where the pass rates are clear at both read
     };
 
     // The old pattern passes more often now, and did in its first twelve.
-    const Duel older = compared(section(true, "PPPPPPPPPPPD", "PPPPPPPPPD", "PDPDPDPDDPDD")).duels[0];
+    const Duel older = compared(section(true, "PPPPPPPPPDDD", "PPPPPPPDDD", "PDPDPDPDDPDD")).duels[0];
+    CHECK(older.leader.which == Which{true, 0});
     CHECK(older.confidence == Confidence::TooEarly);
     CHECK(older.split == Split::None);
 
     // The newer pattern passes more often than the old one does now, and
     // than it did in its first twelve.
-    const Duel newer = compared(section(false, "PDDDPDDDPDDD", "PDDDD", "PPDPPDPPDPPD")).duels[0];
+    const Duel newer = compared(section(false, "PDDDPDDDPDDD", "PPDDD", "PPDPPDPPDPPD")).duels[0];
+    CHECK(newer.leader.which == Which{true, 1});
     CHECK(newer.confidence == Confidence::TooEarly);
     CHECK(newer.split == Split::None);
 }
@@ -586,6 +652,11 @@ TEST_CASE("deaths after a click in its range count against it, whatever marks it
     often.samples = 70;
     often.deaths.late = 20;
     CHECK(hitOf(often) == doctest::Approx(hitOf(once)));
+    // The same of runs that came too early.
+    ClickStat early = often;
+    early.deaths.late = 0;
+    early.deaths.early = 20;
+    CHECK(hitOf(early) == doctest::Approx(hitOf(often)));
     // Ten fewer in range, and all that were died.
     ClickStat all = often;
     all.samples = 60;
@@ -597,13 +668,15 @@ TEST_CASE("a chained click's deaths at a distance no pass has are no part of wha
     // player keeps to within half a unit. Ten deaths came at a distance
     // that passes have. The two cases differ in the deaths at one that no
     // pass has, and in nothing that was at a distance passes have: 10, or 40.
-    const auto pattern = [](int offGapDeaths) {
-        ClickPattern result = patternOf({easy(press(), 100), marked(made(release(), 130, 20, 0.5, 40))});
+    const auto pattern = [](int offGapDeaths, int lateDeaths = 1) {
+        ClickStat chained = marked(made(release(), 130, 20, 0.5, 40));
+        chained.deaths.late = lateDeaths;
+        ClickPattern result = patternOf({easy(press(), 100), chained});
         ClickLink& link = result.links[0];
         link.lowGap = 20;
         link.highGap = 40;
         link.spreadGap = 0.5;
-        link.gapSamples = 28 + offGapDeaths;
+        link.gapSamples = 27 + offGapDeaths + lateDeaths;
         link.inRangeDeaths = 10 + offGapDeaths;
         link.offGapDeaths = offGapDeaths;
         link.dependent = true;
@@ -616,6 +689,8 @@ TEST_CASE("a chained click's deaths at a distance no pass has are no part of wha
     CHECK(few.chained);
     CHECK(few.hit < 0.8);
     CHECK(many.hit == doctest::Approx(few.hit).epsilon(0.001));
+    // Neither are the runs that mistimed the click itself.
+    CHECK(rate(pattern(10, 31), 0, {}, {}).clicks[1].hit == doctest::Approx(few.hit).epsilon(0.001));
 }
 
 TEST_CASE("a pattern whose links are missing is rated click by click") {

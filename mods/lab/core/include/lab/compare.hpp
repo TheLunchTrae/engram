@@ -196,9 +196,8 @@ enum class Concession {
     LessPractice,
 };
 
-// Two patterns against each other. The leader is the one the lab expects to
-// pass more often, by however little.
-// How a difference in practice leaves a duel open.
+// How a difference in practice leaves a duel open. Only pass rates from
+// `minAttempts` on each pattern say so.
 enum class Split {
     None,
     // The more practised pattern is clearly ahead by now, and was not after
@@ -209,6 +208,8 @@ enum class Split {
     CatchingUp,
 };
 
+// Two patterns against each other. The leader is the one the lab expects to
+// pass more often, by however little.
 struct Duel {
     Side leader;
     Side other;

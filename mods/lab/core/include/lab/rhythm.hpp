@@ -23,8 +23,8 @@ std::vector<double> pressTimes(const ClickAnalysis& analysis);
 // this is the rhythm of the player's own clicks, which a level built on its
 // song shares with it. Nothing for fewer presses than would rule chance out,
 // and nothing for presses that keep no one beat, as in a song that changes
-// tempo. Only the first four minutes from the first press are read, which
-// bounds the time the search takes.
+// tempo. Only the first 400 presses are read, and none later than four
+// minutes after the first, which bounds the time the search takes.
 std::optional<Beat> findBeat(std::span<const double> songMs);
 
 // Whether a click at this song time falls on the beat: within an eighth of
