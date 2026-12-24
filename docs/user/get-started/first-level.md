@@ -7,14 +7,14 @@ This page takes you from a fresh install to your first recommendation. It takes 
 Tracking is off for every level until you turn it on.
 
 1. Open the level's page, or pause while playing the level. The main levels and levels made in the editor have the button in the pause menu only.
-2. Select the round **E** button on the left. It is grey while tracking is off and green while it is on.
+2. Select the round **E** button on the left. It is gray while tracking is off and green while it is on.
 3. Select **Track this level**.
 
 From here on, Engram records every attempt on this level: where it started, where it ended, and how it ended. [Tracking](../engram/tracking.md) lists everything that is recorded.
 
 If you have played the level before, select **Import history** in the panel once. It brings in the deaths that Death Tracker or the game itself counted, so Engram does not start from nothing. [Import and export](../engram/history.md) explains what an import can and cannot tell.
 
-## 2. Practise the way you always do
+## 2. Practice the way you always do
 
 Play the level in practice mode, from start positions, or in normal mode. You do not set anything up for Engram.
 
@@ -30,8 +30,8 @@ In practice mode, a small label in the bottom-left corner names the anchor to go
 
 Pause and select the **E** button. The panel shows, from top to bottom:
 
-- **Schedule**: the rule that picks what to practise next. A level starts on **Blocked**, which works through the sections in level order.
-- **What to practise next**, in gold: for example, "Start at 47% (anchor 3 of 5) and play to 71%." The line under it gives the reason, such as "Section 3 is not acquired yet: it needs 5 passes in 10 attempts."
+- **Schedule**: the rule that picks what to practice next. A level starts on **Blocked**, which works through the sections in level order.
+- **What to practice next**, in gold: for example, "Start at 47% (anchor 3 of 5) and play to 71%." The line under it gives the reason, such as "Section 3 is not acquired yet: it needs 5 passes in 10 attempts."
 - **Totals**: how many anchors and attempts the level has.
 - **One row for each section**, with its state, its pass rate over your last 10 attempts, and its pass rate over your first attempts of each day.
 

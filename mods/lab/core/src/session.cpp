@@ -367,7 +367,7 @@ void Session::ownInput(const ClickKind& kind) {
         if (m_inUpdate) {
             // The update is split around the input when a player was moved
             // by a part of it first. A player that buffers the input is
-            // moved by the whole afterwards.
+            // moved by the whole afterward.
             if (m_updateInputs == 0) m_reference = m_seen1 ? 1 : m_seen2 ? 2 : 0;
             input.place = Place::InStep;
             input.split = m_reference == 1 ? m_seen1 : m_reference == 2 && m_seen2;

@@ -136,7 +136,7 @@ TEST_CASE("a discarded attempt leaves no record") {
     CHECK_FALSE(recorder.die({600, 2}, 2000));
 }
 
-TEST_CASE("a clock that steps backwards cannot produce a negative duration") {
+TEST_CASE("a clock that steps backward cannot produce a negative duration") {
     AttemptRecorder recorder(1, "s1");
     recorder.begin(startAt(0, 0, 5000));
     const auto attempt = recorder.die({600, 2}, 4000);

@@ -5,7 +5,7 @@ Engram records a level only after you turn tracking on for it. Tracking is off f
 ## Turn tracking on or off
 
 1. Open the level's page, or pause while playing the level. The main levels and levels made in the editor have the button in the pause menu only.
-2. Select the round **E** button on the left. It is grey while tracking is off and green while it is on.
+2. Select the round **E** button on the left. It is gray while tracking is off and green while it is on.
 3. Select **Track this level**.
 
 While tracking is off, Engram records nothing for that level and shows nothing while you play it. If you turn tracking on in the pause menu, recording starts with your next respawn. If you turn it off, the attempt in progress is dropped. Turning tracking off deletes nothing: the level's record stays, and Engram goes on from it when you turn tracking back on.

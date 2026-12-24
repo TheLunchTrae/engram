@@ -59,9 +59,9 @@ Engram measures a click by where the player was in the level, not by the time si
 
 Some clicks cannot be judged one by one. In a **chain**, a later click only works when it follows the earlier one at the right distance: both can be inside their own surviving ranges, and the run still dies because the gap between them was wrong.
 
-Engram flags two neighbouring clicks as a chain when at least three deaths had both clicks in range with a gap between them that no pass has, and those are at least half of the in-range deaths at the second click. A row says "chain of clicks 3 to 4" when its click belongs to one.
+Engram flags two neighboring clicks as a chain when at least three deaths had both clicks in range with a gap between them that no pass has, and those are at least half of the in-range deaths at the second click. A row says "chain of clicks 3 to 4" when its click belongs to one.
 
-For a chain, practise the clicks together. Engram Lab sweeps the clicks of a chain together for the same reason.
+For a chain, practice the clicks together. Engram Lab sweeps the clicks of a chain together for the same reason.
 
 ## More than one pattern
 
@@ -80,10 +80,10 @@ The last two lines of this table also show under a list that has rows.
 | "Click statistics show once a section has enough passes with logged clicks." | No section has click statistics yet. None has 20 passes with recorded clicks, or the ones that have are named in the last line of this table. Passes in normal mode count only with **Log clicks in normal mode** on. |
 | "No death is put down to a click yet." | A section has click statistics, and no click of it has a death so far. |
 | "2 of 5 sections have fewer than 20 passes with logged clicks." | Those sections show nothing yet. |
-| "1 section has no click pattern to measure." | No three passes of the section share a pattern, or the section runs backwards. |
+| "1 section has no click pattern to measure." | No three passes of the section share a pattern, or the section runs backward. |
 
 ## What click statistics cannot do
 
-- A part of a level that runs backwards gets no click statistics, because a place in the level does not say when a click was made there.
+- A part of a level that runs backward gets no click statistics, because a place in the level does not say when a click was made there.
 - Past a time warp trigger, the song time recorded for a click drifts from what you hear.
 - Engram cannot know which pattern you meant. A death is judged against the pattern your clicks followed.

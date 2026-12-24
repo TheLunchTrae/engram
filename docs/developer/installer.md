@@ -153,7 +153,7 @@ The list and the packages come from one site, so the SHA-256 in the list says no
 
 An attestation is public. It names the repository, the workflow, the commit, and each file's name and SHA-256, and its signature is in Sigstore's public log.
 
-**Asking for them.** Before the installer downloads a beta package, it asks GitHub for `https://api.github.com/repos/TheLunchTrae/engram/attestations/sha256:<SHA-256>`, without signing in (`buildRecordUrl`). The SHA-256 is the one in the beta list, which the download has to match afterwards.
+**Asking for them.** Before the installer downloads a beta package, it asks GitHub for `https://api.github.com/repos/TheLunchTrae/engram/attestations/sha256:<SHA-256>`, without signing in (`buildRecordUrl`). The SHA-256 is the one in the beta list, which the download has to match afterward.
 
 | Answer | Meaning |
 | --- | --- |

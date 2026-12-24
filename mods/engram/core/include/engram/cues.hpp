@@ -56,7 +56,7 @@ struct CueTag {
     // click of the level the tag is for: the click of the tag's kind at
     // that place of a pattern, where its surviving range meets this one. A
     // range alone does not say it: where the player's clicks are not tied
-    // to places, as in a ship part, the ranges of neighbouring clicks come
+    // to places, as in a ship part, the ranges of neighboring clicks come
     // to overlap as passes come in.
     int place = 0;
     double lowX = 0;
@@ -89,7 +89,7 @@ public:
     // button, player or number of clicks that cannot be.
     bool add(const LabTiming& timing);
     // Tags click number `click` of a pattern's `clicks`, with its place and
-    // its surviving range, in place of every tag that is for it: afterwards
+    // its surviving range, in place of every tag that is for it: afterward
     // the click has exactly this tag, and the pattern's other clicks have
     // the tags they had. Unset only takes its tags away. False for no such
     // click, and for one whose tag a reload would not keep: a range that is
@@ -129,7 +129,7 @@ struct Cue {
 
 // One cue for every killer click of each ready section's most used pattern:
 // at the newest lab timing whose baseline lies in the click's surviving
-// range, and otherwise at the centre of the player's own surviving timings.
+// range, and otherwise at the center of the player's own surviving timings.
 std::vector<Cue> planCues(const ClickAnalysis& clicks, const std::vector<LabTiming>& timings);
 
 // The cues of attempt number `attempt` of a visit, counted from 0, in level

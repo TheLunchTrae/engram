@@ -396,7 +396,7 @@ inline ClickStat stat(const ClickKind& kind, double lowX, double highX, bool kil
     click.kind = kind;
     click.lowX = lowX;
     click.highX = highX;
-    click.centreX = (lowX + highX) / 2;
+    click.centerX = (lowX + highX) / 2;
     click.killer = killer;
     click.deaths.late = deaths;
     return click;

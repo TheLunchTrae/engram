@@ -4,7 +4,7 @@ Engram can bring in what you did on a level before you tracked it, and write out
 
 ## Import earlier history
 
-**Import history** brings in what you did on the level before Engram. It works once per level: afterwards the button reads **History imported**. If an import fails part way, you can run it again and nothing is imported twice.
+**Import history** brings in what you did on the level before Engram. It works once per level: afterward the button reads **History imported**. If an import fails part way, you can run it again and nothing is imported twice.
 
 Engram reads one of two sources:
 
@@ -17,7 +17,7 @@ When the import is done, a message says how many attempts and counted runs came 
 
 A **total** is a count of runs with no times, such as "14 deaths at 63% from 47%".
 
-| Totals count towards | Totals do not count towards |
+| Totals count toward | Totals do not count toward |
 | --- | --- |
 | Finding [anchors](anchors.md) | The **Last 10** pass rate |
 | The number after `+` in the **Attempts** column | The **Cold** pass rate |

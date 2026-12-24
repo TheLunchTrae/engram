@@ -214,7 +214,7 @@ TEST_CASE("a sweep's result becomes one timing for each click") {
     CHECK(timings[1].baselineX == 40);
 }
 
-TEST_CASE("a timing's window is ordered where x runs backwards") {
+TEST_CASE("a timing's window is ordered where x runs backward") {
     Recording recording = recordingOf({{press(), 20}}, 60);
     SweepResult result;
     ClickWindow window;

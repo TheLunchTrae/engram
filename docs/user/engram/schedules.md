@@ -1,6 +1,6 @@
 # Schedules
 
-A **schedule** is the rule that picks what to practise next. Its answer is the **recommendation** at the top of the [panel](panel.md): the anchor to start from, where to play to, and the reason.
+A **schedule** is the rule that picks what to practice next. Its answer is the **recommendation** at the top of the [panel](panel.md): the anchor to start from, where to play to, and the reason.
 
 Engram has four schedules. The arrows beside **Schedule** in the panel switch between them, and each level remembers its own. A level starts on **Blocked** unless you change **Default schedule** in the [settings](../reference/settings.md#recommendations).
 
@@ -11,7 +11,7 @@ Engram has four schedules. The arrows beside **Schedule** in the panel switch be
 | [Backward chain](#backward-chain) | Build a run to the end of the level, from the back. |
 | [Growing windows](#growing-windows) | Join sections into longer and longer stretches. |
 
-Engram only recommends. You go to the anchor yourself, and nothing stops you from practising something else: every attempt counts wherever it starts.
+Engram only recommends. You go to the anchor yourself, and nothing stops you from practicing something else: every attempt counts wherever it starts.
 
 When a schedule has nothing left to ask for, it recommends full runs from the start of the level.
 
@@ -30,22 +30,22 @@ Blocked stays on a section until the section is done, however long that takes.
 Interleaved review moves between sections. It gives every section a score and recommends the one with the highest. Three things raise a section's score:
 
 - **A low cold pass rate.** A section you fail on your first attempts of the day needs the work. A section with no cold attempts counts as failing all of them.
-- **Time since you practised it.** A section counts as half stale after two days without an attempt, three quarters stale after four, and so on. A section you have never attempted counts as fully stale.
+- **Time since you practiced it.** A section counts as half stale after two days without an attempt, three quarters stale after four, and so on. A section you have never attempted counts as fully stale.
 - **Being near the end of the level.** A full run reaches the late sections last and least often.
 
 The cold pass rate counts for half of the score, staleness for three tenths, and the position for two tenths. After three attempts in a row from one anchor, interleaved review leaves that section out and picks another. When two sections score the same, the later one wins.
 
-The reason names the section and what stands out, as in "Section 3: cold 4 of 6, last practised 4.0 days ago."
+The reason names the section and what stands out, as in "Section 3: cold 4 of 6, last practiced 4.0 days ago."
 
 ### An example
 
-| Section | Cold | Last practised | Ends at | Score |
+| Section | Cold | Last practiced | Ends at | Score |
 | --- | --- | --- | --- | --- |
 | 1 | 5 of 6 | A moment ago | 22% | 0.13 |
 | 2 | 1 of 6 | A moment ago | 47% | 0.51 |
 | 3 | 4 of 6 | 4 days ago | 100% | 0.59 |
 
-Section 2 has the worst cold pass rate, and section 3 is still recommended: it has not been practised for four days and it ends the level. After three attempts from section 3's anchor, section 2 is next.
+Section 2 has the worst cold pass rate, and section 3 is still recommended: it has not been practiced for four days and it ends the level. After three attempts from section 3's anchor, section 2 is next.
 
 The weights, the two days and the three attempts are settings.
 
@@ -66,7 +66,7 @@ A run counts for an anchor when it starts there or comes through it from an earl
 Growing windows joins sections into longer stretches, in stages.
 
 1. Stage 1 asks for every single section, in level order.
-2. Stage 2 asks for every pair of neighbouring sections: 1 and 2, then 2 and 3, and so on.
+2. Stage 2 asks for every pair of neighboring sections: 1 and 2, then 2 and 3, and so on.
 3. Each stage after that makes the window one section longer, up to the whole level.
 
 A window is done when you pass it once, or as often as the [setting](../reference/settings.md#recommendations) **Growing windows: passes per window** says: you start at its first anchor, or come in from before it, and reach its end. The reason says where you are, as in "Stage 2 of 4: a window of 2 sections, passed 0 of 1 times."
@@ -85,4 +85,4 @@ In practice mode on a tracked level, a small label in the bottom-left corner giv
 
 ## When anchors change
 
-A recommendation is worked out from the anchors and attempts the level has at that moment. When an [anchor appears or goes away](anchors.md#anchors-that-stay-and-anchors-that-go), the sections change, and the schedule answers for the sections there are. A stage of growing windows or a step of the backward chain can therefore move when you start practising from a checkpoint in a place Engram has not seen before.
+A recommendation is worked out from the anchors and attempts the level has at that moment. When an [anchor appears or goes away](anchors.md#anchors-that-stay-and-anchors-that-go), the sections change, and the schedule answers for the sections there are. A stage of growing windows or a step of the backward chain can therefore move when you start practicing from a checkpoint in a place Engram has not seen before.

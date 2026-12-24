@@ -27,7 +27,7 @@ ClickStat stat(bool push, double low, double high, bool killer) {
     click.kind = {push, 1, 1};
     click.lowX = low;
     click.highX = high;
-    click.centreX = (low + high) / 2;
+    click.centerX = (low + high) / 2;
     click.killer = killer;
     return click;
 }
@@ -52,7 +52,7 @@ ClickStat tagged(ClickKind kind, double low, double high) {
     click.kind = kind;
     click.lowX = low;
     click.highX = high;
-    click.centreX = (low + high) / 2;
+    click.centerX = (low + high) / 2;
     return click;
 }
 
@@ -78,7 +78,7 @@ LabTiming timing(bool push, double baselineX, double x, std::int64_t timeMs) {
 
 } // namespace
 
-TEST_CASE("without lab timings a cue stands at the centre of the player's own surviving timings") {
+TEST_CASE("without lab timings a cue stands at the center of the player's own surviving timings") {
     const std::vector<Cue> cues = planCues(oneKiller(), {});
 
     // The release kills nobody and gets no cue.
@@ -406,7 +406,7 @@ TEST_CASE("two clicks of a pattern whose surviving ranges overlap have a cue tag
     CHECK(sense(2) == CueSense::Unset);
 }
 
-TEST_CASE("a click keeps its cue tag when more passes make its range overlap its neighbour's") {
+TEST_CASE("a click keeps its cue tag when more passes make its range overlap its neighbor's") {
     LabNotes store = LabNotes::load(scratchFile("overlap-later"));
     // After three passes the two presses are apart, and the second is
     // tagged.
@@ -482,7 +482,7 @@ TEST_CASE("a click keeps its cue tag as its surviving range widens, and loses ev
 TEST_CASE("patterns that have a click in common have its cue tag in common") {
     LabNotes store = LabNotes::load(scratchFile("common"));
     // The same press in two patterns: their ranges meet, and neither holds
-    // the other's centre.
+    // the other's center.
     const ClickStat one = tagged({true, 1, 1}, 90, 104);
     const ClickStat other = tagged({true, 1, 1}, 101, 115);
     REQUIRE(tagAlone(store, other, CueSense::Audio));
@@ -522,14 +522,14 @@ TEST_CASE("of two cue tags that are for a click, the one set last is its tag") {
 }
 
 TEST_CASE("a cue tag whose range a click's surviving range does not meet is not the click's") {
-    LabNotes store = LabNotes::load(scratchFile("neighbours"));
+    LabNotes store = LabNotes::load(scratchFile("neighbors"));
     REQUIRE(tagAlone(store, tagged({true, 1, 1}, 110, 114), CueSense::Audio));
 
     // The press before it, four units away.
     const ClickStat before = tagged({true, 1, 1}, 100, 106);
     CHECK(senseAlone(before, store) == CueSense::Unset);
 
-    // Tagging that press leaves the neighbour's tag alone.
+    // Tagging that press leaves the neighbor's tag alone.
     REQUIRE(tagAlone(store, before, CueSense::None));
     CHECK(senseAlone(tagged({true, 1, 1}, 110, 114), store) == CueSense::Audio);
 

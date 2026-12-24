@@ -33,7 +33,7 @@ std::string wholePct(double share) {
     return std::to_string(static_cast<int>(std::lround(std::clamp(share, 0.0, 1.0) * 100))) + "%";
 }
 
-std::string capitalised(std::string text) {
+std::string capitalized(std::string text) {
     if (text.empty() || text.front() < 'a' || text.front() > 'z') return text;
     text.front() = static_cast<char>(text.front() - 'a' + 'A');
     return text;
@@ -52,7 +52,7 @@ std::string passesOf(const Side& side) {
 
 // What a side has to show for itself where its pass rate is not known.
 std::string practiceOf(const Side& side) {
-    const std::string name = capitalised(patternName(side.which));
+    const std::string name = capitalized(patternName(side.which));
     if (!side.which.established) {
         return name + " has " + count(side.passes, "pass", "passes") + ", too few for its deaths to be read";
     }
@@ -252,7 +252,7 @@ std::string verdictText(const Comparison& comparison) {
 }
 
 std::string reasonText(const Duel& duel) {
-    const std::string leader = capitalised(patternName(duel.leader.which));
+    const std::string leader = capitalized(patternName(duel.leader.which));
     const std::string other = patternName(duel.other.which);
     if (duel.confidence == Confidence::TooEarly) {
         // The pattern with more practice, and the one with less.
@@ -260,11 +260,11 @@ std::string reasonText(const Duel& duel) {
         const std::string& more = leaderHasMore ? leader : other;
         const std::string less = patternName((leaderHasMore ? duel.other : duel.leader).which);
         if (duel.split == Split::AheadByPractice) {
-            return capitalised(more) + " is ahead now. After as little practice as " + less
+            return capitalized(more) + " is ahead now. After as little practice as " + less
                 + " has had, it was not clearly ahead of where " + less + " is.";
         }
         if (duel.split == Split::CatchingUp) {
-            return capitalised(less) + " is well ahead of where " + lowered(more)
+            return capitalized(less) + " is well ahead of where " + lowered(more)
                 + " was after as little practice, and the two are close now.";
         }
         return practiceOf(duel.leader) + ", and " + lowered(practiceOf(duel.other)) + ".";
@@ -283,7 +283,7 @@ std::string reasonText(const Duel& duel) {
     }
     switch (duel.concession) {
         case Concession::None:
-        case Concession::LessPractice: return capitalised(gain) + ".";
+        case Concession::LessPractice: return capitalized(gain) + ".";
         case Concession::LessRoom: return "Less room, but " + gain + ".";
         case Concession::Timing: return "Harder to time by the estimate, but " + gain + ".";
         case Concession::MoreClicks: return "More clicks, but " + gain + ".";
@@ -294,7 +294,7 @@ std::string reasonText(const Duel& duel) {
 
 std::string standingText(const Duel& duel) {
     if (duel.confidence < Confidence::Leaning) return reasonText(duel);
-    return capitalised(patternName(duel.leader.which)) + " is ahead ("
+    return capitalized(patternName(duel.leader.which)) + " is ahead ("
         + (duel.confidence == Confidence::Confident ? "confident" : "leaning") + "). " + reasonText(duel);
 }
 
@@ -329,7 +329,7 @@ std::string settleText(const Duel& duel) {
 
 SideText describe(const ClickPattern& pattern, const Side& side) {
     SideText text;
-    text.title = capitalised(patternName(side.which)) + ": ";
+    text.title = capitalized(patternName(side.which)) + ": ";
     if (!side.which.established) {
         text.title += "passed " + count(side.passes, "time", "times");
     } else if (side.attempts > 0) {

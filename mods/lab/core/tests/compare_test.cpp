@@ -236,7 +236,7 @@ TEST_CASE("a fast pattern with more room loses to a slower one on strain") {
     CHECK(roomOnly.leader.which == Which{true, 0});
     CHECK(roomOnly.leader.strain == 1);
 
-    // A player comfortable at that rate is not penalised for it either.
+    // A player comfortable at that rate is not penalized for it either.
     Weights quickHands;
     quickHands.comfortCps = 12;
     CHECK(compared(section, {}, quickHands).duels[0].leader.which == Which{true, 0});
@@ -491,7 +491,7 @@ TEST_CASE("practice explains nothing of a pattern with too few attempts to say a
     CHECK(duel("PPPPPPPPDP").split == Split::CatchingUp);
 }
 
-TEST_CASE("pass rates that lead only by now carry no lean for the more practised pattern") {
+TEST_CASE("pass rates that lead only by now carry no lean for the more practiced pattern") {
     // The estimate is for the old pattern, which passes 32 of its last 50
     // attempts. The newer one passes 14 of its 26. The two cases differ in
     // the old pattern's first 26 attempts: 17 passes, or 20.
@@ -516,7 +516,7 @@ TEST_CASE("pass rates that lead only by now carry no lean for the more practised
     CHECK(both.basis == Basis::Results);
 }
 
-TEST_CASE("a comparison that practice leaves open needs attempts on a more practised pattern that is not settled") {
+TEST_CASE("a comparison that practice leaves open needs attempts on a more practiced pattern that is not settled") {
     // The newer pattern is level already with the older one. The two cases
     // differ in the older one's attempts: fifteen, or fifty.
     const ClickPattern fresh = patternOf(after(tap(300)), "PDPDPDPDPD");
@@ -563,7 +563,7 @@ TEST_CASE("practice explains nothing where the pass rates are clear at both read
     CHECK(newer.split == Split::None);
 }
 
-TEST_CASE("a less practised pattern that already passes more often is recommended") {
+TEST_CASE("a less practiced pattern that already passes more often is recommended") {
     const ClickPattern fresh = patternOf(after(tap(300)), times("PPPPPPPPPD", 5));
     // The old pattern passes six times in ten by now. The two cases differ
     // in its first fifty attempts: three passes in ten, or nearly all.

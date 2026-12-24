@@ -189,7 +189,7 @@ TEST_CASE("cold attempts are the first entries of each calendar day") {
 TEST_CASE("calendar days are the player's own, not UTC's") {
     // 10:00 and 23:30 UTC on one UTC day. An hour east of UTC, the second is
     // already tomorrow.
-    const auto daysPractised = [](int tzOffsetMin) {
+    const auto daysPracticed = [](int tzOffsetMin) {
         LogBuilder builder;
         builder.at(10 * 60 * test::kMinute).died(0, 10);
         builder.at(23 * 60 * test::kMinute + 30 * test::kMinute).died(0, 10);
@@ -197,8 +197,8 @@ TEST_CASE("calendar days are the player's own, not UTC's") {
         return analyze(builder.log, {}).sections[0].daysPracticed;
     };
 
-    CHECK(daysPractised(0) == 1);
-    CHECK(daysPractised(60) == 2);
+    CHECK(daysPracticed(0) == 1);
+    CHECK(daysPracticed(60) == 2);
 }
 
 TEST_CASE("a day's cold attempts stay together when the time zone changes mid-session") {
@@ -274,7 +274,7 @@ TEST_CASE("flagged attempts are left out of every tally unless counted") {
     CHECK(analyze(builder.log, counting).sections[0].all.total == 5);
 }
 
-TEST_CASE("an attempt the lab played inputs in counts towards nothing, whatever the setting") {
+TEST_CASE("an attempt the lab played inputs in counts toward nothing, whatever the setting") {
     LogBuilder builder;
     builder.completed(0, 4);
     builder.completed(0);

@@ -53,7 +53,7 @@ namespace {
 constexpr const char* kClickBetweenFrames = "syzzi.click_between_frames";
 
 #ifdef GEODE_IS_WINDOWS
-// The game's function that turns a ship towards its course, in Geometry Dash
+// The game's function that turns a ship toward its course, in Geometry Dash
 // 2.2091 for Windows. The address is the one Click Between Frames 1.5.2
 // hooks for the same purpose, which it does on Windows only, and so does
 // the lab.

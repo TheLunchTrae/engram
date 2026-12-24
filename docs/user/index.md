@@ -8,7 +8,7 @@ Engram never changes how the game plays: none of your inputs and no physics, spe
 
 - **Finds your sections.** A place you start attempts from again and again becomes an [anchor](engram/anchors.md), whether it is a start position, a practice checkpoint or a checkpoint that another mod saved. The parts of the level between anchors are your sections. You declare nothing.
 - **Measures what sticks.** Each section has a pass rate over your latest attempts, a cold pass rate over your first attempts of each day, and a [mastery state](engram/mastery.md) that says how well you know it.
-- **Says what to practise next.** Four [schedules](engram/schedules.md) pick the anchor to start from and where to play to, and give the reason.
+- **Says what to practice next.** Four [schedules](engram/schedules.md) pick the anchor to start from and where to play to, and give the reason.
 - **Shows the clicks that kill you.** In practice mode and from start positions, Engram logs every press and release. It ranks the [clicks your deaths are put down to](engram/killer-clicks.md), and says whether you make each one early or late.
 - **Marks where a click belongs.** In practice mode, the [cue helper](engram/cue-helper.md) draws a thin line and plays a tick at a killer click. The cues fade as you improve.
 - **Keeps your data yours.** Attempts and clicks are plain text files on your computer, and you can [export](engram/history.md) a level's record as JSON.
@@ -26,9 +26,9 @@ Tracking is off for every level until you turn it on. Outside practice mode, Eng
 ## Where to start
 
 1. [Install](get-started/install.md) the installer and let it install Engram.
-2. Follow [Your first level](get-started/first-level.md): turn tracking on, practise, and read what the panel says.
+2. Follow [Your first level](get-started/first-level.md): turn tracking on, practice, and read what the panel says.
 
-After that, each page of this guide covers one topic. The pages under **Practise with Engram** follow the order in which a level's record fills up: tracking, anchors, the panel, mastery, schedules, and then clicks.
+After that, each page of this guide covers one topic. The pages under **Practice with Engram** follow the order in which a level's record fills up: tracking, anchors, the panel, mastery, schedules, and then clicks.
 
 ## What you need
 

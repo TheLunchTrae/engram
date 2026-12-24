@@ -99,7 +99,7 @@ std::optional<Beat> findBeat(std::span<const double> songMs) {
     }
     if (best == periods.size()) return std::nullopt;
 
-    // Between its neighbours the fit has one top, which a search by thirds
+    // Between its neighbors the fit has one top, which a search by thirds
     // finds to well under a millisecond over the whole level.
     double low = periods[best > 0 ? best - 1 : best];
     double high = periods[best + 1 < periods.size() ? best + 1 : best];

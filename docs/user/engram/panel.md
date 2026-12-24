@@ -6,7 +6,7 @@ On a level with tracking off, the panel has only the **Track this level** switch
 
 - **Track this level**, the switch that turns tracking on and off.
 - **Schedule**, with arrows that switch between the four [schedules](schedules.md). Each level remembers its own.
-- **What to practise next**: the anchor to start from, where to play to, and under it the reason. For example, "Start at 47% (anchor 3 of 5) and play to 71%."
+- **What to practice next**: the anchor to start from, where to play to, and under it the reason. For example, "Start at 47% (anchor 3 of 5) and play to 71%."
 - **One line of totals.**
 - **The section table**, or your clicks after you select **Clicks**.
 - **Import history**, **Export level**, **Export session** and **Open folder**. [Import and export](history.md) covers all four.
@@ -23,7 +23,7 @@ The totals read, for example, "5 anchors    312 attempts    4 flagged (not count
 | attempts | The attempts Engram recorded itself. |
 | flagged | Attempts made with a [speedhack or noclip](tracking.md#speedhack-and-noclip). They are not counted unless you choose so in the settings. |
 | imported runs | Runs that [Import history](history.md#import-earlier-history) brought in. |
-| lab replays | Attempts in which Engram Lab played your inputs back. They are never among the attempts and count towards nothing. |
+| lab replays | Attempts in which Engram Lab played your inputs back. They are never among the attempts and count toward nothing. |
 | not saved | Attempts that could not be written to the level's record. See [Troubleshooting](../reference/troubleshooting.md#the-totals-show-attempts-as-not-saved). |
 
 A part with nothing to show is left out.
@@ -56,4 +56,4 @@ The **Last 10** column is named after the setting **Maintenance: recent attempts
 
 - **"Tracking is off for this level."** Engram records and shows nothing for the level until you select **Track this level**.
 - **"Engram could not open its log for this level, so nothing is being logged."** See [Troubleshooting](../reference/troubleshooting.md#the-panel-says-that-engram-could-not-open-its-log).
-- **"The log could not be analysed."** Engram read the record and could not work out the sections. Geode's log has the details.
+- **"The log could not be analyzed."** Engram read the record and could not work out the sections. Geode's log has the details.

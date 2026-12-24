@@ -23,7 +23,7 @@ If the question does not come up, select the round green **E** button in the bot
 
 ## Check that it works
 
-Open the page of an online level that is not a platformer level. A round grey **E** button on the left side of the page means Engram is loaded. [Your first level](first-level.md) goes on from there.
+Open the page of an online level that is not a platformer level. A round gray **E** button on the left side of the page means Engram is loaded. [Your first level](first-level.md) goes on from there.
 
 If the button is not there, see [Troubleshooting](../reference/troubleshooting.md#engram-does-not-load).
 

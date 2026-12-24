@@ -86,7 +86,7 @@ Turn off **Detect speedhacks from frame timing** in Engram's [settings](settings
 
 ## Anchors and recommendations
 
-### A place I practise from is not an anchor
+### A place I practice from is not an anchor
 
 - A place needs three attempts that start there.
 - An attempt that you leave without moving does not count as an attempt.

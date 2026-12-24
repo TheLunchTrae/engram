@@ -112,8 +112,8 @@ std::vector<Anchor> discoverAnchors(const LevelLog& log, const Config& config) {
         group.undated += aggregate.count;
     }
 
-    // The most used start becomes a centre and claims every start within the
-    // tolerance; then the next most used unclaimed start, and so on. A centre
+    // The most used start becomes a center and claims every start within the
+    // tolerance; then the next most used unclaimed start, and so on. A center
     // sits on a real spawn point and a cluster can never be wider than twice
     // the tolerance, so a trail of one-off practice checkpoints cannot chain
     // distinct anchors together. Exact starts go before bucketed imports so
@@ -206,7 +206,7 @@ std::vector<Anchor> discoverAnchors(const LevelLog& log, const Config& config) {
     }
 
     // Counted last: a start whose candidate was dropped may snap to a
-    // neighbour that stayed.
+    // neighbor that stayed.
     for (const auto& [key, group] : groups) {
         if (const auto index = snapToAnchor(anchors, group.pct, group.resolution, config.anchorTolerancePct)) {
             anchors[static_cast<std::size_t>(*index)].support += group.weight;

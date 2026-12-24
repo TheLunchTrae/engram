@@ -269,16 +269,16 @@ void EngramPopup::buildOn(const LevelRecords& records, Tracker* tracker) {
         label(schedulerLabel(guidance.mode), "bigFont.fnt", 0.35f, 150.f), {kWidth - 108.f, rowY}
     );
 
-    // What to practise next.
+    // What to practice next.
     this->place(darkPanel({kWidth - 2.f * kMargin, 42.f}, 80), {kWidth / 2.f, kHeight - 86.f});
-    const bool analysed = !analysis.sections.empty();
+    const bool analyzed = !analysis.sections.empty();
     auto* headlineLabel = label(
-        analysed ? headline(analysis, next) : std::string("The log could not be analysed."),
+        analyzed ? headline(analysis, next) : std::string("The log could not be analyzed."),
         "goldFont.fnt", 0.5f, kWidth - 44.f
     );
     this->place(headlineLabel, {kWidth / 2.f, kHeight - 78.f});
     auto* reason = label(
-        analysed ? next.reason : std::string("See the Geode log for details."),
+        analyzed ? next.reason : std::string("See the Geode log for details."),
         "chatFont.fnt", 0.6f, kWidth - 44.f
     );
     this->place(reason, {kWidth / 2.f, kHeight - 95.f});
@@ -336,11 +336,11 @@ void EngramPopup::buildOn(const LevelRecords& records, Tracker* tracker) {
 void EngramPopup::buildSectionList(const Guidance& guidance) {
     const Analysis& analysis = guidance.analysis;
     const Recommendation& next = guidance.recommendation;
-    const CCPoint listCentre = {kWidth / 2.f, kListBottom + kListHeight / 2.f};
+    const CCPoint listCenter = {kWidth / 2.f, kListBottom + kListHeight / 2.f};
 
-    const auto header = [&](const std::string& text, float x, bool centred) {
+    const auto header = [&](const std::string& text, float x, bool centered) {
         auto* node = label(text, "chatFont.fnt", 0.5f);
-        node->setAnchorPoint({centred ? 0.5f : 0.f, 0.5f});
+        node->setAnchorPoint({centered ? 0.5f : 0.f, 0.5f});
         node->setColor({160, 200, 255});
         this->place(node, {kListLeft + x, kListTop + 8.f});
     };
@@ -352,7 +352,7 @@ void EngramPopup::buildSectionList(const Guidance& guidance) {
     header("Attempts", kColumnAttempts, true);
     header("Learned in", kColumnLearned, true);
 
-    this->place(darkPanel({kListWidth + 4.f, kListHeight + 4.f}, 60), listCentre);
+    this->place(darkPanel({kListWidth + 4.f, kListHeight + 4.f}, 60), listCenter);
     auto* scroll = ScrollLayer::create({kListWidth, kListHeight});
     scroll->setID("section-list"_spr);
     const int count = analysis.sectionCount();
@@ -371,9 +371,9 @@ void EngramPopup::buildSectionList(const Guidance& guidance) {
             scroll->m_contentLayer->addChild(stripe);
         }
 
-        const auto cell = [&](const std::string& text, float x, bool centred, ccColor3B color) {
+        const auto cell = [&](const std::string& text, float x, bool centered, ccColor3B color) {
             auto* node = label(text, "chatFont.fnt", 0.55f);
-            node->setAnchorPoint({centred ? 0.5f : 0.f, 0.5f});
+            node->setAnchorPoint({centered ? 0.5f : 0.f, 0.5f});
             node->setColor(color);
             node->setPosition({x, y + kRowHeight / 2.f});
             scroll->m_contentLayer->addChild(node);
@@ -396,16 +396,16 @@ void EngramPopup::buildSectionList(const Guidance& guidance) {
         );
     }
     scroll->scrollToTop();
-    this->place(scroll, listCentre);
+    this->place(scroll, listCenter);
 }
 
 void EngramPopup::buildClickList(const Guidance& guidance) {
     const ClickAnalysis& clicks = guidance.clicks;
-    const CCPoint listCentre = {kWidth / 2.f, kListBottom + kListHeight / 2.f};
+    const CCPoint listCenter = {kWidth / 2.f, kListBottom + kListHeight / 2.f};
 
-    const auto header = [&](const std::string& text, float x, bool centred) {
+    const auto header = [&](const std::string& text, float x, bool centered) {
         auto* node = label(text, "chatFont.fnt", 0.5f);
-        node->setAnchorPoint({centred ? 0.5f : 0.f, 0.5f});
+        node->setAnchorPoint({centered ? 0.5f : 0.f, 0.5f});
         node->setColor({160, 200, 255});
         this->place(node, {kListLeft + x, kListTop + 8.f});
     };
@@ -417,7 +417,7 @@ void EngramPopup::buildClickList(const Guidance& guidance) {
     header("Typical", kColumnTypical, true);
     header("Spread", kColumnSpread, true);
 
-    this->place(darkPanel({kListWidth + 4.f, kListHeight + 4.f}, 60), listCentre);
+    this->place(darkPanel({kListWidth + 4.f, kListHeight + 4.f}, 60), listCenter);
 
     // What the sections without statistics are waiting for.
     int ready = 0;
@@ -427,7 +427,7 @@ void EngramPopup::buildClickList(const Guidance& guidance) {
         switch (section.state) {
             case ClickState::Ready: ++ready; break;
             case ClickState::TooFewPasses: ++waiting; break;
-            case ClickState::Backwards:
+            case ClickState::Backward:
             case ClickState::NoPattern: ++unreadable; break;
         }
     }
@@ -453,7 +453,7 @@ void EngramPopup::buildClickList(const Guidance& guidance) {
         auto* note = CCLabelBMFont::create(text.c_str(), "chatFont.fnt", kListWidth - 40.f, kCCTextAlignmentCenter);
         note->setScale(0.6f);
         note->setColor({200, 200, 200});
-        this->place(note, listCentre);
+        this->place(note, listCenter);
         return;
     }
 
@@ -466,7 +466,7 @@ void EngramPopup::buildClickList(const Guidance& guidance) {
     scroll->m_contentLayer->setContentSize({kListWidth, contentHeight});
 
     const ccColor3B white = {255, 255, 255};
-    const ccColor3B grey = {190, 190, 190};
+    const ccColor3B gray = {190, 190, 190};
     const ccColor3B killerColor = {255, 150, 110};
     for (std::size_t row = 0; row < rows; ++row) {
         const ClickRef& ref = clicks.ranked[row];
@@ -484,9 +484,9 @@ void EngramPopup::buildClickList(const Guidance& guidance) {
         }
 
         const float top = y + kClickRowHeight - 8.f;
-        const auto cell = [&](const std::string& text, float x, bool centred, ccColor3B color, float width = 0.f) {
+        const auto cell = [&](const std::string& text, float x, bool centered, ccColor3B color, float width = 0.f) {
             auto* node = label(text, "chatFont.fnt", 0.55f, width);
-            node->setAnchorPoint({centred ? 0.5f : 0.f, 0.5f});
+            node->setAnchorPoint({centered ? 0.5f : 0.f, 0.5f});
             node->setColor(color);
             node->setPosition({x, top});
             scroll->m_contentLayer->addChild(node);
@@ -521,18 +521,18 @@ void EngramPopup::buildClickList(const Guidance& guidance) {
         if (ref.pattern > 0) detail += fmt::format("    pattern {}", ref.pattern + 1);
         auto* detailLabel = label(detail, "chatFont.fnt", 0.45f, kListWidth - kColumnSpan - 8.f);
         detailLabel->setAnchorPoint({0.f, 0.5f});
-        detailLabel->setColor(grey);
+        detailLabel->setColor(gray);
         detailLabel->setPosition({kColumnSpan, y + 6.f});
         scroll->m_contentLayer->addChild(detailLabel);
     }
     if (!footnote.empty()) {
         auto* note = label(footnote, "chatFont.fnt", 0.5f, kListWidth - 16.f);
-        note->setColor(grey);
+        note->setColor(gray);
         note->setPosition({kListWidth / 2.f, contentHeight - static_cast<float>(rows) * kClickRowHeight - 8.f});
         scroll->m_contentLayer->addChild(note);
     }
     scroll->scrollToTop();
-    this->place(scroll, listCentre);
+    this->place(scroll, listCenter);
 }
 
 void EngramPopup::onToggleTracking(bool on) {

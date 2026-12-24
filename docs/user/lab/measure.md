@@ -40,11 +40,11 @@ A **step** is the game's own time unit: 240 to the second at normal speed, a lit
 
 1. **It records your run.** While the lab is armed, it notes every press and release of each attempt with the step it landed on, and where the players were after every step.
 2. **It checks that the run repeats.** Before it changes anything, the lab replays the run unchanged. The replay must put the players in exactly the same place after every step, twice in a row. If it does not, the lab stops and sweeps nothing: on a level that does not repeat, a replay that dies says nothing about the click.
-3. **It moves one click.** The lab replays the run with the click one step earlier, then one step later, then two, and so on outwards. A replay passes when the players are alive at the end of the recorded run.
+3. **It moves one click.** The lab replays the run with the click one step earlier, then one step later, then two, and so on outward. A replay passes when the players are alive at the end of the recorded run.
 4. **It stops where the click stops working.** On each side, the window ends at the last timing that passes before one that dies, or at the last timing the click can be moved to: a click cannot pass the click before or after it on the same button, and cannot leave the recorded run. The lab looks 12 steps each way for one click. A window that reaches that far is shown as "or more".
 5. **It recommends the middle.** The timing with the most room on both sides is the one to aim for.
 
-The clicks of a [chain](../engram/killer-clicks.md#chains) depend on each other, so the lab moves them together, 4 steps each way. It reports the timings that leave every click of the chain the most room at once. A chain of more than three clicks is swept as its three neighbouring clicks with the most deaths.
+The clicks of a [chain](../engram/killer-clicks.md#chains) depend on each other, so the lab moves them together, 4 steps each way. It reports the timings that leave every click of the chain the most room at once. A chain of more than three clicks is swept as its three neighboring clicks with the most deaths.
 
 A recorded run can be up to a minute long. The lab keeps no run that is longer.
 

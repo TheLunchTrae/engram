@@ -57,7 +57,7 @@ struct Config {
     // least this many.
     double killerShare = 0.15;
     int killerMinDeaths = 3;
-    // Two neighbouring clicks are a chain once this many deaths had both
+    // Two neighboring clicks are a chain once this many deaths had both
     // clicks inside their own surviving ranges and a gap between them that no
     // pass has.
     int chainMinDeaths = 3;

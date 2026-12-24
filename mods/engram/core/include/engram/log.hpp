@@ -73,7 +73,7 @@ public:
     // The records of a history import and then its marker, as one write.
     // Records already in the log are left out, so an import that was cut
     // short can be run again without doubling what it managed to write.
-    // True when the log holds the marker afterwards. Refused when an
+    // True when the log holds the marker afterward. Refused when an
     // unfinished import in the log came from the other source, or when the
     // reader would refuse the marker. If the write fails and the file cannot
     // be read back, the log closes.

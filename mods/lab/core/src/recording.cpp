@@ -103,7 +103,7 @@ bool plan(
         if (clicks[i] < 0 || static_cast<std::size_t>(clicks[i]) >= count) return false;
         if (shifts[i] == 0) continue;
         Spot& spot = spots[static_cast<std::size_t>(clicks[i])];
-        // Rounded down, so that what is left of the shift is forwards.
+        // Rounded down, so that what is left of the shift is forward.
         int steps = shifts[i] / units;
         int rest = shifts[i] % units;
         if (rest < 0) {

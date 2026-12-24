@@ -105,12 +105,12 @@ TEST_CASE("interleaved review prefers the section left longest") {
     builder.at(20 * kDay).died(50, 100, 0);
     for (int i = 0; i < 3; ++i) builder.log.attempts.push_back(test::run(50, 100, Outcome::Completed, 20 * kDay + i));
 
-    // Section 1 was last practised on day 0, section 2 on day 20.
+    // Section 1 was last practiced on day 0, section 2 on day 20.
     CHECK(next(builder, SchedulerMode::Interleaved, config, 21 * kDay).startAnchor == 0);
 }
 
-TEST_CASE("interleaved review treats a section never practised as overdue and unproven") {
-    // Section 2 was practised a moment ago and passes cold; section 1 has no
+TEST_CASE("interleaved review treats a section never practiced as overdue and unproven") {
+    // Section 2 was practiced a moment ago and passes cold; section 1 has no
     // results. Ties go to the later section, so each weight on its own has to
     // be what picks section 1.
     LogBuilder builder;

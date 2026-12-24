@@ -22,7 +22,7 @@ int findInput(const Recording& recording, const ClickStat& stat, int after) {
         const Click& click = recording.clicks[i];
         if (click.kind != stat.kind) continue;
         if (click.x < stat.lowX - kMatchSlack || click.x > stat.highX + kMatchSlack) continue;
-        const double distance = std::abs(click.x - stat.centreX);
+        const double distance = std::abs(click.x - stat.centerX);
         if (found < 0 || distance < nearest) {
             found = static_cast<int>(i);
             nearest = distance;
@@ -31,11 +31,11 @@ int findInput(const Recording& recording, const ClickStat& stat, int after) {
     return found;
 }
 
-// Calls `visit` with every neighbour of `shifts`: each of the first `dims`
+// Calls `visit` with every neighbor of `shifts`: each of the first `dims`
 // entries one step earlier, the same or one step later, apart from `shifts`
 // itself.
 template <class Visit>
-void eachNeighbour(const Shifts& shifts, std::size_t dims, Visit&& visit) {
+void eachNeighbor(const Shifts& shifts, std::size_t dims, Visit&& visit) {
     Shifts step{};
     step.fill(-1);
     while (true) {
@@ -167,7 +167,7 @@ Sweep::Cell Sweep::cellAt(const Shifts& steps) const {
 }
 
 void Sweep::queueAround(const Shifts& steps) {
-    eachNeighbour(steps, m_target.clicks.size(), [&](const Shifts& next) {
+    eachNeighbor(steps, m_target.clicks.size(), [&](const Shifts& next) {
         if (!this->inside(next)) return;
         Cell& cell = m_cells[this->indexOf(next)];
         if (cell != Cell::Unknown) return;
@@ -354,7 +354,7 @@ SweepResult Sweep::stepsResult() const {
         changed = false;
         eachPassed([&](const Shifts& shifts) {
             int nearest = far;
-            eachNeighbour(shifts, dims, [&](const Shifts& next) {
+            eachNeighbor(shifts, dims, [&](const Shifts& next) {
                 nearest = std::min(nearest, this->inside(next) ? reach[this->indexOf(next)] : 0);
             });
             int& own = reach[this->indexOf(shifts)];
@@ -453,7 +453,7 @@ std::vector<LabTiming> toTimings(const Recording& recording, const SweepResult& 
         timing.kind = recording.inputs[input].kind;
         timing.baselineX = recording.clicks[input].x;
         timing.x = window.x;
-        // x falls where the level runs backwards.
+        // x falls where the level runs backward.
         timing.lowX = std::min(window.lowX, window.highX);
         timing.highX = std::max(window.lowX, window.highX);
         timing.grain = window.fine ? 1.0 / result.unitsInStep : 1.0;

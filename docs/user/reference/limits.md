@@ -17,7 +17,7 @@ What the mods do not do, and where their numbers stop being exact.
 
 ## Clicks
 
-- Click statistics measure a click by where the player was in the level. A part of a level that runs backwards gets none.
+- Click statistics measure a click by where the player was in the level. A part of a level that runs backward gets none.
 - Past a time warp trigger, the song time recorded for a click drifts from what you hear.
 - Two ways through a section that make the same presses and releases in the same order count as one click pattern, wherever the clicks are made.
 - What Engram's own click statistics know about a click stays in whole steps, also when your clicks land inside steps with Click Between Frames. Only Engram Lab's sweep measures finer.

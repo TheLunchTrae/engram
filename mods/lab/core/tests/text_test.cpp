@@ -248,7 +248,7 @@ TEST_CASE("without a winner the reason says what is known of each pattern") {
     split.split = Split::CatchingUp;
     CHECK(reasonText(split)
         == "Pattern 1 is well ahead of where pattern 2 was after as little practice, and the two are close now.");
-    // The same with the less practised pattern as the leader by a hair.
+    // The same with the less practiced pattern as the leader by a hair.
     std::swap(split.leader.practice, split.other.practice);
     CHECK(reasonText(split)
         == "Pattern 2 is well ahead of where pattern 1 was after as little practice, and the two are close now.");
@@ -292,7 +292,7 @@ TEST_CASE("a pattern's side reads as its pass rate, its estimate and its tightes
     pattern.clicks.push_back(stat(release(), 130, 140));
     for (ClickStat& click : pattern.clicks) {
         click.speed = 240;
-        click.pct = click.centreX / 10;
+        click.pct = click.centerX / 10;
     }
 
     Side side;

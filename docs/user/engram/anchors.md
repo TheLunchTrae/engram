@@ -11,7 +11,7 @@ Engram then looks at the starts of all your attempts on the level:
 1. **Starts that are close together are one place.** A start belongs to a place when it is within three blocks of the start you used most there. Three blocks are about 0.3 seconds at normal speed, so a checkpoint you place again a little earlier or later stays the same anchor.
 2. **A place needs three attempts.** When at least three attempts have started from a place, it can be an anchor.
 3. **The anchor sits on the start you used most.** For your own attempts it is always a real spawn point, never an average of several. An anchor that only [imported](history.md) whole-percent totals point to sits in the middle of its percent, as in 47.5%.
-4. **The place must be in use, or proven.** An anchor either [stays for good](#anchors-that-stay-and-anchors-that-go) or is there while you practise from it.
+4. **The place must be in use, or proven.** An anchor either [stays for good](#anchors-that-stay-and-anchors-that-go) or is there while you practice from it.
 
 The start of the level is always an anchor.
 
@@ -19,7 +19,7 @@ All of these numbers are [settings](../reference/settings.md#anchors).
 
 ### An example
 
-You practise a level with a start position at 22% and place practice checkpoints as you go.
+You practice a level with a start position at 22% and place practice checkpoints as you go.
 
 | What you do | What Engram sees |
 | --- | --- |
@@ -30,7 +30,7 @@ You practise a level with a start position at 22% and place practice checkpoints
 
 ## Anchors that stay and anchors that go
 
-A level you practise for months would fill up with every checkpoint you ever placed. To prevent that, Engram tells places you return to from places you passed through once.
+A level you practice for months would fill up with every checkpoint you ever placed. To prevent that, Engram tells places you return to from places you passed through once.
 
 - **An anchor stays for good** once you have started from exactly the same spot in three separate visits to the level. A start position does that, and so does a checkpoint saved by a checkpoint mod: both put you on the same spot every time.
 - **Any other anchor is there while you use it.** A practice checkpoint you place by hand almost always lands in a slightly different spot each time, and the game forgets it when you leave the level. Its anchor goes away once you have played the level on more than three days since you last started from it. Days on which you do not play the level do not count, so a break from the level expires nothing.
@@ -82,4 +82,4 @@ One normal-mode run from 0% that dies at 80% therefore says something about all 
 
 ## Ranges
 
-A **range** is two or more neighbouring sections taken as one stretch, such as sections 2 to 4. An attempt counts for a range the way it does for a section: it must enter at the range's first anchor or come in from before it, and it passes by reaching the end of the range's last section. The [backward chain and growing windows schedules](schedules.md) work with ranges.
+A **range** is two or more neighboring sections taken as one stretch, such as sections 2 to 4. An attempt counts for a range the way it does for a section: it must enter at the range's first anchor or come in from before it, and it passes by reaching the end of the range's last section. The [backward chain and growing windows schedules](schedules.md) work with ranges.

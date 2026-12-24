@@ -35,7 +35,7 @@ struct Change {
 };
 
 // A set: the packages to install together so that every requirement between
-// the mods holds afterwards. It is installed whole or not at all.
+// the mods holds afterward. It is installed whole or not at all.
 struct Plan {
     // The packages that were asked for.
     std::vector<Package> asked;

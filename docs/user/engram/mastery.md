@@ -46,7 +46,7 @@ A skipped day neither helps nor hurts: Engram looks at the two most recent days 
 
 ## What does not count
 
-- [Imported totals](history.md#import-earlier-history) have no times, so they never count towards the cold pass rate or a mastery state.
+- [Imported totals](history.md#import-earlier-history) have no times, so they never count toward the cold pass rate or a mastery state.
 - [Flagged attempts](tracking.md#speedhack-and-noclip) are left out unless you choose to count them.
 - Attempts in which Engram Lab played inputs back are always left out.
 

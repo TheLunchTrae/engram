@@ -83,9 +83,9 @@ A cue tag is your own note. It is not a cue of Engram's [cue helper](../engram/c
 
 ### When tags move
 
-A tag belongs to a click by its position in the pattern. When the part itself changes, because a checkpoint or start position that you practise from comes into it or goes out of use, the clicks after that point lose their tags. Set them again.
+A tag belongs to a click by its position in the pattern. When the part itself changes, because a checkpoint or start position that you practice from comes into it or goes out of use, the clicks after that point lose their tags. Set them again.
 
-In a part where you click freely, as when flying a ship, look over the tags after such a change: a click can show the tag you gave its neighbour.
+In a part where you click freely, as when flying a ship, look over the tags after such a change: a click can show the tag you gave its neighbor.
 
 ### Clicks on the beat
 

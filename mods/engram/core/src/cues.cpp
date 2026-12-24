@@ -276,7 +276,7 @@ std::vector<Cue> planCues(const ClickAnalysis& clicks, const std::vector<LabTimi
             const ClickStat& click = pattern[i];
             if (!click.killer) continue;
 
-            Cue cue{section.section, static_cast<int>(i), click.kind, click.centreX, false};
+            Cue cue{section.section, static_cast<int>(i), click.kind, click.centerX, false};
             if (const LabTiming* timing = timingFor(click, timings)) {
                 cue.x = timing->x;
                 cue.fromLab = true;

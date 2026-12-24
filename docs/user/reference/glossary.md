@@ -10,13 +10,13 @@ The words this guide and the mods use, each with the page that explains it.
 - **Visit**: one stay in a level, from entering it to leaving it.
 - **Anchor**: a place you start attempts from, found from your attempts. See [Anchors and sections](../engram/anchors.md).
 - **Section**: the part of the level between one anchor and the next.
-- **Range**: two or more neighbouring sections taken as one stretch.
+- **Range**: two or more neighboring sections taken as one stretch.
 - **Pass** and **fail**: an attempt passes a section when it reaches the section's end, and fails the section it dies in. See [Passes and fails](../engram/anchors.md#passes-and-fails).
 - **Day of play**: a calendar day on which you made at least one attempt on the level.
 - **Cold attempt**: one of your first attempts at a section on a day. See [Mastery states](../engram/mastery.md#cold-attempts).
 - **Acquired**: a section you passed 5 times within 10 attempts in a row. It stays acquired.
 - **Mastery state**: New, Acquiring, Review or Maintenance.
-- **Schedule**: the rule that picks what to practise next: blocked, interleaved review, backward chain or growing windows. See [Schedules](../engram/schedules.md).
+- **Schedule**: the rule that picks what to practice next: blocked, interleaved review, backward chain or growing windows. See [Schedules](../engram/schedules.md).
 - **Recommendation**: the anchor to start from next and where to play to, with a reason.
 - **Flagged attempt**: an attempt made with a speedhack or noclip. It is recorded and left out of the statistics.
 - **Imported run**: a run from before Engram, read from Death Tracker or from the game. A **total** is a count of such runs with no times. See [Import and export](../engram/history.md).
@@ -29,7 +29,7 @@ The words this guide and the mods use, each with the page that explains it.
 - **Typical timing**: where you usually make a click. Against the middle of the surviving range, it is early or late.
 - **Spread**: how much your timing of a click varies.
 - **Killer click**: a click that a set share of a section's deaths is put down to. See [Killer clicks](../engram/killer-clicks.md).
-- **Chain**: neighbouring clicks in which the later one only works at the right distance from the earlier one.
+- **Chain**: neighboring clicks in which the later one only works at the right distance from the earlier one.
 - **Cue**: the marker line and the tick that the [cue helper](../engram/cue-helper.md) gives a killer click in practice mode.
 
 ## Engram Lab

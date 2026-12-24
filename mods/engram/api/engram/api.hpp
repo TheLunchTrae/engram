@@ -34,7 +34,7 @@ GEODE_EVENT_EXPORT(geode::Result<int>, version, (), ());
 // that level is tracked.
 
 // The level's sections with their click patterns, killer clicks and chains,
-// analysed afresh.
+// analyzed afresh.
 GEODE_EVENT_EXPORT(geode::Result<engram::ClickAnalysis>, clickAnalysis, (), ());
 
 // The inputs of the attempt in progress so far, or of the attempt that ended
@@ -42,7 +42,7 @@ GEODE_EVENT_EXPORT(geode::Result<engram::ClickAnalysis>, clickAnalysis, (), ());
 GEODE_EVENT_EXPORT(geode::Result<engram::ClickTrack>, attemptClicks, (), ());
 
 // Marks the attempt in progress as one in which inputs were played back, so
-// that it counts towards no anchor and no statistic.
+// that it counts toward no anchor and no statistic.
 GEODE_EVENT_EXPORT(geode::Result<>, markPlayback, (), ());
 
 // Timings found by replaying the level. Engram keeps them with the level and

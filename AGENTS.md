@@ -26,7 +26,7 @@ These hold for every change.
 - The only inputs a mod here makes are the lab's playback. The lab plays inputs back only while it is armed in practice mode, it checks practice mode on every step at the point where it applies an input, and it never holds back or changes an input of the player's. It is disarmed until the player arms it, and again on leaving the level or practice mode. Engram and the installer contain no input playback.
 - Click Between Frames is optional. The lab's hooks for it are on only while it is loaded, and no mod here requires it. The lab splits no step that Click Between Frames is splitting.
 - While it plays back, the lab restarts the level between replays and pauses it when it is done or stops, and starting a sweep from its panel resumes the game. No other mod here restarts, pauses or resumes a level.
-- Every attempt in which the lab played an input back is a playback attempt. Engram counts it towards no anchor and no statistic.
+- Every attempt in which the lab played an input back is a playback attempt. Engram counts it toward no anchor and no statistic.
 - Outside practice mode, which includes normal mode and a start position without practice mode, no mod here draws anything during play or on the end screen, plays a sound, or answers a key. Engram logs, and only on a tracked level; its cue helper and the lab do not exist there. The pause menu has Engram's button, which opens its panel, and nothing of the lab.
 - In practice mode the in-level nodes are Engram's practice-mode label, the cue helper's marker lines, and the lab's indicator, which is on screen exactly while the lab is armed. The only sound is the cue helper's tick, the only key the lab's, and the pause menu also has the lab's button. The lab reports a failure to arm, or to hand its timings to Engram, with a Geode notification. Click statistics show in the panel, never during play.
 - A level with tracking off is not logged, and tracking is off until the player turns it on.
@@ -94,6 +94,7 @@ The repository holds current contracts: the code, the tests that defend it, and 
 - Executable config is the source of truth; docs point at it rather than restate it.
 - Write in the present tense. Do not date text or narrate history, as in "now uses", "no longer", "previously", or "the new parser".
 - Follow the [Google developer documentation style guide](https://developers.google.com/style) for docs and commit prose.
+- Write U.S. English everywhere: in docs, interface text, identifiers, comments and commit prose. It is *practice* for the verb too, *color*, *center*, *analyze* and *toward*. A name that another project or the game owns keeps its spelling, and so does a field or a value of a versioned format, such as `centre_x` in the export.
 - Interface text follows Windows conventions: sentence case for buttons, labels and titles.
 - A page of the user guide is plain Markdown that reads the same on GitHub as on the site, and is in `nav` in `docs/zensical.toml`. It links to another page of the guide by relative path, and to anything else in the repository by its address on GitHub.
 

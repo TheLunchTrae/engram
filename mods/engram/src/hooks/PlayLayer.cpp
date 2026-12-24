@@ -223,11 +223,11 @@ class $modify(EngramPlayLayer, PlayLayer) {
         }
         if ((player && player->m_isDead) || (m_player1 && m_player1->m_isDead)) {
             // A tick for a click the player never reached does not sound.
-            // Taken back before the log is written and analysed, which the
+            // Taken back before the log is written and analyzed, which the
             // mixer does not wait for.
             fields.cues.silence();
             // Closed already when a mod left the level inside the original:
-            // the death is recorded and no label is left to analyse for.
+            // the death is recorded and no label is left to analyze for.
             if (tracker->attemptOpen()) {
                 tracker->died(before);
                 this->refreshGuidanceWhileIdle(*tracker);

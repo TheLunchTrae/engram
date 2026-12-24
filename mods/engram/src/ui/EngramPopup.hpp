@@ -52,7 +52,7 @@ private:
     // The same, on the next frame: a button must not delete itself while its
     // own callback is still running.
     void rebuildLater();
-    // One centred message in place of the panel's body.
+    // One centered message in place of the panel's body.
     void buildNote(const char* text);
     // The body for a tracked level. `tracker` is the level's tracker while
     // the level is being played.

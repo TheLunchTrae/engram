@@ -126,7 +126,7 @@ TEST_CASE("enough passes that share no inputs are no pattern") {
     CHECK(section.otherPasses == 4);
 }
 
-TEST_CASE("a click's range and centre come from passes, its typical timing from every run") {
+TEST_CASE("a click's range and center come from passes, its typical timing from every run") {
     ClickScene scene = onePress();
     // Four deaths with the press before any that survived.
     scene.death(150, {press(96)}, 4);
@@ -135,7 +135,7 @@ TEST_CASE("a click's range and centre come from passes, its typical timing from 
 
     CHECK(click.lowX == 100);
     CHECK(click.highX == 108);
-    CHECK(click.centreX == 104);
+    CHECK(click.centerX == 104);
     CHECK(click.pct == doctest::Approx(10.4));
     CHECK(click.songMs == doctest::Approx(416));
     CHECK(click.speed == 300);
@@ -403,12 +403,12 @@ TEST_CASE("a click belongs to the section its percent lies in") {
     CHECK(analysis.sections[0].passes == 3);
     REQUIRE(analysis.sections[0].patterns.size() == 1);
     CHECK(analysis.sections[0].patterns[0].clicks.size() == 1);
-    CHECK(analysis.sections[0].patterns[0].clicks[0].centreX == 100);
+    CHECK(analysis.sections[0].patterns[0].clicks[0].centerX == 100);
 
     CHECK(analysis.sections[1].passes == 7);
     REQUIRE(analysis.sections[1].patterns.size() == 1);
     CHECK(analysis.sections[1].patterns[0].passes == 7);
-    CHECK(analysis.sections[1].patterns[0].clicks[0].centreX == 600);
+    CHECK(analysis.sections[1].patterns[0].clicks[0].centerX == 600);
 }
 
 TEST_CASE("an attempt that started on an anchor keeps the inputs it made just before the anchor's percent") {
@@ -448,17 +448,17 @@ TEST_CASE("only the player's own counted runs with a whole click track make clic
     CHECK(analyzeScene(scene, counting).sections[0].passes == counted + 1);
 }
 
-TEST_CASE("a section where x runs backwards in half of its passes or more has no click statistics") {
+TEST_CASE("a section where x runs backward in half of its passes or more has no click statistics") {
     ClickScene half;
     half.pass({press(100), release(200)}, 4);
     half.pass({press(300), release(200)}, 4);
     ClickScene fewer = half;
     fewer.pass({press(100), release(200)});
 
-    const SectionClicks backwards = analyzeScene(half).sections[0];
+    const SectionClicks backward = analyzeScene(half).sections[0];
 
-    CHECK(backwards.state == ClickState::Backwards);
-    CHECK(backwards.patterns.empty());
+    CHECK(backward.state == ClickState::Backward);
+    CHECK(backward.patterns.empty());
     CHECK(analyzeScene(fewer).sections[0].state == ClickState::Ready);
 }
 

@@ -14,7 +14,7 @@ nav = [
     "get-started/install.md",
     "get-started/first-level.md",
   ] },
-  { "Practise with Engram" = [
+  { "Practice with Engram" = [
     "engram/tracking.md",
     "engram/anchors.md",
     "engram/panel.md",
