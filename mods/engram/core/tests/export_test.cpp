@@ -113,7 +113,7 @@ TEST_CASE("a level export carries click statistics, cues, lab timings, cue tags 
     timing.lowX = 103;
     timing.highX = 108;
     const std::vector<LabTiming> timings = {timing};
-    const std::vector<CueTag> tags = {{{true, 1, 1}, 104, CueSense::Audio}};
+    const std::vector<CueTag> tags = {{{true, 1, 1}, 100, 108, CueSense::Audio}};
     Config config;
     config.clickMinPasses = 5;
 
@@ -144,7 +144,8 @@ TEST_CASE("a level export carries click statistics, cues, lab timings, cue tags 
     REQUIRE(json["lab_timings"].size() == 1);
     CHECK(json["lab_timings"][0]["baseline_x"] == 104);
     REQUIRE(json["cue_tags"].size() == 1);
-    CHECK(json["cue_tags"][0]["x"] == 104);
+    CHECK(json["cue_tags"][0]["low_x"] == 100);
+    CHECK(json["cue_tags"][0]["high_x"] == 108);
     CHECK(json["cue_tags"][0]["cue"] == "audio");
 
     REQUIRE(json["click_tracks"].size() == 9);

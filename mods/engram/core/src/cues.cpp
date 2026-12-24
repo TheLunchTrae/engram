@@ -38,14 +38,14 @@ bool usable(const LabTiming& timing) {
 }
 
 bool usable(const CueTag& tag) {
-    return std::isfinite(tag.x) && usable(tag.kind);
+    return std::isfinite(tag.lowX) && std::isfinite(tag.highX) && tag.lowX <= tag.highX && usable(tag.kind);
 }
 
-// Whether the tag is one of the click's: of its kind, in its surviving
-// range. A tag stands at a centre, which is a place in the range itself, so
-// this has none of the slack that a timing's baseline is given.
+// Whether the tag is one of the click's: of its kind, with a range that
+// meets the click's surviving range. Those are the terms on which two
+// patterns have a click in common.
 bool isTagOf(const CueTag& tag, const ClickStat& click) {
-    return tag.kind == click.kind && tag.x >= click.lowX && tag.x <= click.highX;
+    return tag.kind == click.kind && tag.lowX <= click.highX && tag.highX >= click.lowX;
 }
 
 // The input a JSON object names with `push`, `button` and `player`.
@@ -95,10 +95,15 @@ bool readTiming(const Json& json, LabTiming& out) {
 
 bool readCueTag(const Json& json, CueTag& out) {
     if (!json.is_object() || !readKind(json, out.kind)) return false;
-    const auto x = json.find("x");
+    const auto low = json.find("low_x");
+    const auto high = json.find("high_x");
     const auto cue = json.find("cue");
-    if (x == json.end() || !x->is_number() || cue == json.end() || !cue->is_string()) return false;
-    out.x = x->get<double>();
+    if (low == json.end() || !low->is_number() || high == json.end() || !high->is_number() || cue == json.end()
+        || !cue->is_string()) {
+        return false;
+    }
+    out.lowX = low->get<double>();
+    out.highX = high->get<double>();
     const auto sense = cueSenseFromString(cue->get_ref<const std::string&>());
     // An unset tag is never written: it is the absence of one.
     if (!sense || *sense == CueSense::Unset) return false;
@@ -146,7 +151,8 @@ Json toJson(const LabTiming& timing) {
 
 Json toJson(const CueTag& tag) {
     Json json = kindJson(tag.kind);
-    json["x"] = tag.x;
+    json["low_x"] = tag.lowX;
+    json["high_x"] = tag.highX;
     json["cue"] = nameOf(tag.sense);
     return json;
 }
@@ -190,12 +196,9 @@ bool LabNotes::add(const LabTiming& timing) {
 }
 
 bool LabNotes::tag(const ClickStat& click, CueSense sense) {
-    const CueTag tag{click.kind, click.centreX, sense};
+    const CueTag tag{click.kind, click.lowX, click.highX, sense};
     const bool known = sense == CueSense::Unset || cueSenseFromString(nameOf(sense)) == sense;
-    if (!usable(tag) || !known || !std::isfinite(click.lowX) || !std::isfinite(click.highX)
-        || !isTagOf(tag, click)) {
-        return false;
-    }
+    if (!usable(tag) || !known) return false;
     std::erase_if(m_cueTags, [&](const CueTag& old) { return isTagOf(old, click); });
     if (sense != CueSense::Unset) m_cueTags.push_back(tag);
     return true;
@@ -229,10 +232,11 @@ const LabTiming* timingFor(const ClickStat& click, std::span<const LabTiming> ti
 }
 
 CueSense cueSenseOf(const ClickStat& click, std::span<const CueTag> tags) {
+    const auto away = [&](const CueTag& tag) { return std::abs((tag.lowX + tag.highX) / 2 - click.centreX); };
     const CueTag* nearest = nullptr;
     for (const CueTag& tag : tags) {
         if (!isTagOf(tag, click)) continue;
-        if (!nearest || std::abs(tag.x - click.centreX) < std::abs(nearest->x - click.centreX)) nearest = &tag;
+        if (!nearest || away(tag) < away(*nearest)) nearest = &tag;
     }
     return nearest ? nearest->sense : CueSense::Unset;
 }

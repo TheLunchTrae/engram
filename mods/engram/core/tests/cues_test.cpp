@@ -318,7 +318,8 @@ TEST_CASE("cue tags survive a save and a reload beside the timings") {
     CHECK(store.timings().size() == 1);
     REQUIRE(store.cueTags().size() == 2);
     CHECK(store.cueTags()[0].kind == ClickKind{true, 1, 1});
-    CHECK(store.cueTags()[0].x == 105);
+    CHECK(store.cueTags()[0].lowX == 100);
+    CHECK(store.cueTags()[0].highX == 110);
     CHECK(store.cueTags()[0].sense == CueSense::Visual);
     CHECK(store.cueTags()[1].kind == ClickKind{false, 2, 2});
     CHECK(store.cueTags()[1].sense == CueSense::None);
@@ -364,7 +365,36 @@ TEST_CASE("a click keeps its cue tag as its surviving range widens, and loses ev
     CHECK(store.cueTags().empty());
 }
 
-TEST_CASE("a cue tag outside a click's surviving range is not the click's") {
+TEST_CASE("patterns that have a click in common have its cue tag in common") {
+    LabNotes store = LabNotes::load(scratchFile("common"));
+    // The same press in two patterns: their ranges meet, and neither holds
+    // the other's centre.
+    const ClickStat one = tagged({true, 1, 1}, 90, 104);
+    const ClickStat other = tagged({true, 1, 1}, 101, 115);
+    REQUIRE(store.tag(other, CueSense::Audio));
+    CHECK(cueSenseOf(one, store.cueTags()) == CueSense::Audio);
+
+    REQUIRE(store.tag(one, CueSense::Visual));
+
+    CHECK(store.cueTags().size() == 1);
+    CHECK(cueSenseOf(one, store.cueTags()) == CueSense::Visual);
+    CHECK(cueSenseOf(other, store.cueTags()) == CueSense::Visual);
+}
+
+TEST_CASE("of two cue tags that a click's range meets, the nearer one is the click's") {
+    LabNotes store = LabNotes::load(scratchFile("nearest"));
+    REQUIRE(store.tag(tagged({true, 1, 1}, 90, 96), CueSense::Visual));
+    REQUIRE(store.tag(tagged({true, 1, 1}, 120, 126), CueSense::Audio));
+
+    // A range that reaches both. The two cases differ in its centre.
+    ClickStat wide = tagged({true, 1, 1}, 90, 126);
+    wide.centreX = 100;
+    CHECK(cueSenseOf(wide, store.cueTags()) == CueSense::Visual);
+    wide.centreX = 118;
+    CHECK(cueSenseOf(wide, store.cueTags()) == CueSense::Audio);
+}
+
+TEST_CASE("a cue tag whose range a click's surviving range does not meet is not the click's") {
     LabNotes store = LabNotes::load(scratchFile("neighbours"));
     REQUIRE(store.tag(tagged({true, 1, 1}, 110, 114), CueSense::Audio));
 
@@ -381,23 +411,23 @@ TEST_CASE("a cue tag is kept only when a reload would keep it") {
     LabNotes store = LabNotes::load(scratchFile("bad-tags"));
     CHECK_FALSE(store.tag(tagged({true, 4, 1}, 100, 110), CueSense::Visual));
     CHECK_FALSE(store.tag(tagged({true, 1, 1}, std::nan(""), 110), CueSense::Visual));
-    ClickStat adrift = tagged({true, 1, 1}, 100, 110);
-    adrift.centreX = 120;
-    CHECK_FALSE(store.tag(adrift, CueSense::Visual));
+    CHECK_FALSE(store.tag(tagged({true, 1, 1}, 110, 100), CueSense::Visual));
     CHECK_FALSE(store.tag(tagged({true, 1, 1}, 100, 110), static_cast<CueSense>(9)));
     CHECK(store.cueTags().empty());
 
     const auto path = scratchFile("read-tags");
     std::filesystem::create_directories(path.parent_path());
     std::ofstream(path) << R"({"v":1,"timings":[],"cue_tags":[)"
-        R"({"push":true,"button":1,"player":1,"x":105,"cue":"audio"},)"
-        R"({"push":true,"button":1,"player":1,"x":200,"cue":"smell"},)"
-        R"({"push":true,"button":1,"player":3,"x":300,"cue":"audio"},)"
-        R"({"push":true,"button":1,"player":1,"x":400,"cue":"unset"}, 7]})";
+        R"({"push":true,"button":1,"player":1,"low_x":100,"high_x":110,"cue":"audio"},)"
+        R"({"push":true,"button":1,"player":1,"low_x":200,"high_x":210,"cue":"smell"},)"
+        R"({"push":true,"button":1,"player":3,"low_x":300,"high_x":310,"cue":"audio"},)"
+        R"({"push":true,"button":1,"player":1,"low_x":400,"high_x":410,"cue":"unset"},)"
+        R"({"push":true,"button":1,"player":1,"low_x":510,"high_x":500,"cue":"audio"},)"
+        R"({"push":true,"button":1,"player":1,"low_x":600,"cue":"audio"}, 7]})";
 
     const LabNotes read = LabNotes::load(path);
 
     REQUIRE(read.cueTags().size() == 1);
-    CHECK(read.cueTags()[0].x == 105);
+    CHECK(read.cueTags()[0].lowX == 100);
     CHECK(read.cueTags()[0].sense == CueSense::Audio);
 }

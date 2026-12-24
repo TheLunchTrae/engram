@@ -134,7 +134,7 @@ A click track whose attempt is not in the attempt log is ignored. The attempt re
       "low_x": 12039.3, "high_x": 12047.1, "clicks": 2, "time_ms": 1766473300000 }
   ],
   "cue_tags": [
-    { "push": true, "button": 1, "player": 1, "x": 12044.0, "cue": "audio" }
+    { "push": true, "button": 1, "player": 1, "low_x": 12039.3, "high_x": 12047.1, "cue": "audio" }
   ]
 }
 ```
@@ -148,7 +148,7 @@ A click track whose attempt is not in the attempt log is ignored. The attempt re
 | `clicks` | How many clicks the lab moved together to find the timing: 1 for a click on its own. |
 | `time_ms` | When the lab found it, milliseconds since the Unix epoch. |
 
-`cue_tags` is there once the player has tagged a click. A tag has the input as `push`, `button` and `player`, the centre of the click's surviving timings when it was tagged as `x`, which says which click of the level the tag is for, and `cue`: `visual`, `audio` or `none`, what the player times the click by. A new tag replaces every tag of the same input whose `x` lies in the click's surviving range, and a click whose tag the player takes away has no entry. An entry is left out when it lacks a field, holds a value of the wrong type or a number that is not finite, names a button other than 1 to 3 or a player other than 1 or 2, or has a `cue` that is not one of the three.
+`cue_tags` is there once the player has tagged a click. A tag has the input as `push`, `button` and `player`, the click's surviving range when it was tagged as `low_x` and `high_x`, which says which click of the level the tag is for, and `cue`: `visual`, `audio` or `none`, what the player times the click by. A new tag replaces every tag of the same input whose range meets the click's surviving range, and a click whose tag the player takes away has no entry. An entry is left out when it lacks a field, holds a value of the wrong type or a number that is not finite, names a button other than 1 to 3 or a player other than 1 or 2, has `low_x` above `high_x`, or has a `cue` that is not one of the three.
 
 A new timing replaces an earlier one of the same input whose `baseline_x` is within 10 units. The timings can be found again by running the lab, so a file that cannot be read, or is not an object with `v` equal to `1` and an array `timings`, is read as empty and replaced by the next save. An entry is left out when it lacks a field, holds a value of the wrong type or a number that is not finite, names a button other than 1 to 3 or a player other than 1 or 2, has `low_x` above `high_x`, or has `clicks` outside 1 to 1,000. Engram refuses to store a timing it would leave out when reading.
 

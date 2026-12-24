@@ -346,7 +346,7 @@ TEST_CASE("a less practised pattern that already passes more often is recommende
 TEST_CASE("a cue tag moves the spread assumed for a click, and hardly one that is measured") {
     const auto hitOf = [](int samples, CueSense sense) {
         const ClickPattern pattern = patternOf({marked(made(press(), 100, 5, 4.8, samples))});
-        const std::vector<CueTag> tags = {{press(), 100, sense}};
+        const std::vector<CueTag> tags = {{press(), 99, 101, sense}};
         Evidence evidence;
         if (sense != CueSense::Unset) evidence.tags = tags;
         return rate(pattern, 0, evidence, {}).clicks[0].hit;

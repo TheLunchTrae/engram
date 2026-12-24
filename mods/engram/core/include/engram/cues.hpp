@@ -47,9 +47,10 @@ std::optional<CueSense> cueSenseFromString(std::string_view text);
 // The player's note on one click of the level.
 struct CueTag {
     ClickKind kind;
-    // Where the click is: the centre of its surviving timings when it was
-    // tagged. It says which click of the level the tag is for.
-    double x = 0;
+    // The click's surviving range when it was tagged. It says which click
+    // of the level the tag is for.
+    double lowX = 0;
+    double highX = 0;
     CueSense sense = CueSense::Unset;
 };
 
@@ -71,11 +72,11 @@ public:
     // number, a window the wrong way round, a button, player or number of
     // clicks that cannot be.
     bool add(const LabTiming& timing);
-    // Tags the click, at its centre, in place of every tag cueSenseOf could
-    // find for it: afterwards the click has exactly this tag. Unset only
-    // takes its tags away. False for a click whose tag a reload would not
-    // keep or cueSenseOf would not find: a value that is not finite, a
-    // centre outside the range, or an input the game does not have.
+    // Tags the click, with its surviving range, in place of every tag
+    // cueSenseOf could find for it: afterwards the click has exactly this
+    // tag. Unset only takes its tags away. False for a click whose tag a
+    // reload would not keep: a range that is not finite or the wrong way
+    // round, or an input the game does not have.
     bool tag(const ClickStat& click, CueSense sense);
     bool save() const;
 
@@ -89,10 +90,12 @@ private:
 // click's surviving range. Null when the lab found none.
 const LabTiming* timingFor(const ClickStat& click, std::span<const LabTiming> timings);
 
-// What the player tagged a click's cue as: the tag of the click's kind that
-// lies in its surviving range, and of several the one nearest its centre.
-// The range only widens as passes come in, so a tag stays its click's.
-// Unset when the player has not tagged the click.
+// What the player tagged a click's cue as: the tag of the click's kind
+// whose range meets the click's surviving range, and of several the one
+// whose middle is nearest the click's centre. Two patterns have a click in
+// common on the same terms, so they have its tag in common, and the range
+// only widens as passes come in, so a tag stays its click's. Unset when the
+// player has not tagged the click.
 CueSense cueSenseOf(const ClickStat& click, std::span<const CueTag> tags);
 
 // Where the cue helper marks a click: `click` is the click's place in the
