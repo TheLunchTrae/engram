@@ -1,6 +1,6 @@
 # Agent Guide
 
-Engram is a Geode mod for Geometry Dash: a practice trainer that learns a level by sections, measures retention, and recommends what to practise next. The repository is a workspace of mods, each in `mods/`: Engram, Engram Lab, which replays the player's practice runs to find how much room a click has and compares the click patterns of a section, and the installer that installs the mods here and keeps their versions together.
+Engram is a Geode mod for Geometry Dash: a practice trainer, loosely inspired by [Blitzkrieg](https://github.com/ZhulinskiiDanil/blitzkrieg) and more dynamic. It needs no start positions, because it works out a level's sections from where the player starts attempts, and it helps the player identify the clicks and sections that give trouble. The repository is a workspace of mods, each in `mods/`: Engram, Engram Lab, which replays the player's practice runs to find how much room a click has and compares the click patterns of a section, and the installer that installs the mods here and keeps their versions together.
 
 Read `CONTEXT.md` first. Then read the docs that own the change before changing architecture or domain language.
 

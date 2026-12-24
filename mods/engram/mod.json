@@ -8,7 +8,7 @@
 	"name": "Engram",
 	"version": "v0.2.0",
 	"developer": "TheLunchTrae",
-	"description": "Learns a level by sections and recommends what to practise next",
+	"description": "Finds the sections and clicks of a level that give you trouble",
 	"tags": ["gameplay", "utility", "offline"],
 	"links": {
 		"source": "https://github.com/TheLunchTrae/engram"
