@@ -32,9 +32,13 @@ TEST_CASE("the panel's first line says what the lab is doing") {
 }
 
 TEST_CASE("a shift reads as steps early or late") {
-    CHECK(shiftText(0) == "as recorded");
-    CHECK(shiftText(-3) == "3 steps early");
-    CHECK(shiftText(1) == "1 step late");
+    CHECK(shiftText(0, 1) == "as recorded");
+    CHECK(shiftText(-3, 1) == "3 steps early");
+    CHECK(shiftText(1, 1) == "1 step late");
+    // A step is a 240th of a second, and a unit here an eighth of that.
+    CHECK(shiftText(0, 8) == "as recorded");
+    CHECK(shiftText(-5, 8) == "2.6 ms early");
+    CHECK(shiftText(16, 8) == "8.3 ms late");
 }
 
 TEST_CASE("a finding reads as a window in steps and in time") {
@@ -68,6 +72,56 @@ TEST_CASE("a finding reads as a window in steps and in time") {
     lines = describe(recording, finding);
     CHECK(lines[0].title == "Press at 20%: 2 steps early to 4 steps late or more, best 1 step late");
     CHECK(lines[0].detail == "Window 25 ms. Not trusted: 2 replays left the run's course before the moved click.");
+}
+
+TEST_CASE("a finding for a click inside a step reads in time to a tenth of a millisecond") {
+    const Recording recording = recordingOf({inside(press(), 20, 0.5, 0.5)}, 80);
+    Finding finding;
+    finding.result.unitsInStep = 8;
+    ClickWindow window;
+    window.input = 0;
+    window.low = -6;
+    window.high = 2;
+    window.best = -2;
+    window.fine = true;
+    window.lowX = 19.75;
+    window.highX = 20.75;
+    finding.result.clicks.push_back(window);
+
+    auto lines = describe(recording, finding);
+    REQUIRE(lines.size() == 1);
+    CHECK(lines[0].title == "Press at 20%: 3.1 ms early to 1.0 ms late, best 1.0 ms early");
+    CHECK(lines[0].detail == "Window 4.2 ms.");
+
+    // Ends known to a whole step are not worth the tenth.
+    finding.result.clicks[0].fine = false;
+    finding.result.clicks[0].low = -8;
+    finding.result.clicks[0].lowX = 19.5;
+    lines = describe(recording, finding);
+    CHECK(lines[0].title == "Press at 20%: 4.2 ms early to 1.0 ms late, best 1.0 ms early");
+    CHECK(lines[0].detail == "Window 5 ms.");
+}
+
+TEST_CASE("a run that did not repeat reads by how its inputs reached the game") {
+    const std::string onSteps(noticeText(Notice::NotReproduced, Timing::OnSteps));
+    const std::string inSteps(noticeText(Notice::NotReproduced, Timing::InSteps));
+    CHECK(onSteps.find("Click Between Frames") == std::string::npos);
+    // The way back to whole steps is a setting of Click Between Frames.
+    CHECK(inSteps.find("turn on Click on Steps in Click Between Frames' settings") != std::string::npos);
+    CHECK(noticeText(Notice::Done, Timing::InSteps) == noticeText(Notice::Done, Timing::OnSteps));
+}
+
+TEST_CASE("a refusal over a setting names the setting to change") {
+    CHECK(std::string(refusalText(Refusal::PhysicsBypass)).find("Turn off Enable Physics Bypass") != std::string::npos);
+    CHECK(std::string(refusalText(Refusal::ClickBetweenSteps)).find("game's Click Between Steps") != std::string::npos);
+    CHECK(std::string(refusalText(Refusal::NoStepHooks)).find("Click on Steps") != std::string::npos);
+    CHECK_FALSE(refusalText(Refusal::TimingChanged).empty());
+
+    // The notification says it in a line.
+    CHECK(settingText(Refusal::PhysicsBypass) == "Turn off Enable Physics Bypass in Click Between Frames");
+    CHECK(settingText(Refusal::ClickBetweenSteps) == "Turn off Click Between Steps in the game's options");
+    CHECK(settingText(Refusal::NoStepHooks) == "Turn on Click on Steps in Click Between Frames");
+    CHECK(settingText(Refusal::NotRecording).empty());
 }
 
 TEST_CASE("a finding for a chain names the clicks moved together and their room") {

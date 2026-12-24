@@ -6,7 +6,7 @@ The repository is a workspace of Geode mods, each in its own directory under `mo
 
 - [Architecture](architecture.md): Engram's two layers, its hooks, how anchors, statistics, mastery, schedules, click statistics and cues are computed, and the interface for other mods.
 - [Formats](formats.md): the attempt log, the click log, the opt-in file, the lab timings file with its cue tags, the export schema, and the history formats the importers read.
-- [The lab](lab.md): how a run is recorded and replayed, how sweeps find a click's window, when the lab may play an input back, and how it compares a section's click patterns.
+- [The lab](lab.md): how a run is recorded and replayed, how sweeps find a click's window, when the lab may play an input back, how it replays an input inside a step with Click Between Frames, and how it compares a section's click patterns.
 - [The installer](installer.md): the catalog, why Engram requires it, the releases and betas it reads, how it works out a set of versions, and how a set is checked and installed.
 - [In-game checks](in-game-checks.md): what a person verifies in the game on Windows.
 - [Prior art](prior-art.md): related mods, their licenses, and what Engram took from each.
@@ -27,7 +27,7 @@ The repository is a workspace of Geode mods, each in its own directory under `mo
 | `mods/engram/src/ui/` | The panel and the button that opens it. |
 | `mods/engram/src/` | The glue between the game and the core: the tracker, the cue helper, the interface for other mods, level keys, settings, storage and the history import. |
 | `mods/lab/core/src/` | The lab's core: the recording, the plan of a replay, the sweep, the session, the comparison of click patterns, text. |
-| `mods/lab/src/` | The hooks into `PlayLayer`, `GJBaseGameLayer` and `PauseLayer`, the indicator, the panel and the key. |
+| `mods/lab/src/` | The hooks into `PlayLayer`, `GJBaseGameLayer`, `PlayerObject` and `PauseLayer`, the indicator, the panel and the key. |
 | `mods/installer/core/src/` | The installer's core: versions and requirements, the catalog, the lists of releases and betas, the planning of a set, the session, text. |
 | `mods/installer/src/` | The hook into `MenuLayer`, the list, the list of a mod's versions, and the downloading and installing. |
 | `.github/scripts/` | What the `Build` workflow runs to stamp beta versions and to write the beta site. |

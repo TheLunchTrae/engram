@@ -5,6 +5,7 @@
 - Cue helper: in practice mode, a marker line and a tick at killer clicks, fading as the section's pass rate rises.
 - An interface for Engram Lab, and lab timings for the cue helper.
 - For Engram Lab's pattern comparison: a death past the clicks two patterns share goes to the pattern whose click was mistimed, and cue tags are kept with the lab's timings.
+- A lab timing says how finely its window is known, so that a window Engram Lab measured inside steps with Click Between Frames counts for what it is.
 - The export carries click statistics, cues, lab timings and every click with its song time.
 - Requires the Engram Installer, which installs Engram and keeps its version in step with Engram Lab's.
 

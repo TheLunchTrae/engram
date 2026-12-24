@@ -125,12 +125,13 @@ std::vector<Target> planTargets(const Recording& recording, const ClickAnalysis&
 }
 
 Sweep::Sweep(const Recording& recording, Target target, int radius, int maxRuns)
-    : m_target(std::move(target)), m_radius(std::max(radius, 1)), m_maxRuns(maxRuns) {
+    : m_target(std::move(target)), m_radius(std::max(radius, 1)), m_maxRuns(maxRuns),
+      m_units(recording.unitsInStep()) {
     if (m_target.clicks.size() > kMaxSweepClicks) m_target.clicks.resize(kMaxSweepClicks);
     std::size_t cells = 1;
     for (std::size_t i = 0; i < m_target.clicks.size(); ++i) cells *= static_cast<std::size_t>(this->side());
     m_cells.assign(cells, Cell::Unknown);
-    m_xs.assign(cells, {});
+    m_landings.assign(cells, {});
 
     // The recording as it is passed: that is what made it a recording.
     const Shifts origin{};
@@ -138,32 +139,35 @@ Sweep::Sweep(const Recording& recording, Target target, int radius, int maxRuns)
     m_cells[at] = Cell::Passed;
     for (std::size_t i = 0; i < m_target.clicks.size(); ++i) {
         const auto input = static_cast<std::size_t>(m_target.clicks[i]);
-        if (input < recording.clicks.size()) m_xs[at][i] = recording.clicks[input].x;
+        if (input >= recording.clicks.size()) continue;
+        const Input& recorded = recording.inputs[input];
+        m_landings[at][i] = {recording.clicks[input].x, recorded.place == Place::InStep && !recorded.split};
+        m_fine[i] = recording.fine(m_target.clicks[i]);
     }
     this->queueAround(origin);
 }
 
-bool Sweep::inside(const Shifts& shifts) const {
+bool Sweep::inside(const Shifts& steps) const {
     for (std::size_t i = 0; i < m_target.clicks.size(); ++i) {
-        if (std::abs(shifts[i]) > m_radius) return false;
+        if (std::abs(steps[i]) > m_radius) return false;
     }
     return true;
 }
 
-std::size_t Sweep::indexOf(const Shifts& shifts) const {
+std::size_t Sweep::indexOf(const Shifts& steps) const {
     std::size_t index = 0;
     for (std::size_t i = 0; i < m_target.clicks.size(); ++i) {
-        index = index * static_cast<std::size_t>(this->side()) + static_cast<std::size_t>(shifts[i] + m_radius);
+        index = index * static_cast<std::size_t>(this->side()) + static_cast<std::size_t>(steps[i] + m_radius);
     }
     return index;
 }
 
-Sweep::Cell Sweep::cellAt(const Shifts& shifts) const {
-    return this->inside(shifts) ? m_cells[this->indexOf(shifts)] : Cell::Unknown;
+Sweep::Cell Sweep::cellAt(const Shifts& steps) const {
+    return this->inside(steps) ? m_cells[this->indexOf(steps)] : Cell::Unknown;
 }
 
-void Sweep::queueAround(const Shifts& shifts) {
-    eachNeighbour(shifts, m_target.clicks.size(), [&](const Shifts& next) {
+void Sweep::queueAround(const Shifts& steps) {
+    eachNeighbour(steps, m_target.clicks.size(), [&](const Shifts& next) {
         if (!this->inside(next)) return;
         Cell& cell = m_cells[this->indexOf(next)];
         if (cell != Cell::Unknown) return;
@@ -172,50 +176,159 @@ void Sweep::queueAround(const Shifts& shifts) {
     });
 }
 
+Shifts Sweep::unitsOf(const Shifts& steps) const {
+    Shifts units = steps;
+    for (int& shift : units) shift *= m_units;
+    return units;
+}
+
+bool Sweep::found(const End& end) const {
+    return !end.given && std::abs(end.fail - end.pass) <= 1;
+}
+
+bool Sweep::fine(std::size_t click) const {
+    bool any = false;
+    for (const End& end : m_ends) {
+        if (end.click != click) continue;
+        // A click that was buffered at the end of its window was at no
+        // place inside that step.
+        if (!this->found(end) || end.at.buffered) return false;
+        any = true;
+    }
+    return any;
+}
+
+void Sweep::beginEnds() {
+    m_stage = Stage::Ends;
+    const SweepResult steps = this->stepsResult();
+    for (std::size_t i = 0; i < steps.clicks.size(); ++i) m_best[i] = steps.clicks[i].best;
+    for (std::size_t i = 0; i < steps.clicks.size(); ++i) {
+        if (!m_fine[i]) continue;
+        const ClickWindow& window = steps.clicks[i];
+        const auto end = [&](int pass, int direction) {
+            Shifts at = m_best;
+            at[i] = pass;
+            m_ends.push_back({i, pass * m_units, (pass + direction) * m_units, m_landings[this->indexOf(at)][i]});
+        };
+        if (!window.lowOpen) end(window.low, -1);
+        if (!window.highOpen) end(window.high, 1);
+    }
+}
+
 std::optional<Shifts> Sweep::next(const Recording& recording) {
     if (m_pending) return m_pending;
+    const std::size_t dims = m_target.clicks.size();
     Schedule scratch;
+    const auto planned = [&](const Shifts& units) {
+        return plan(recording, m_target.clicks, std::span<const int>(units.data(), dims), scratch);
+    };
+    const auto spent = [&] {
+        if (m_runs < m_maxRuns) return false;
+        m_complete = false;
+        return true;
+    };
+
     while (!m_queue.empty()) {
-        if (m_runs >= m_maxRuns) {
-            m_complete = false;
-            return std::nullopt;
-        }
-        const Shifts shifts = m_queue.front();
+        if (spent()) return std::nullopt;
+        const Shifts steps = m_queue.front();
         m_queue.pop_front();
-        if (!plan(recording, m_target.clicks, std::span<const int>(shifts.data(), m_target.clicks.size()), scratch)) {
-            m_cells[this->indexOf(shifts)] = Cell::Impossible;
+        const Shifts units = this->unitsOf(steps);
+        if (!planned(units)) {
+            m_cells[this->indexOf(steps)] = Cell::Impossible;
             continue;
         }
-        m_pending = shifts;
+        m_pending = units;
         return m_pending;
+    }
+    // A sweep that stopped short has not found the windows to look into.
+    if (!m_complete || m_units == 1) return std::nullopt;
+
+    if (m_stage == Stage::Steps) this->beginEnds();
+    for (; m_end < m_ends.size(); ++m_end) {
+        End& end = m_ends[m_end];
+        while (!end.given && std::abs(end.fail - end.pass) > 1) {
+            const int middle = end.pass + (end.fail - end.pass) / 2;
+            Shifts units = this->unitsOf(m_best);
+            units[end.click] = middle;
+            if (!planned(units)) {
+                end.fail = middle;
+                continue;
+            }
+            if (spent()) return std::nullopt;
+            m_pending = units;
+            return m_pending;
+        }
+    }
+
+    // The window of a click on its own is all the sweep has to judge the
+    // shift by, so the middle of the window as it is known by now is the
+    // one to recommend.
+    if (dims == 1 && !m_middleTried && this->fine(0)) {
+        m_middleTried = true;
+        m_stage = Stage::Middle;
+        const SweepResult found = this->result();
+        const int middle = (found.clicks[0].low + found.clicks[0].high) / 2;
+        Shifts units{};
+        units[0] = middle;
+        if (middle % m_units == 0) {
+            // A whole step, which the first stage tried.
+            Shifts steps{};
+            steps[0] = middle / m_units;
+            m_middle = middle;
+            m_middleX = m_landings[this->indexOf(steps)][0].x;
+        } else if (planned(units)) {
+            if (spent()) return std::nullopt;
+            m_pending = units;
+            return m_pending;
+        }
     }
     return std::nullopt;
 }
 
-void Sweep::report(RunOutcome outcome, std::span<const double> xs) {
+void Sweep::report(RunOutcome outcome, std::span<const Landing> landings) {
     if (!m_pending) return;
-    const Shifts shifts = *m_pending;
+    const Shifts units = *m_pending;
     m_pending.reset();
     ++m_runs;
+    if (outcome == RunOutcome::Untrusted) ++m_untrusted;
 
-    const std::size_t at = this->indexOf(shifts);
+    if (m_stage == Stage::Middle) {
+        if (outcome == RunOutcome::Passed && !landings.empty()) {
+            m_middle = units[0];
+            m_middleX = landings[0].x;
+        }
+        return;
+    }
+    if (m_stage == Stage::Ends) {
+        End& end = m_ends[m_end];
+        switch (outcome) {
+            case RunOutcome::Passed:
+                end.pass = units[end.click];
+                if (end.click < landings.size()) end.at = landings[end.click];
+                break;
+            case RunOutcome::Died: end.fail = units[end.click]; break;
+            case RunOutcome::Untrusted: end.given = true; break;
+        }
+        return;
+    }
+
+    Shifts steps = units;
+    for (int& shift : steps) shift /= m_units;
+    const std::size_t at = this->indexOf(steps);
     switch (outcome) {
         case RunOutcome::Passed:
             m_cells[at] = Cell::Passed;
-            for (std::size_t i = 0; i < m_target.clicks.size() && i < xs.size(); ++i) m_xs[at][i] = xs[i];
-            this->queueAround(shifts);
+            for (std::size_t i = 0; i < m_target.clicks.size() && i < landings.size(); ++i) {
+                m_landings[at][i] = landings[i];
+            }
+            this->queueAround(steps);
             break;
-        case RunOutcome::Died:
-            m_cells[at] = Cell::Died;
-            break;
-        case RunOutcome::Untrusted:
-            m_cells[at] = Cell::Untrusted;
-            ++m_untrusted;
-            break;
+        case RunOutcome::Died: m_cells[at] = Cell::Died; break;
+        case RunOutcome::Untrusted: m_cells[at] = Cell::Untrusted; break;
     }
 }
 
-SweepResult Sweep::result() const {
+SweepResult Sweep::stepsResult() const {
     const std::size_t dims = m_target.clicks.size();
 
     // For every set of shifts that passed, how many steps away the nearest
@@ -276,13 +389,11 @@ SweepResult Sweep::result() const {
 
     SweepResult result;
     result.margin = std::max(bestReach - 1, 0);
-    result.untrustedRuns = m_untrusted;
-    result.complete = m_complete;
     for (std::size_t i = 0; i < dims; ++i) {
         ClickWindow window;
         window.input = m_target.clicks[i];
         window.best = best[i];
-        window.x = m_xs[this->indexOf(best)][i];
+        window.x = m_landings[this->indexOf(best)][i].x;
 
         // Along this click alone, the passing shifts that reach the best one
         // without a gap.
@@ -295,13 +406,40 @@ SweepResult Sweep::result() const {
                 beyond[i] += direction;
             }
             end = at[i];
-            x = m_xs[this->indexOf(at)][i];
+            x = m_landings[this->indexOf(at)][i].x;
             const Cell edge = this->cellAt(beyond);
             open = edge != Cell::Died && edge != Cell::Impossible;
         };
         walk(-1, window.low, window.lowOpen, window.lowX);
         walk(1, window.high, window.highOpen, window.highX);
         result.clicks.push_back(window);
+    }
+    return result;
+}
+
+SweepResult Sweep::result() const {
+    SweepResult result = this->stepsResult();
+    result.unitsInStep = m_units;
+    result.untrustedRuns = m_untrusted;
+    result.complete = m_complete;
+    for (std::size_t i = 0; i < result.clicks.size(); ++i) {
+        ClickWindow& window = result.clicks[i];
+        window.best *= m_units;
+        window.low *= m_units;
+        window.high *= m_units;
+        // A window with an end that was not found to a unit stays in whole
+        // steps at both.
+        if (!this->fine(i)) continue;
+        window.fine = true;
+        for (const End& end : m_ends) {
+            if (end.click != i) continue;
+            (end.fail < end.pass ? window.low : window.high) = end.pass;
+            (end.fail < end.pass ? window.lowX : window.highX) = end.at.x;
+        }
+    }
+    if (m_middle) {
+        result.clicks[0].best = *m_middle;
+        result.clicks[0].x = m_middleX;
     }
     return result;
 }
@@ -318,6 +456,7 @@ std::vector<LabTiming> toTimings(const Recording& recording, const SweepResult& 
         // x falls where the level runs backwards.
         timing.lowX = std::min(window.lowX, window.highX);
         timing.highX = std::max(window.lowX, window.highX);
+        timing.grain = window.fine ? 1.0 / result.unitsInStep : 1.0;
         timing.clicks = static_cast<int>(result.clicks.size());
         timing.timeMs = nowMs;
         timings.push_back(timing);

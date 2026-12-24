@@ -19,19 +19,29 @@ std::string indicatorText(const Progress& progress);
 std::string stateText(const Progress& progress);
 
 // Why the lab stopped, as a sentence for the panel. Empty for no notice.
-std::string_view noticeText(Notice notice);
+// `timing` is how the inputs of the run it played reached the game.
+std::string_view noticeText(Notice notice, Timing timing);
 
 // Why the lab did not start, as a sentence for the panel.
 std::string_view refusalText(Refusal refusal);
 
-// A shift in steps: "3 steps early", "1 step late", "as recorded".
-std::string shiftText(int steps);
+// The setting to change for a refusal over one, short enough for a
+// notification. Empty for every other refusal.
+std::string_view settingText(Refusal refusal);
+
+// A shift of `units`, of which a step has `unitsInStep`. In whole steps
+// where a unit is one: "3 steps early", "1 step late", "as recorded". In
+// time where a unit is finer: "2.6 ms early".
+std::string shiftText(int units, int unitsInStep);
 
 // One click of a finished sweep.
 struct FindingText {
-    // "Press at 43.2%: 2 steps early to 4 steps late, best 1 step late"
+    // "Press at 43.2%: 2 steps early to 4 steps late, best 1 step late", or
+    // "Press at 43.2%: 3.1 ms early to 1.0 ms late, best 1.0 ms early" for a
+    // recording with inputs inside steps.
     std::string title;
-    // "Window 25 ms. Sent to Engram."
+    // "Window 25 ms. Sent to Engram.", or "Window 4.2 ms." for a window whose
+    // ends were found inside steps.
     std::string detail;
 };
 

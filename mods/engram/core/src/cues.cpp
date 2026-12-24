@@ -32,8 +32,9 @@ bool usable(const ClickKind& kind) {
 
 bool usable(const LabTiming& timing) {
     return std::isfinite(timing.baselineX) && std::isfinite(timing.x) && std::isfinite(timing.lowX)
-        && std::isfinite(timing.highX) && timing.lowX <= timing.highX && timing.clicks >= 1
-        && timing.clicks <= kMaxTimingClicks && usable(timing.kind);
+        && std::isfinite(timing.highX) && timing.lowX <= timing.highX && timing.grain > 0
+        && timing.grain <= 1 && timing.clicks >= 1 && timing.clicks <= kMaxTimingClicks
+        && usable(timing.kind);
 }
 
 // More clicks than a section's pattern has.
@@ -92,7 +93,7 @@ bool readTiming(const Json& json, LabTiming& out) {
     std::int64_t clicks = 0;
     if (!readKind(json, out.kind) || !integer("clicks", clicks) || !integer("time_ms", out.timeMs)
         || !number("baseline_x", out.baselineX) || !number("x", out.x) || !number("low_x", out.lowX)
-        || !number("high_x", out.highX)) {
+        || !number("high_x", out.highX) || !number("grain", out.grain)) {
         return false;
     }
     // In range before it is narrowed; `usable` holds the rules.
@@ -160,6 +161,7 @@ Json toJson(const LabTiming& timing) {
     json["x"] = timing.x;
     json["low_x"] = timing.lowX;
     json["high_x"] = timing.highX;
+    json["grain"] = timing.grain;
     json["clicks"] = timing.clicks;
     json["time_ms"] = timing.timeMs;
     return json;

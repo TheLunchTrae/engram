@@ -12,7 +12,7 @@ Read `CONTEXT.md` first. Then read the docs that own the change before changing 
 - [`docs/developer/README.md`](docs/developer/README.md): repository layout, adding a mod, building, testing and releasing.
 - [`docs/developer/architecture.md`](docs/developer/architecture.md): the core and mod layers, the hooks, and how anchors, statistics and schedules are computed.
 - [`docs/developer/formats.md`](docs/developer/formats.md): the files Engram writes and the history formats it reads.
-- [`docs/developer/lab.md`](docs/developer/lab.md): the lab's recording, replays and sweeps, when it may play an input back, and how it compares click patterns.
+- [`docs/developer/lab.md`](docs/developer/lab.md): the lab's recording, replays and sweeps, when it may play an input back, how it replays an input inside a step with Click Between Frames, and how it compares click patterns.
 - [`docs/developer/installer.md`](docs/developer/installer.md): the installer's catalog, why Engram requires it, the releases and betas it reads, how it works out a set of versions, and how it checks and installs one.
 - [`docs/developer/in-game-checks.md`](docs/developer/in-game-checks.md): what a person checks in the game on Windows.
 - [`docs/developer/prior-art.md`](docs/developer/prior-art.md): related mods, their licenses, and what may be reused.
@@ -22,8 +22,9 @@ Read `CONTEXT.md` first. Then read the docs that own the change before changing 
 
 These hold for every change.
 
-- No mod here changes the player's own inputs, physics, speed or hitboxes. A hook calls the original with the arguments it received and returns what the original returned.
+- No mod here changes the player's own inputs, physics, speed or hitboxes. A hook calls the original with the arguments it received and returns what the original returned. The one exception is the lab's playback of an input inside a step: to apply it, the lab updates the players in the parts of that step, as Click Between Frames does for an input of the player's.
 - The only inputs a mod here makes are the lab's playback. The lab plays inputs back only while it is armed in practice mode, it checks practice mode on every step at the point where it applies an input, and it never holds back or changes an input of the player's. It is disarmed until the player arms it, and again on leaving the level or practice mode. Engram and the installer contain no input playback.
+- Click Between Frames is optional. The lab's hooks for it are on only while it is loaded, and no mod here requires it. The lab splits no step that Click Between Frames is splitting.
 - While it plays back, the lab restarts the level between replays and pauses it when it is done or stops, and starting a sweep from its panel resumes the game. No other mod here restarts, pauses or resumes a level.
 - Every attempt in which the lab played an input back is a playback attempt. Engram counts it towards no anchor and no statistic.
 - Outside practice mode, which includes normal mode and a start position without practice mode, no mod here draws anything during play or on the end screen, plays a sound, or answers a key. Engram logs, and only on a tracked level; its cue helper and the lab do not exist there. The pause menu has Engram's button, which opens its panel, and nothing of the lab.
@@ -32,7 +33,7 @@ These hold for every change.
 - Each mod has a `core/` with no Geode or Cocos types and a `src/` that holds hooks and UI and stays thin: logic that can be tested goes in the core. Engram's anchor clustering, statistics, mastery, scheduling, click statistics, cue planning, importers and export live in `mods/engram/core/`. The lab's recording, replay planning, sweeps, session and pattern comparison live in `mods/lab/core/`. The installer's versions, requirements, catalog, reading of releases and betas, planning of sets and decisions live in `mods/installer/core/`.
 - The lab reaches Engram only through `mods/engram/api/`. The two pass core types by value, so a change to that interface or to a type it passes raises `engram::api::kVersion`.
 - Nothing throws into the game's call stack. The core returns results instead of throwing on bad input, and the mod layer catches at the boundary.
-- Practice Checkpoint Permanence is GPL-3.0, and Death Tracker, gd-click-trainer, SYNC and Frameing have no license: read them, copy nothing. Blitzkrieg, blitztrainer and Click Between Frames are MIT: keep `THIRD_PARTY_NOTICES.md` current when reusing from them.
+- Practice Checkpoint Permanence is GPL-3.0, and Death Tracker, gd-click-trainer, SYNC and Frameing have no license: read them, copy nothing. Blitzkrieg, blitztrainer and Click Between Frames are MIT: keep `THIRD_PARTY_NOTICES.md` current when reusing from them. Code derived from Click Between Frames is in `mods/lab/src/hooks/PlayerObject.cpp`, under its notice.
 - The attempt log and the click log are append-only and versioned. A format change updates `docs/developer/formats.md` in the same change.
 - Engram requires the installer as a Geode dependency, and the lab requires Engram. Geode keeps a mod from loading without what it requires: no mod here has code that looks for another mod and does nothing without it.
 - The installer goes online to GitHub, and only for this repository's releases. While betas are on, and only then, it also goes to the beta site, `https://engram.traejks.dev`, for the beta set. That address is in the code once, as `kBetaSite`. Betas are off until the player turns them on.
