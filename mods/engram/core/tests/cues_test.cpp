@@ -413,8 +413,6 @@ TEST_CASE("a click keeps its cue tag when more passes make its range overlap its
     };
     CHECK(cueSenseOf(later, 0, store.cueTags()) == CueSense::Unset);
     CHECK(cueSenseOf(later, 2, store.cueTags()) == CueSense::Audio);
-    // No click number 3.
-    CHECK(cueSenseOf(later, 3, store.cueTags()) == CueSense::Unset);
 
     REQUIRE(store.tag(later, 2, CueSense::Unset));
     CHECK(store.cueTags().empty());
@@ -444,9 +442,11 @@ TEST_CASE("a cue tag from a section that starts elsewhere by now is for no click
     CHECK(cueSenseOf(whole, 2, store.cueTags()) == CueSense::Visual);
     CHECK(cueSenseOf(whole, 4, store.cueTags()) == CueSense::Audio);
 
-    // A click of the shorter section is tagged by itself.
+    // A click of the shorter section is tagged by itself: the click at its
+    // place of the whole section, and the click it is there, keep theirs.
     REQUIRE(store.tag(ship, 2, CueSense::None));
     CHECK(cueSenseOf(ship, 2, store.cueTags()) == CueSense::None);
+    CHECK(cueSenseOf(whole, 2, store.cueTags()) == CueSense::Visual);
     CHECK(cueSenseOf(whole, 4, store.cueTags()) == CueSense::Audio);
 }
 
@@ -525,14 +525,19 @@ TEST_CASE("a cue tag whose range a click's surviving range does not meet is not 
     REQUIRE(tagAlone(store, once, CueSense::Visual));
     CHECK(senseAlone(once, store) == CueSense::Visual);
 
-    // Two patterns that begin with the same press and go on with a release
-    // in different places.
+    // Three patterns that begin with the same press and go on with a
+    // release in different places.
     const ClickStat begun = tagged({true, 1, 1}, 300, 306);
+    const std::vector<ClickStat> sooner = {begun, tagged({false, 1, 1}, 308, 314)};
     const std::vector<ClickStat> soon = {begun, tagged({false, 1, 1}, 320, 326)};
     const std::vector<ClickStat> late = {begun, tagged({false, 1, 1}, 360, 366)};
     REQUIRE(store.tag(soon, 1, CueSense::Visual));
+    CHECK(cueSenseOf(sooner, 1, store.cueTags()) == CueSense::Unset);
     CHECK(cueSenseOf(soon, 1, store.cueTags()) == CueSense::Visual);
     CHECK(cueSenseOf(late, 1, store.cueTags()) == CueSense::Unset);
+
+    // A pattern that ends before the tagged click has no such click.
+    CHECK(cueSenseOf(std::span(soon).first(1), 1, store.cueTags()) == CueSense::Unset);
 }
 
 TEST_CASE("a cue tag is kept only when a reload would keep it") {
@@ -568,7 +573,10 @@ TEST_CASE("a cue tag is kept only when a reload would keep it") {
         R"({"push":true,"button":1,"player":1,"place":1.5,"low_x":900,"high_x":910,)" + first + R"(,"cue":"audio"},)"
         R"({"push":true,"button":1,"player":1,"place":4294967296,"low_x":950,"high_x":960,)" + first
         + R"(,"cue":"audio"},)"
-        R"({"push":true,"button":1,"player":1,"place":4,"low_x":970,"high_x":980,"first_low_x":40,"cue":"audio"},)"
+        R"({"push":true,"button":1,"player":1,"place":4,"low_x":970,"high_x":980,"first_high_x":50,"cue":"audio"},)"
+        R"({"push":true,"button":1,"player":1,"place":100001,"low_x":982,"high_x":984,)" + first
+        + R"(,"cue":"audio"},)"
+        R"({"push":true,"button":1,"player":1,"place":4,"low_x":986,"high_x":988,)" + first + R"(,"cue":7},)"
         R"({"push":true,"button":1,"player":1,"place":4,"low_x":990,"high_x":995,"first_low_x":50,)"
         R"("first_high_x":40,"cue":"audio"}, 7]})";
 
