@@ -36,7 +36,7 @@ private:
     struct StoredRecords {
         LevelLog log;
         ClickLog clicks;
-        LabTimings lab;
+        LabNotes lab;
     };
 
     // The records of the tracked level: the tracker's while the level is

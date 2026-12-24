@@ -47,6 +47,22 @@
 			"default": 300,
 			"min": 10,
 			"max": 2000
+		},
+		"comfort-cps": {
+			"type": "float",
+			"name": "Comfortable presses a second",
+			"description": "The fastest you can keep pressing without it costing you consistency. When the lab compares click patterns, a pattern that asks for more than this for a second loses for it, and a short burst counts from one and a half times this rate.",
+			"default": 6.0,
+			"min": 2.0,
+			"max": 20.0
+		},
+		"strain-penalty": {
+			"type": "int",
+			"name": "Strain penalty (%)",
+			"description": "How much a pattern loses for being faster than is comfortable, as a percentage of the lab's own weight. At 100, each press a second above the comfortable rate costs about 6% of the pattern's chance. 0 turns the penalty off.",
+			"default": 100,
+			"min": 0,
+			"max": 300
 		}
 	}
 }

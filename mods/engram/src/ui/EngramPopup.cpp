@@ -178,10 +178,10 @@ std::optional<LevelRecords> EngramPopup::currentRecords() {
         } else {
             log::error("Could not read the click log of level {}", m_ref.key);
         }
-        stored.lab = LabTimings::load(labTimingsPath(m_ref));
+        stored.lab = LabNotes::load(labNotesPath(m_ref));
         m_stored = std::move(stored);
     }
-    return LevelRecords{m_stored->log, m_stored->clicks, m_stored->lab.all()};
+    return LevelRecords{m_stored->log, m_stored->clicks, m_stored->lab.timings(), m_stored->lab.cueTags()};
 }
 
 void EngramPopup::rebuild() {

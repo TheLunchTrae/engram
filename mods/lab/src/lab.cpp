@@ -4,6 +4,7 @@
 #include <lab/text.hpp>
 
 #include <chrono>
+#include <exception>
 #include <utility>
 
 using namespace geode::prelude;
@@ -23,8 +24,43 @@ Limits readLimits() {
     return limits;
 }
 
+// The weights of the pattern comparison: the lab's own, with the two the
+// player sets.
+Weights readWeights() {
+    auto* mod = Mod::get();
+    Weights weights;
+    weights.comfortCps = mod->getSettingValue<double>("comfort-cps");
+    weights.strainScale = static_cast<double>(mod->getSettingValue<int64_t>("strain-penalty")) / 100.0;
+    return weights;
+}
+
 constexpr const char* kVersionsDiffer =
     "Engram and Engram Lab are not from the same release. Update both with the installer.";
+
+// Compares the patterns of the board's analysis with these cue tags. The
+// comparison is the core's, and nothing of it may throw into the game.
+void compareBoard(PatternBoard& board, const std::vector<CueTag>& tags) {
+    board.comparisons.clear();
+    board.message.clear();
+    try {
+        const Weights weights = readWeights();
+        const std::vector<Habit> habits = habitsOf(board.analysis, weights);
+        const Evidence evidence{board.timings, tags, habits};
+        for (const SectionClicks& section : board.analysis.sections) {
+            auto comparison = compare(section, evidence, weights);
+            if (comparison) board.comparisons.push_back(std::move(*comparison));
+        }
+    } catch (const std::exception& error) {
+        log::error("The pattern comparison failed: {}", error.what());
+        board.comparisons.clear();
+        board.message = "The click patterns could not be compared.";
+        return;
+    }
+    if (board.comparisons.empty()) {
+        board.message =
+            "No section has two click patterns yet. Pass a section in another way, and the lab compares the two.";
+    }
+}
 
 } // namespace
 
@@ -146,6 +182,49 @@ std::string Lab::start(Scope scope) {
     const Refusal refusal = m_session.start(std::move(track).unwrap(), analysis, scope, readLimits());
     this->refresh();
     return std::string(refusalText(refusal));
+}
+
+PatternBoard Lab::comparePatterns() const {
+    PatternBoard board;
+    if (!this->inPractice()) return board;
+    const auto version = engram::api::version();
+    if (version.isErr() || version.unwrap() != engram::api::kVersion) {
+        board.message = kVersionsDiffer;
+        return board;
+    }
+    auto clicks = engram::api::clickAnalysis();
+    auto timings = engram::api::labTimings();
+    auto tags = engram::api::cueTags();
+    if (clicks.isErr() || timings.isErr() || tags.isErr()) {
+        board.message = "Engram has no click statistics for this level. Check that the level is tracked in Engram.";
+        return board;
+    }
+    board.analysis = std::move(clicks).unwrap();
+    board.timings = std::move(timings).unwrap();
+    // The search is the core's, and nothing of it may throw into the game.
+    try {
+        board.beat = findBeat(pressTimes(board.analysis));
+    } catch (const std::exception& error) {
+        log::error("The search for a beat failed: {}", error.what());
+    }
+    compareBoard(board, std::move(tags).unwrap());
+    return board;
+}
+
+std::string Lab::tagCue(PatternBoard& board, std::vector<ClickStat> clicks, int click, CueSense sense) const {
+    if (!this->inPractice()) return "The lab works in practice mode.";
+    const auto version = engram::api::version();
+    if (version.isErr() || version.unwrap() != engram::api::kVersion) return kVersionsDiffer;
+    if (const auto kept = engram::api::tagCue(std::move(clicks), click, sense); kept.isErr()) {
+        log::error("Engram did not keep the cue tag: {}", kept.unwrapErr());
+        return "Engram could not save the cue tag.";
+    }
+    // The tag changes the estimate. Nothing else of the board has changed
+    // while the game is paused under the panel.
+    auto tags = engram::api::cueTags();
+    if (tags.isErr()) return "Engram could not read the cue tags back.";
+    compareBoard(board, std::move(tags).unwrap());
+    return "";
 }
 
 void Lab::beforeReset() {

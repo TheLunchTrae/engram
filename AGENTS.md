@@ -1,6 +1,6 @@
 # Agent Guide
 
-Engram is a Geode mod for Geometry Dash: a practice trainer that learns a level by sections, measures retention, and recommends what to practise next. The repository is a workspace of mods, each in `mods/`: Engram, Engram Lab, which replays the player's practice runs to find how much room a click has, and the installer that installs the mods here and keeps their versions together.
+Engram is a Geode mod for Geometry Dash: a practice trainer that learns a level by sections, measures retention, and recommends what to practise next. The repository is a workspace of mods, each in `mods/`: Engram, Engram Lab, which replays the player's practice runs to find how much room a click has and compares the click patterns of a section, and the installer that installs the mods here and keeps their versions together.
 
 Read `CONTEXT.md` first. Then read the docs that own the change before changing architecture or domain language.
 
@@ -12,7 +12,7 @@ Read `CONTEXT.md` first. Then read the docs that own the change before changing 
 - [`docs/developer/README.md`](docs/developer/README.md): repository layout, adding a mod, building, testing and releasing.
 - [`docs/developer/architecture.md`](docs/developer/architecture.md): the core and mod layers, the hooks, and how anchors, statistics and schedules are computed.
 - [`docs/developer/formats.md`](docs/developer/formats.md): the files Engram writes and the history formats it reads.
-- [`docs/developer/lab.md`](docs/developer/lab.md): the lab's recording, replays and sweeps, and when it may play an input back.
+- [`docs/developer/lab.md`](docs/developer/lab.md): the lab's recording, replays and sweeps, when it may play an input back, and how it compares click patterns.
 - [`docs/developer/installer.md`](docs/developer/installer.md): the installer's catalog, why Engram requires it, the releases and betas it reads, how it works out a set of versions, and how it checks and installs one.
 - [`docs/developer/in-game-checks.md`](docs/developer/in-game-checks.md): what a person checks in the game on Windows.
 - [`docs/developer/prior-art.md`](docs/developer/prior-art.md): related mods, their licenses, and what may be reused.
@@ -29,7 +29,7 @@ These hold for every change.
 - Outside practice mode, which includes normal mode and a start position without practice mode, no mod here draws anything during play or on the end screen, plays a sound, or answers a key. Engram logs, and only on a tracked level; its cue helper and the lab do not exist there. The pause menu has Engram's button, which opens its panel, and nothing of the lab.
 - In practice mode the in-level nodes are Engram's practice-mode label, the cue helper's marker lines, and the lab's indicator, which is on screen exactly while the lab is armed. The only sound is the cue helper's tick, the only key the lab's, and the pause menu also has the lab's button. The lab reports a failure to arm, or to hand its timings to Engram, with a Geode notification. Click statistics show in the panel, never during play.
 - A level with tracking off is not logged, and tracking is off until the player turns it on.
-- Each mod has a `core/` with no Geode or Cocos types and a `src/` that holds hooks and UI and stays thin: logic that can be tested goes in the core. Engram's anchor clustering, statistics, mastery, scheduling, click statistics, cue planning, importers and export live in `mods/engram/core/`. The lab's recording, replay planning, sweeps and session live in `mods/lab/core/`. The installer's versions, requirements, catalog, reading of releases and betas, planning of sets and decisions live in `mods/installer/core/`.
+- Each mod has a `core/` with no Geode or Cocos types and a `src/` that holds hooks and UI and stays thin: logic that can be tested goes in the core. Engram's anchor clustering, statistics, mastery, scheduling, click statistics, cue planning, importers and export live in `mods/engram/core/`. The lab's recording, replay planning, sweeps, session and pattern comparison live in `mods/lab/core/`. The installer's versions, requirements, catalog, reading of releases and betas, planning of sets and decisions live in `mods/installer/core/`.
 - The lab reaches Engram only through `mods/engram/api/`. The two pass core types by value, so a change to that interface or to a type it passes raises `engram::api::kVersion`.
 - Nothing throws into the game's call stack. The core returns results instead of throwing on bad input, and the mod layer catches at the boundary.
 - Practice Checkpoint Permanence is GPL-3.0, and Death Tracker, gd-click-trainer, SYNC and Frameing have no license: read them, copy nothing. Blitzkrieg, blitztrainer and Click Between Frames are MIT: keep `THIRD_PARTY_NOTICES.md` current when reusing from them.

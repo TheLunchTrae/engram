@@ -6,7 +6,7 @@ Engram writes five kinds of file under the mod's save directory (`<Geometry Dash
 levels.json                          the per-level opt-in
 levels/<level key>/attempts.jsonl    one level's attempt log
 levels/<level key>/clicks.jsonl      one level's click log
-levels/<level key>/lab.json          the lab's timings for one level
+levels/<level key>/lab.json          the lab's timings and the cue tags for one level
 exports/<level key>/level-<local time>.json
 exports/<level key>/session-<session id>.json
 ```
@@ -27,6 +27,8 @@ When a format's version is raised, an earlier Engram does this with a file of th
 | `levels.json` | Renames the file to `levels.json.corrupt` and reads it as empty: no level is tracked. A later version reads the new `levels.json`, so the earlier choices come back only when the file is renamed back by hand. |
 | `lab.json` | Reads it as empty and replaces it at the next save. The timings can be found again by running the lab. |
 | An export | Is not read back by Engram. |
+
+`levels.json` and `lab.json` are written whole from the fields a version knows (`prefs.cpp` and `cues.cpp` in Engram's core). A field that a later version adds without raising `v`, as `cue_tags` is in `lab.json`, is read as absent by a version from before it and is gone once that version saves the file.
 
 The installer cannot tell which case a step back is, so it warns before every one that an earlier version may not read everything a newer one saved. A change that raises `v` of `levels.json` says so in the mod's changelog.
 
@@ -139,7 +141,7 @@ A click track whose attempt is not in the attempt log is ignored. The attempt re
 
 ## The lab timings file
 
-`lab.json` holds the click timings that Engram Lab found for a level. It is rewritten whole, through a temporary file, on every change.
+`lab.json` holds the click timings that Engram Lab found for a level, and the cue tags the player gave its clicks in the lab's panel. It is rewritten whole, through a temporary file, on every change.
 
 ```json
 {
@@ -147,6 +149,10 @@ A click track whose attempt is not in the attempt log is ignored. The attempt re
   "timings": [
     { "push": true, "button": 1, "player": 1, "baseline_x": 12045.5, "x": 12043.2,
       "low_x": 12039.3, "high_x": 12047.1, "clicks": 2, "time_ms": 1766473300000 }
+  ],
+  "cue_tags": [
+    { "push": true, "button": 1, "player": 1, "place": 2, "low_x": 12039.3, "high_x": 12047.1,
+      "first_low_x": 11871.0, "first_high_x": 11874.6, "cue": "audio" }
   ]
 }
 ```
@@ -159,6 +165,8 @@ A click track whose attempt is not in the attempt log is ignored. The attempt re
 | `low_x`, `high_x` | The window: the replayed run still passed with the click a whole number of steps earlier or later, down to `low_x` and up to `high_x`. |
 | `clicks` | How many clicks the lab moved together to find the timing: 1 for a click on its own. |
 | `time_ms` | When the lab found it, milliseconds since the Unix epoch. |
+
+`cue_tags` is there once the player has tagged a click. A tag has the input as `push`, `button` and `player`, the click's place among the clicks of its pattern as `place`, counted from 0, the click's surviving range when it was tagged as `low_x` and `high_x`, the surviving range of the pattern's first click then as `first_low_x` and `first_high_x`, and `cue`: `visual`, `audio` or `none`, what the player times the click by. The place and the two ranges together say which click of the level the tag is for ([Architecture](architecture.md#the-interface-for-other-mods)). A new tag replaces every tag that is for the click, and a click whose tag the player takes away has no entry. A tag whose click has left its place, because its section starts at another anchor, stays in the file. Architecture says which click it is for then, if any. An entry is left out when it lacks a field, holds a value of the wrong type or a number that is not finite, names a button other than 1 to 3 or a player other than 1 or 2, has a `place` outside 0 to 100,000, has `low_x` above `high_x` or `first_low_x` above `first_high_x`, or has a `cue` that is not one of the three.
 
 A new timing replaces an earlier one of the same input whose `baseline_x` is within 10 units. The timings can be found again by running the lab, so a file that cannot be read, or is not an object with `v` equal to `1` and an array `timings`, is read as empty and replaced by the next save. An entry is left out when it lacks a field, holds a value of the wrong type or a number that is not finite, names a button other than 1 to 3 or a player other than 1 or 2, has `low_x` above `high_x`, or has `clicks` outside 1 to 1,000. Engram refuses to store a timing it would leave out when reading.
 
@@ -197,7 +205,8 @@ Exports are single JSON documents with `"schema": "engram.export"` and `"schema_
 | `click_sections` | Click statistics, one entry per section; see below. Level exports only. |
 | `ranked_clicks` | Every click a death is put down to, most deaths first: `section`, `pattern`, `click`, `deaths`, `killer`. Level exports only. |
 | `cues` | Where the cue helper marks killer clicks: `push`, `button`, `player`, `section`, `x`, `from_lab`. Level exports only. |
-| `lab_timings` | The entries of the lab timings file. Level exports only. |
+| `lab_timings` | The timings of the lab timings file. Level exports only. |
+| `cue_tags` | The cue tags of the lab timings file. Level exports only. |
 | `attempts` | The attempt records, as in the log. |
 | `click_tracks` | The click tracks of the exported attempts; see below. |
 | `aggregates`, `imports` | The other log records. Level exports only. |
@@ -210,7 +219,7 @@ A session export uses the anchors of the whole log and the attempts of one sessi
 
 An entry of `click_sections` has `section`, `from_pct`, `to_pct`, `state`, `passes`, `deaths`, `unattributed_deaths`, `other_passes` and `patterns`. `passes` and `deaths` count the section's entries that have a click track. `state` is `too_few_passes`, `backwards`, `no_pattern` or `ready`, and `patterns` is empty unless it is `ready`. [Architecture](architecture.md#click-statistics) says how each value is computed.
 
-A pattern has `passes`, `deaths`, `clicks`, `links` and `chains`. A click of a pattern has:
+A pattern has `passes`, `deaths`, `shared_deaths`, `clicks`, `links` and `chains`. `shared_deaths` counts the deaths that do not tell the pattern from another one. A click of a pattern has:
 
 | Field | Meaning |
 | --- | --- |
@@ -226,7 +235,7 @@ A pattern has `passes`, `deaths`, `clicks`, `links` and `chains`. A click of a p
 | `death_share` | `deaths.total` over the section's `deaths`. |
 | `killer` | Whether the click is a killer click. |
 
-A link joins clicks `first` and `second`, which are neighbours. It has `low_gap` and `high_gap`, the range of the x between the two in passes; `correlation`, of the two clicks' x over the passes; `in_range_deaths` and `off_gap_deaths`; and `dependent`. A chain has `first` and `last`, the indexes of its first and last click.
+A link joins clicks `first` and `second`, which are neighbours. It has `low_gap` and `high_gap`, the range of the x between the two in passes; `correlation`, of the two clicks' x over the passes; `spread_gap` and `gap_samples`, the spread of that x over every run that made both clicks and how many runs that is; `in_range_deaths` and `off_gap_deaths`; and `dependent`. A chain has `first` and `last`, the indexes of its first and last click.
 
 An entry of `click_tracks` has `attempt`, `truncated` and `clicks`. Each click has the values of the click log under their names: `step`, `push` (a boolean here), `button`, `player`, `time_ms`, `x`, `y`, `pct`, `song_ms` and `speed`. `song_ms` is what matches a click against the level's music outside the game.
 

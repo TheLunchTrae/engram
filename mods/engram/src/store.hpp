@@ -17,7 +17,7 @@ namespace engram::gd {
 //   exports/<level key>/*.json
 std::filesystem::path logPath(const LevelRef& level);
 std::filesystem::path clickLogPath(const LevelRef& level);
-std::filesystem::path labTimingsPath(const LevelRef& level);
+std::filesystem::path labNotesPath(const LevelRef& level);
 std::filesystem::path exportDirectory(const LevelRef& level);
 
 // The opt-in store, read from disk on first use.

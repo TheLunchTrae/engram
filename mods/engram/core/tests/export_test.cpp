@@ -15,9 +15,10 @@ namespace {
 
 const ClickLog kNoClicks;
 const std::vector<LabTiming> kNoTimings;
+const std::vector<CueTag> kNoTags;
 
 LevelRecords records(const LevelLog& log) {
-    return {log, kNoClicks, kNoTimings};
+    return {log, kNoClicks, kNoTimings, kNoTags};
 }
 
 LogBuilder sampleLog() {
@@ -101,7 +102,7 @@ TEST_CASE("a session export holds only that session's attempts") {
     CHECK_FALSE(json.contains("recommendation"));
 }
 
-TEST_CASE("a level export carries click statistics, cues, lab timings and every click with its song time") {
+TEST_CASE("a level export carries click statistics, cues, lab timings, cue tags and every click with its song time") {
     ClickScene scene;
     for (const double x : {100.0, 102.0, 104.0, 106.0, 108.0}) scene.pass({press(x)});
     scene.death(150, {press(96)}, 4);
@@ -112,10 +113,11 @@ TEST_CASE("a level export carries click statistics, cues, lab timings and every 
     timing.lowX = 103;
     timing.highX = 108;
     const std::vector<LabTiming> timings = {timing};
+    const std::vector<CueTag> tags = {{{true, 1, 1}, 3, 100, 108, 40, 48, CueSense::Audio}};
     Config config;
     config.clickMinPasses = 5;
 
-    const Json json = Json::parse(exportLevel({scene.log, scene.clicks, timings}, config, info()));
+    const Json json = Json::parse(exportLevel({scene.log, scene.clicks, timings, tags}, config, info()));
 
     CHECK(json["config"]["click_min_passes"] == 5);
     REQUIRE(json["click_sections"].size() == 1);
@@ -141,6 +143,12 @@ TEST_CASE("a level export carries click statistics, cues, lab timings and every 
     CHECK(json["cues"][0]["from_lab"] == true);
     REQUIRE(json["lab_timings"].size() == 1);
     CHECK(json["lab_timings"][0]["baseline_x"] == 104);
+    REQUIRE(json["cue_tags"].size() == 1);
+    CHECK(json["cue_tags"][0]["place"] == 3);
+    CHECK(json["cue_tags"][0]["first_low_x"] == 40);
+    CHECK(json["cue_tags"][0]["low_x"] == 100);
+    CHECK(json["cue_tags"][0]["high_x"] == 108);
+    CHECK(json["cue_tags"][0]["cue"] == "audio");
 
     REQUIRE(json["click_tracks"].size() == 9);
     CHECK(json["click_tracks"][0]["attempt"] == "a1");
@@ -154,7 +162,7 @@ TEST_CASE("a session export holds that session's click tracks and no click stati
     scene.pass({press(100)}, 3);
     scene.log.attempts[1].session = "s2";
 
-    const Json json = Json::parse(exportSession({scene.log, scene.clicks, kNoTimings}, {}, info(), "s2"));
+    const Json json = Json::parse(exportSession({scene.log, scene.clicks, kNoTimings, kNoTags}, {}, info(), "s2"));
 
     REQUIRE(json["click_tracks"].size() == 1);
     CHECK(json["click_tracks"][0]["attempt"] == "a2");
