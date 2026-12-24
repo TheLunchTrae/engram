@@ -328,7 +328,7 @@ These need a beta set on the beta site, which a push to `main` publishes.
 
 - **Not now** closes the question. After a restart of the game, the same version is not asked about again, and the list still offers it with an **Install** or **Update** button.
 - After a newer release is published, the main menu asks again.
-- With an update available, open Geode's mod list right after the game starts, before the question appears. Disconnect from the network, change **Install betas** in the installer's settings, and go back to the main menu: it asks about the update that the check at startup found.
+- With an update available, open Geode's mod list right after the game starts, before the question appears. Disconnect from the network, turn **Install betas** on in the installer's settings, and go back to the main menu: it asks about the update that the check at startup found.
 
 ### Without a connection
 

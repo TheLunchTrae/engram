@@ -40,7 +40,7 @@ constexpr const char* kUnfitOnKey = "unfit-on";
 
 // A release and a beta that were declined are saved apart.
 std::string declinedKey(const ManagedMod& mod, bool beta) {
-    return fmt::format(beta ? "declined-beta-{}" : "declined-{}", mod.slug);
+    return beta ? fmt::format("declined-beta-{}", mod.slug) : fmt::format("declined-{}", mod.slug);
 }
 
 std::string unfitKey(const ManagedMod& mod) {
