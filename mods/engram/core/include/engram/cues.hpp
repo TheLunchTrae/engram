@@ -85,7 +85,7 @@ public:
     // Takes the place of an earlier timing for the same click: one of the
     // same kind whose baseline is nearer than two clicks of one kind can be.
     // False for a timing that a reload would not keep: a value that is not a
-    // number, a window the wrong way round, a grain outside a step, a
+    // number, a window the wrong way around, a grain outside a step, a
     // button, player or number of clicks that cannot be.
     bool add(const LabTiming& timing);
     // Tags click number `click` of a pattern's `clicks`, with its place and
@@ -93,7 +93,7 @@ public:
     // the click has exactly this tag, and the pattern's other clicks have
     // the tags they had. Unset only takes its tags away. False for no such
     // click, and for one whose tag a reload would not keep: a range that is
-    // not finite or the wrong way round, an input the game does not have,
+    // not finite or the wrong way around, an input the game does not have,
     // or a place past 100,000.
     bool tag(std::span<const ClickStat> clicks, std::size_t click, CueSense sense);
     bool save() const;

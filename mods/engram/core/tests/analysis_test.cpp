@@ -339,7 +339,7 @@ TEST_CASE("attempts are judged in time order, whatever order the log holds them 
     CHECK(analyze(builder.log, {}).sections[0].attemptsToCriterion == 5);
 }
 
-TEST_CASE("a range passes only when every section in it is passed in one go") {
+TEST_CASE("a range passes only when every section in it is passed in one run") {
     LogBuilder builder;
     seedAnchors(builder);
     builder.died(40, 55);          // fails inside the range

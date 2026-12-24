@@ -154,7 +154,7 @@ TEST_CASE("cues fade as the section's pass rate rises") {
     CHECK(attemptsWithCue(16, 20, config).empty());
     CHECK(attemptsWithCue(20, 20, config).empty());
 
-    // Thresholds the wrong way round still give a share between 0 and 1.
+    // Thresholds the wrong way around still give a share between 0 and 1.
     config.cueFadeTo = 0.2;
     CHECK(attemptsWithCue(5, 20, config).size() == 100);
     CHECK(attemptsWithCue(10, 20, config).empty());
@@ -322,7 +322,7 @@ TEST_CASE("a reload keeps a lab timing only when it is one that could have been 
 
     CHECK(kept("most-clicks", R"("low_x":99,"high_x":103,"grain":1,"clicks":1000)") == 1);
     CHECK(kept("too-many-clicks", R"("low_x":99,"high_x":103,"grain":1,"clicks":1001)") == 0);
-    // A window the wrong way round.
+    // A window the wrong way around.
     CHECK(kept("inverted", R"("low_x":103,"high_x":99,"grain":1,"clicks":1)") == 0);
     CHECK(kept("eighth-of-a-step", R"("low_x":99,"high_x":103,"grain":0.125,"clicks":1)") == 1);
     CHECK(kept("no-grain", R"("low_x":99,"high_x":103,"clicks":1)") == 0);

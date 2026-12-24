@@ -94,7 +94,7 @@ The repository holds current contracts: the code, the tests that defend it, and 
 - Executable config is the source of truth; docs point at it rather than restate it.
 - Write in the present tense. Do not date text or narrate history, as in "now uses", "no longer", "previously", or "the new parser".
 - Follow the [Google developer documentation style guide](https://developers.google.com/style) for docs and commit prose.
-- Write U.S. English everywhere: in docs, interface text, identifiers, comments and commit prose. It is *practice* for the verb too, *color*, *center*, *analyze* and *toward*. A name that another project or the game owns keeps its spelling, and so does a field or a value of a versioned format, such as `centre_x` in the export.
+- Write U.S. English everywhere: in docs, interface text, identifiers, comments and commit prose. It is *practice* for the verb too, *color*, *center*, *analyze* and *toward*. A name that another project or the game owns keeps its spelling. So does a name that saved data holds: a setting ID, a saved key, and a field or a value of a versioned format, such as `centre_x` and `backwards` in the export.
 - Interface text follows Windows conventions: sentence case for buttons, labels and titles.
 - A page of the user guide is plain Markdown that reads the same on GitHub as on the site, and is in `nav` in `docs/zensical.toml`. The one exception is the table of beta builds, which a script fills in on the site. It links to another page of the guide by relative path, and to anything else in the repository by its address on GitHub.
 

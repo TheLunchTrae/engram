@@ -12,6 +12,7 @@
 
 namespace engram {
 
+// The names are values of the export's schema: docs/developer/formats.md.
 std::string_view nameOf(ClickState state) {
     switch (state) {
         case ClickState::TooFewPasses: return "too_few_passes";

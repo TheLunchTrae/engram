@@ -90,7 +90,7 @@ TEST_CASE("interleaved review prefers the section with the lower cold rate") {
         return builder;
     };
 
-    // With section 2 strong, section 3 is the weak one, and the other way round.
+    // With section 2 strong, section 3 is the weak one, and the other way around.
     CHECK(next(build(true), SchedulerMode::Interleaved, config, kDay).startAnchor == 2);
     CHECK(next(build(false), SchedulerMode::Interleaved, config, kDay).startAnchor == 1);
 }

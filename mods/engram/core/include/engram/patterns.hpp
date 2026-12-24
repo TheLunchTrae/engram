@@ -136,7 +136,7 @@ int sharedClicks(const ClickPattern& a, const ClickPattern& b);
 
 enum class ClickState {
     TooFewPasses,   // nothing is shown yet
-    Backward,      // x does not rise through the section, so x is no clock
+    Backward,       // x does not rise through the section, so x is no clock
     NoPattern,      // enough passes, and no pattern that enough of them share
     Ready,
 };

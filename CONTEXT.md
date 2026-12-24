@@ -64,7 +64,7 @@ The words this repository uses, in the code, the files the mods write and the do
 - **Estimate**: the chance that a side passes, worked out from the room and spread of its clicks, their number, and the strain of its fastest second. Its **quality** is how far it rests on measurement.
 - **Strain**: what fast clicking costs: the presses a second a side asks for above the rate the player finds comfortable.
 - **Matched practice**: two patterns read at the same amount of practice: each one's attempts up to the number the less practiced one has.
-- **Split**: a duel that practice leaves open: the more practiced pattern is ahead only by now, or the less practiced one is level already and ahead of where the other was after as little practice.
+- **Split**: a duel that practice leaves open: the more practiced pattern is ahead only by now, or the less practiced one is even with it already and ahead of where the other was after as little practice.
 - **Duel**: two patterns compared. Its **confidence** is too early to tell, close call, leaning or confident, and its **basis** is the estimate or the pass rates.
 - **Leading pattern**: the pattern of a section that loses to the fewest others. It is recommended when it leans ahead of every pattern there is enough to judge.
 - **New pattern**: a pattern with too few passes for Engram to read deaths against. It has an estimate and no pass rate.

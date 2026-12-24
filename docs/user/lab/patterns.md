@@ -68,7 +68,7 @@ The comparison is fair to a pattern you have only just started. A pattern you ha
 
 - The older pattern has to be ahead both ways to be recommended.
 - When it is ahead now and was not clearly ahead after as little practice, the verdict is **Too early to tell** and the lab asks for more attempts on the newer one.
-- The same goes for a newer pattern that is level with the older one already and well ahead of where the older one was after as little practice: it may still be improving.
+- The same goes for a newer pattern that is even with the older one already and well ahead of where the older one was after as little practice: it may still be improving.
 - A newer pattern that you already pass clearly more often is recommended as it is.
 
 ## Cue tags

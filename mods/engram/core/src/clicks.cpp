@@ -39,7 +39,7 @@ bool integerIn(const Json& value, std::int64_t low, std::int64_t high, std::int6
 bool numberIn(const Json& value, double low, double high, double& out) {
     if (!value.is_number()) return false;
     out = value.get<double>();
-    // Written this way round so that NaN fails too.
+    // Written this way around so that NaN fails too.
     return out >= low && out <= high;
 }
 

@@ -20,7 +20,7 @@ constexpr std::size_t kMostPresses = 400;
 // time in proportion to it, and a level keeps its beat from the start.
 constexpr double kMostSpanMs = 240'000.0;
 // How closely the presses keep a beat: the length of their mean direction
-// when each press is a point on a circle that one period goes round once.
+// when each press is a point on a circle that one period goes around once.
 // 1 when every press is on the beat, near 0 when they fall anywhere.
 constexpr double kFirmest = 0.8;
 // With `n` presses that fall anywhere, n times the square of that length

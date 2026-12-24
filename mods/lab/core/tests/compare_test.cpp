@@ -440,7 +440,7 @@ TEST_CASE("a pattern ahead only for having had more practice is not recommended"
     CHECK(fair.leading == Which{true, 0});
 }
 
-TEST_CASE("a newer pattern that is level already, with far less practice, is not a close call") {
+TEST_CASE("a newer pattern that is even already, with far less practice, is not a close call") {
     // The old pattern passed three times in ten at first and passes seven
     // in ten by now. The newer one has fifty attempts. The cases differ in
     // which of the two passes one time more of its last fifty.
@@ -517,7 +517,7 @@ TEST_CASE("pass rates that lead only by now carry no lean for the more practiced
 }
 
 TEST_CASE("a comparison that practice leaves open needs attempts on a more practiced pattern that is not settled") {
-    // The newer pattern is level already with the older one. The two cases
+    // The newer pattern is even already with the older one. The two cases
     // differ in the older one's attempts: fifteen, or fifty.
     const ClickPattern fresh = patternOf(after(tap(300)), "PDPDPDPDPD");
     const auto duel = [&](std::string_view olderRuns) {
