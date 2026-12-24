@@ -15,6 +15,9 @@ constexpr double kToleranceMs = 25.0;
 
 // The most presses read. More add time and no certainty.
 constexpr std::size_t kMostPresses = 400;
+// How much of the level is read, from its first press. The search takes
+// time in proportion to it, and a level keeps its beat from the start.
+constexpr double kMostSpanMs = 240'000.0;
 // How closely the presses keep a beat: the length of their mean direction
 // when each press is a point on a circle that one period goes round once.
 // 1 when every press is on the beat, near 0 when they fall anywhere.
@@ -60,12 +63,17 @@ std::vector<double> pressTimes(const ClickAnalysis& analysis) {
 
 std::optional<Beat> findBeat(std::span<const double> songMs) {
     if (songMs.empty()) return std::nullopt;
+    const double first = *std::min_element(songMs.begin(), songMs.end());
+    std::vector<double> early;
+    for (const double time : songMs) {
+        if (time - first <= kMostSpanMs) early.push_back(time);
+    }
+    if (early.empty()) return std::nullopt;
     std::vector<double> times;
-    // Evenly spread over the level, when there are more than are read.
-    const std::size_t stride = (songMs.size() + kMostPresses - 1) / kMostPresses;
-    for (std::size_t i = 0; i < songMs.size(); i += stride) times.push_back(songMs[i]);
-    const auto [first, last] = std::minmax_element(times.begin(), times.end());
-    const double span = *last - *first;
+    // Evenly spread over what is read, when there are more than are read.
+    const std::size_t stride = (early.size() + kMostPresses - 1) / kMostPresses;
+    for (std::size_t i = 0; i < early.size(); i += stride) times.push_back(early[i]);
+    const double span = *std::max_element(times.begin(), times.end()) - first;
     if (!(span > kLongestMs)) return std::nullopt;
 
     // Two periods are told apart once the presses at the far end drift by

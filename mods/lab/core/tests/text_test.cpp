@@ -4,6 +4,8 @@
 
 #include <doctest/doctest.h>
 
+#include <utility>
+
 using namespace engram;
 using namespace engram::lab;
 using namespace engram::lab::test;
@@ -146,14 +148,15 @@ TEST_CASE("the reason names what the leader is ahead by, and what it gives up fo
         == "Less room, but easier on the hand: up to 3 presses a second against 9.");
     // Where the two keep up the same rate, the fastest two presses are what
     // the leader is easier by.
-    Duel burst = duelOf(Confidence::Leaning, Basis::Estimate, Reason::Strain, Concession::None);
-    burst.leader.sustainedCps = 9;
+    // The fastest two presses in a row, where those are what the leader is
+    // easier by.
+    Duel burst = duelOf(Confidence::Leaning, Basis::Estimate, Reason::Burst, Concession::None);
     burst.leader.peakCps = 9;
     burst.other.peakCps = 16;
     CHECK(reasonText(burst) == "Easier on the hand: bursts of up to 9 presses a second against 16.");
-    burst.other.sustainedCps = 10;
-    burst.leader.sustainedCps = 1;
-    CHECK(reasonText(burst) == "Easier on the hand: up to 1 press a second against 10.");
+    Duel slow = duelOf(Confidence::Leaning, Basis::Estimate, Reason::Strain, Concession::None);
+    slow.leader.sustainedCps = 1;
+    CHECK(reasonText(slow) == "Easier on the hand: up to 1 press a second against 9.");
     CHECK(reason(Basis::Results, Reason::PassRate, Concession::None)
         == "You pass it more often: 45 of the last 50 against 25 of the last 50.");
     CHECK(reason(Basis::Results, Reason::PassRate, Concession::Timing)
@@ -180,11 +183,21 @@ TEST_CASE("without a winner the reason says what is known of each pattern") {
     CHECK(reasonText(early)
         == "Pattern 2 has 1 attempt that counts, and new pattern 1 has 2 passes, too few for its deaths to be read.");
 
+    // Pattern 2 leads and has had more practice.
     Duel split = duelOf(Confidence::TooEarly, Basis::Results, Reason::PassRate, Concession::None);
-    split.split = true;
+    split.leader.practice = 200;
+    split.other.practice = 50;
+    split.split = Split::AheadByPractice;
     CHECK(reasonText(split)
         == "Pattern 2 is ahead now. After as little practice as pattern 1 has had, it was not clearly ahead of where "
            "pattern 1 is.");
+    split.split = Split::CatchingUp;
+    CHECK(reasonText(split)
+        == "Pattern 1 is well ahead of where pattern 2 was after as little practice, and the two are close now.");
+    // The same with the less practised pattern as the leader by a hair.
+    std::swap(split.leader.practice, split.other.practice);
+    CHECK(reasonText(split)
+        == "Pattern 2 is well ahead of where pattern 1 was after as little practice, and the two are close now.");
 }
 
 TEST_CASE("what would settle a comparison is attempts, a sweep, or nothing") {
@@ -257,7 +270,7 @@ TEST_CASE("a pattern's side reads as its pass rate, its estimate and its tightes
 
     ClickText click = describe(pattern, rating, true);
     CHECK(click.title == "Release at 13.5%: 25 ms of room (lab sweep), spread 10 ms");
-    CHECK(click.detail == "Timed right 92% of the time. Cue: visual.");
+    CHECK(click.detail == "Goes right 92% of the time. Cue: visual.");
 
     // An untagged click on the beat gets the hint, and one off it does not.
     rating.cue = CueSense::Unset;
@@ -266,8 +279,8 @@ TEST_CASE("a pattern's side reads as its pass rate, its estimate and its tightes
     CHECK(describe(pattern, rating, true).title
         == "Release at 13.5%: 25 ms of room after the click before it (surviving range), spread 10 ms");
     CHECK(describe(pattern, rating, true).detail
-        == "Timed right 92% of the time. On the beat your clicks keep: try an audio cue.");
-    CHECK(describe(pattern, rating, false).detail == "Timed right 92% of the time. Cue: not set.");
+        == "Goes right 92% of the time. On the beat your clicks keep: try an audio cue.");
+    CHECK(describe(pattern, rating, false).detail == "Goes right 92% of the time. Cue: not set.");
 
     // A pattern with too few passes has no pass rate, and a part with no
     // click of its own has no estimate.

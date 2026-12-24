@@ -263,7 +263,7 @@ The reason is one line, such as "Less room, but you hit it more consistently", "
 Under it, each pattern has a row with what the verdict is made of:
 
 - **Passes**: how many of your latest attempts on the pattern passed. Only the part where the two patterns differ counts. A death before they part belongs to neither.
-- **Estimate**: the chance of passing that part, worked out from the points below. It stands in while you have few attempts, and your real pass rate takes over as attempts come in.
+- **Estimate**: the chance of passing that part, worked out from the points below. It stands in while you have few attempts, and your real pass rate takes over as attempts come in: with about 30 attempts on each pattern, only your pass rates decide.
 - **Clicks**: every click is one more thing to get right, so more clicks lower the estimate by themselves.
 - **Presses a second**: fast clicking costs consistency even when each click has room. A pattern loses for every press a second above what you find comfortable.
 - **Tightest click**: its **room**, the stretch of time in which the click works, and your **spread**, how much your timing of it varies. A narrow click that you place within a few milliseconds beats a roomy click that you scatter.
@@ -272,7 +272,7 @@ A pattern you have passed only once or twice is listed as a **new pattern**. It 
 
 Under each of the other patterns the lab says what would settle the comparison: about how many more attempts on which pattern, or a sweep. A click's room is only measured once the lab has swept it. Before that the lab goes by where your deaths show the room ends. A click that no death is put down to has no known end, and the lab takes it as one you nearly always make. A click that you place where it has worked before and still die after counts as hard, whatever its room. To measure a new pattern, [record a run](#measure-a-click) on it and select **Sweep every click**.
 
-The comparison is fair to a pattern you have only just started. A pattern you have played 500 times has had practice that one with 40 attempts has not, so the lab also looks at how the older one did in its own first 40 attempts. The older pattern has to be ahead both ways to be recommended. When it is ahead now and was not clearly ahead after as little practice, the verdict is **Too early to tell** and the lab asks for more attempts on the newer one. A newer pattern that you already pass more often is recommended as it is.
+The comparison is fair to a pattern you have only just started. A pattern you have played 500 times has had practice that one with 40 attempts has not, so the lab also looks at how the older one did in its own first 40 attempts. The older pattern has to be ahead both ways to be recommended. When it is ahead now and was not clearly ahead after as little practice, the verdict is **Too early to tell** and the lab asks for more attempts on the newer one. The same goes for a newer pattern that is level with the older one already and well ahead of where the older one was after as little practice: it may still be improving. A newer pattern that you already pass clearly more often is recommended as it is.
 
 #### Cue tags
 
@@ -285,7 +285,8 @@ When a click falls on the beat that your own clicks keep through the level, the 
 #### What the comparison does not know
 
 - It rates what you have played. It cannot say that a way you never tried would be better.
-- Two patterns differ in their clicks: how many, or which button. Two ways through a section that use the same clicks at other moments count as one pattern, with a wide room and a wide spread, and are not compared.
+- Two patterns differ in their clicks: how many there are, which button they are on, or whether you come into the section already holding. Two ways through a section that use the same clicks at other moments count as one pattern, with a wide room and a wide spread, and are not compared.
+- The estimate can be well off your real pass rate. It counts for less with every attempt, and for nothing once you have about 30 attempts on each pattern.
 - Where two patterns start with the same clicks, those clicks are left out, even if one pattern needs them placed more exactly.
 - The estimate assumes that you aim at the middle of a click's room. If you are early or late by habit, the cue helper is the tool for that.
 - The numbers the estimate is built from, such as how much a tag counts or what each press a second costs, are starting values that have not been tuned on real play.

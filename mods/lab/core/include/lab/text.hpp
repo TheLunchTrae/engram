@@ -73,7 +73,7 @@ SideText describe(const ClickPattern& pattern, const Side& side);
 struct ClickText {
     // "Press at 43.2%: 25 ms of room (lab sweep), spread 9 ms"
     std::string title;
-    // "Timed right 92% of the time. Cue: visual."
+    // "Goes right 92% of the time. Cue: visual."
     std::string detail;
 };
 

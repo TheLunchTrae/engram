@@ -67,11 +67,9 @@ std::string advantage(const Duel& duel) {
         case Reason::Clicks:
             return "fewer clicks to get right: " + std::to_string(duel.leader.totalClicks) + " against "
                 + std::to_string(duel.other.totalClicks);
-        case Reason::Strain: {
-            // The rate kept up for a second where that is what the leader
-            // has less of, and the rate of the fastest two presses where it
-            // is those.
-            const bool kept = duel.leader.sustainedCps < duel.other.sustainedCps;
+        case Reason::Strain:
+        case Reason::Burst: {
+            const bool kept = duel.reason == Reason::Strain;
             const auto rate = [&](const Side& side) {
                 return static_cast<int>(std::lround(kept ? side.sustainedCps : side.peakCps));
             };
@@ -214,9 +212,17 @@ std::string reasonText(const Duel& duel) {
     const std::string leader = capitalised(patternName(duel.leader.which));
     const std::string other = patternName(duel.other.which);
     if (duel.confidence == Confidence::TooEarly) {
-        if (duel.split) {
-            return leader + " is ahead now. After as little practice as " + other
-                + " has had, it was not clearly ahead of where " + other + " is.";
+        // The pattern with more practice, and the one with less.
+        const bool leaderHasMore = duel.leader.practice > duel.other.practice;
+        const std::string& more = leaderHasMore ? leader : other;
+        const std::string less = patternName((leaderHasMore ? duel.other : duel.leader).which);
+        if (duel.split == Split::AheadByPractice) {
+            return capitalised(more) + " is ahead now. After as little practice as " + less
+                + " has had, it was not clearly ahead of where " + less + " is.";
+        }
+        if (duel.split == Split::CatchingUp) {
+            return capitalised(less) + " is well ahead of where " + lowered(more)
+                + " was after as little practice, and the two are close now.";
         }
         return practiceOf(duel.leader) + ", and " + lowered(practiceOf(duel.other)) + ".";
     }
@@ -335,7 +341,7 @@ ClickText describe(const ClickPattern& pattern, const ClickRating& rating, bool 
     }
     text.title += ", spread " + formatSpan(rating.spreadX, click.speed);
 
-    text.detail = "Timed right " + wholePct(rating.hit) + " of the time. ";
+    text.detail = "Goes right " + wholePct(rating.hit) + " of the time. ";
     if (rating.cue == CueSense::Unset && onBeat) {
         text.detail += "On the beat your clicks keep: try an audio cue.";
     } else {

@@ -54,14 +54,17 @@ struct Weights {
     // Samples of a click that make its measured spread count in full.
     int fullSamples = 20;
     // How many attempts the estimate is worth against real results, when
-    // every click it rates is measured in full.
+    // every click it rates is measured in full and neither pattern has an
+    // attempt. It is worth less with every attempt, and nothing from
+    // `settledAttempts` on each pattern.
     double estimateAttempts = 8;
     // The latest attempts on a pattern that its pass rate is read from.
     int recentAttempts = 50;
     // Fewer attempts than this on a pattern say nothing by themselves.
     int minAttempts = 10;
-    // From this many attempts on each pattern, a difference that still does
-    // not show is a close call, and one that shows can be confident.
+    // From this many attempts on each pattern, the pass rates stand alone:
+    // a difference that still does not show is a close call, and one that
+    // shows can be confident.
     int settledAttempts = 30;
     // How likely the leading pattern must be the easier one for the lab to
     // lean towards it, and to be confident.
@@ -140,7 +143,7 @@ struct Side {
     double sustainedCps = 0;
     double peakCps = 0;
 
-    // The estimate and its three parts: every click timed right, no click
+    // The estimate and its three parts: every click going right, no click
     // slipped, and the hand keeping up.
     double timing = 1;
     double slips = 1;
@@ -177,7 +180,10 @@ enum class Reason {
     PassRate,
     Timing,
     Clicks,
+    // The rate of presses it keeps up for a second.
     Strain,
+    // The rate of its fastest two presses in a row.
+    Burst,
 };
 
 // A part it is behind by all the same.
@@ -192,6 +198,17 @@ enum class Concession {
 
 // Two patterns against each other. The leader is the one the lab expects to
 // pass more often, by however little.
+// How a difference in practice leaves a duel open.
+enum class Split {
+    None,
+    // The more practised pattern is clearly ahead by now, and was not after
+    // as little practice as the other has had.
+    AheadByPractice,
+    // The less practised pattern is clearly ahead of where the other was
+    // after as little practice, and not of where the other is by now.
+    CatchingUp,
+};
+
 struct Duel {
     Side leader;
     Side other;
@@ -204,11 +221,9 @@ struct Duel {
     Reason reason = Reason::PassRate;
     Concession concession = Concession::None;
 
-    // What would settle it. There are enough attempts on both, and what the
-    // leader is ahead by may be its practice: it is clearly ahead by now and
-    // was not after as little practice as the other has had, or it was
-    // behind then.
-    bool split = false;
+    // What would settle it. The patterns have had different amounts of
+    // practice, and that may be what they differ by.
+    Split split = Split::None;
     // Attempts to add on each pattern.
     int leaderAttempts = 0;
     int otherAttempts = 0;

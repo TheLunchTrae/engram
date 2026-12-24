@@ -52,6 +52,21 @@ TEST_CASE("the beat is the slowest one the presses keep") {
     CHECK(beat->periodMs == doctest::Approx(500).epsilon(0.001));
 }
 
+TEST_CASE("the beat is read from the first four minutes of presses") {
+    // A minute on a beat, then presses that keep none. The two cases differ
+    // in when those come: five minutes in, or straight after.
+    const auto presses = [](double from) {
+        std::vector<double> times = pressesOn(400, 150);
+        for (const double time : scattered(150)) times.push_back(from + time);
+        return times;
+    };
+
+    const auto beat = findBeat(presses(300'000));
+    REQUIRE(beat.has_value());
+    CHECK(beat->periodMs == doctest::Approx(400).epsilon(0.001));
+    CHECK_FALSE(findBeat(presses(60'000)).has_value());
+}
+
 TEST_CASE("presses that keep no beat, or too few of them, give none") {
     CHECK_FALSE(findBeat(scattered(40)).has_value());
     // Eight presses on a beat would be a beat, were there more of them.

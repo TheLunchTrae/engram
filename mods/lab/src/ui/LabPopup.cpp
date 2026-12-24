@@ -284,9 +284,12 @@ void LabPopup::cycleCue() {
     const int tagged = chosen.rating.click;
     m_message = lab->tagCue(m_board, click, nextSense(chosen.rating.cue));
     // The tag can change the order of the patterns, and the tagged click
-    // stays the selected one.
+    // stays the selected one. With three patterns or more it can also
+    // change which clicks the leading pattern shares with the pattern it is
+    // shown against. The selection goes to the first row when the tagged
+    // click is among those.
     const std::vector<ShownClick> after = this->shownClicks();
-    if (m_click >= after.size()) m_click = 0;
+    m_click = 0;
     for (std::size_t i = 0; i < after.size(); ++i) {
         if (after[i].which == which && after[i].rating.click == tagged) m_click = i;
     }
