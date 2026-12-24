@@ -329,10 +329,10 @@ TEST_CASE("from enough attempts on both patterns, the estimate has no say") {
     };
 
     const Duel sooner = compared(section(2)).duels[0];
-    CHECK(sooner.leader.which == Which{true, 0});
-    CHECK(sooner.leader.expected > sooner.other.expected + 0.05);
-
     const Duel settled = compared(section(6)).duels[0];
+
+    CHECK(sooner.leader.which == Which{true, 0});
+    CHECK(sooner.chance > settled.chance);
     CHECK(settled.confidence == Confidence::CloseCall);
     CHECK(settled.leader.expected == doctest::Approx(settled.other.expected));
 }
@@ -478,10 +478,42 @@ TEST_CASE("practice explains nothing of a pattern with too few attempts to say a
     };
 
     const Duel thin = duel("PPPDPPPDP");
+    CHECK(thin.leader.which == Which{true, 0});
     CHECK(thin.split == Split::None);
     CHECK(thin.confidence == Confidence::TooEarly);
-
     CHECK(duel("PPPDPPPDPP").split == Split::CatchingUp);
+
+    // The same where the newer pattern leads by a hair: eight passes in
+    // nine attempts, or nine in ten.
+    const Duel ahead = duel("PPPPPPPPD");
+    CHECK(ahead.leader.which == Which{true, 1});
+    CHECK(ahead.split == Split::None);
+    CHECK(duel("PPPPPPPPDP").split == Split::CatchingUp);
+}
+
+TEST_CASE("pass rates that lead only by now carry no lean for the more practised pattern") {
+    // The estimate is for the old pattern, which passes 32 of its last 50
+    // attempts. The newer one passes 14 of its 26. The two cases differ in
+    // the old pattern's first 26 attempts: 17 passes, or 20.
+    const std::vector<ClickStat> held = after(hold(200));
+    const std::vector<ClickStat> tapped = after({marked(made(press(), 300, 2, 4, 40)), easy(release(), 330)});
+    const ClickPattern newer = patternOf(tapped, times("PD", 12) + "PP");
+    const std::string since = times("PPD", 20) + "DD";
+    const auto duel = [&](const std::string& atFirst) {
+        return compared(sectionOf({patternOf(held, atFirst + since), newer})).duels[0];
+    };
+
+    // With the estimate, the old pattern is ahead at matched practice too.
+    // The pass rates alone are not, and the estimates alone do not lean.
+    const Duel only = duel(times("PPD", 8) + "PD");
+    CHECK(only.leader.which == Which{true, 0});
+    CHECK(only.chance >= Weights{}.leaning);
+    CHECK(only.confidence == Confidence::TooEarly);
+    CHECK(only.split == Split::AheadByPractice);
+
+    const Duel both = duel(times("PPPD", 6) + "PP");
+    CHECK(both.confidence == Confidence::Leaning);
+    CHECK(both.basis == Basis::Results);
 }
 
 TEST_CASE("a comparison that practice leaves open needs attempts on a more practised pattern that is not settled") {
@@ -573,6 +605,19 @@ TEST_CASE("a cue tag moves the spread assumed for a click, and hardly one that i
     CHECK(measured < unmeasured / 4);
 }
 
+TEST_CASE("a cue tag is read for its own click of a pattern") {
+    // Two presses with a release between them. The tag is for the second.
+    const ClickPattern pattern = patternOf({easy(press(), 100), easy(release(), 130), easy(press(), 160)});
+    const std::vector<CueTag> tags = {{press(), 2, 155, 165, CueSense::Audio}};
+    Evidence evidence;
+    evidence.tags = tags;
+
+    const Side side = rate(pattern, 0, evidence, {});
+
+    CHECK(side.clicks[0].cue == CueSense::Unset);
+    CHECK(side.clicks[2].cue == CueSense::Audio);
+}
+
 TEST_CASE("a click is rated by its room only where a death marks an end of it") {
     const ClickStat click = made(press(), 100, 1, 3, 40);
     const auto hitOf = [](const ClickStat& rated) { return rate(patternOf({rated}), 0, {}, {}).clicks[0]; };
@@ -605,19 +650,6 @@ TEST_CASE("a range of no width at a speed that is not known is no room to rate")
 
     CHECK(rated(known).room == Room::Deaths);
     CHECK(rated(known).roomX == doctest::Approx(1));
-TEST_CASE("a cue tag is read for its own click of a pattern") {
-    // Two presses with a release between them. The tag is for the second.
-    const ClickPattern pattern = patternOf({easy(press(), 100), easy(release(), 130), easy(press(), 160)});
-    const std::vector<CueTag> tags = {{press(), 2, 155, 165, CueSense::Audio}};
-    Evidence evidence;
-    evidence.tags = tags;
-
-    const Side side = rate(pattern, 0, evidence, {});
-
-    CHECK(side.clicks[0].cue == CueSense::Unset);
-    CHECK(side.clicks[2].cue == CueSense::Audio);
-}
-
     CHECK(rated(unknown).room == Room::Unmarked);
     CHECK(rated(unknown).hit < 1);
 }

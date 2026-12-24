@@ -75,6 +75,19 @@ TEST_CASE("more presses than the search reads keep the beat they are on") {
     CHECK(beat->periodMs == doctest::Approx(400).epsilon(0.001));
 }
 
+TEST_CASE("the presses that the search reads are the first ones, in whatever order they come") {
+    // Presses that keep no beat, from two minutes on, listed before 400
+    // presses on a beat that come before them.
+    std::vector<double> times;
+    for (const double time : scattered(150)) times.push_back(120'000 + time);
+    for (const double time : pressesOn(250, 400)) times.push_back(time);
+
+    const auto beat = findBeat(times);
+
+    REQUIRE(beat.has_value());
+    CHECK(beat->periodMs == doctest::Approx(250).epsilon(0.001));
+}
+
 TEST_CASE("presses that keep no beat, or too few of them, give none") {
     CHECK_FALSE(findBeat(scattered(40)).has_value());
     // Eight presses on a beat would be a beat, were there more of them.
