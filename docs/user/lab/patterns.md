@@ -1,0 +1,106 @@
+# Compare click patterns
+
+Many parts of a level can be played in more than one way: one long hold or two taps, three slow clicks or six fast ones. Each way you have passed a section with is a **click pattern**. The lab compares them and tells you which is the easiest for you to hit consistently.
+
+The lab only compares patterns you have played yourself. To try another one, pass the section with it a few times in practice mode.
+
+## Open the comparison
+
+Pause in practice mode, select the pink **L** button, then **Patterns** beside the panel's title. You do not have to arm the lab for this, and nothing is played back.
+
+The view shows one section at a time, and the arrows at the bottom go to the next section that has more than one pattern. If no section has two patterns yet, the view says so.
+
+## The verdict
+
+The top of the view gives the verdict and the reason:
+
+| Verdict | Meaning |
+| --- | --- |
+| **Play pattern 2 (confident)** | You have played both enough, and you pass this one clearly more often. |
+| **Play pattern 2 (leaning)** | It looks easier, from fewer attempts or from the estimate alone. More play can still change it. |
+| **Close call** | You have played both enough and pass them about as often. Play the one you like. |
+| **Too early to tell** | There is not enough to go on yet. The lab names no winner on a handful of attempts. |
+
+The reason is one line, such as "Less room, but you hit it more consistently.", "Fewer clicks to get right: 3 against 7.", or "You pass it more often: 41 of the last 50 against 30 of the last 50."
+
+## What each pattern's row shows
+
+Under the verdict, each pattern has a row with what the verdict is made of:
+
+- **Passes**: how many of your latest attempts on the pattern passed. Only the part where the two patterns differ counts. A death before they part belongs to neither.
+- **Estimate**: the chance of passing that part, worked out from the points below. It stands in while you have few attempts, and your real pass rate takes over as attempts come in: with about 30 attempts on each pattern, only your pass rates decide.
+- **Clicks**: every click is one more thing to get right, so more clicks lower the estimate by themselves.
+- **Presses a second**: fast clicking costs consistency even when each click has room. A pattern loses for every press a second above what you find comfortable.
+- **Tightest click**: its **room**, the stretch of time in which the click works, and your **spread**, how much your timing of it varies. A narrow click that you place within a few milliseconds beats a roomy click that you scatter.
+
+A pattern you have passed only once or twice is listed as a **new pattern**. It has no pass rate yet, and the lab says nothing for or against it until it has your timings or a sweep for each of its clicks.
+
+Under each of the other patterns the lab says what would settle the comparison: about how many more attempts on which pattern, or a sweep.
+
+## How the lab compares
+
+**It compares only where the patterns differ.** Two patterns often begin with the same clicks. Up to the point where they part, a run on one is the same run as on the other, so those clicks say nothing about which is easier, and a death among them counts for neither pattern.
+
+**It starts from an estimate.** For the part that differs, the lab estimates the chance of passing from three things:
+
+- *Timing.* For each click, the lab sets its room against your spread: how likely is it that a timing as scattered as yours lands inside the room?
+- *The number of clicks.* Each click has a small chance of going wrong for a reason that is not its timing.
+- *Strain.* Each press a second above the rate you find comfortable costs a little, and so does a short burst.
+
+**Your real pass rates take over.** The estimate counts like a handful of attempts. Each real attempt takes some of its weight away, and from about 30 attempts on each pattern only the pass rates count.
+
+**It asks how sure the difference is.** The verdict names a pattern only when the lead is unlikely to be chance.
+
+### Where a click's room comes from
+
+A click's room is only measured once the lab has swept it. Before that the lab goes by where your deaths show the room ends.
+
+- A click that no death is put down to has no known end, and the lab takes it as one you nearly always make.
+- A click that you place where it has worked before and still die after counts as hard, whatever its room.
+
+To measure a new pattern, [record a run](measure.md) on it and select **Sweep every click**.
+
+### A fair comparison
+
+The comparison is fair to a pattern you have only just started. A pattern you have played 500 times has had practice that one with 40 attempts has not, so the lab also looks at how the older one did in its own first 40 attempts.
+
+- The older pattern has to be ahead both ways to be recommended.
+- When it is ahead now and was not clearly ahead after as little practice, the verdict is **Too early to tell** and the lab asks for more attempts on the newer one.
+- The same goes for a newer pattern that is level with the older one already and well ahead of where the older one was after as little practice: it may still be improving.
+- A newer pattern that you already pass clearly more often is recommended as it is.
+
+## Cue tags
+
+What makes a click easy is often its cue: an object that lines up, or a beat in the song. The lab cannot see or hear the level, so it does not guess. A good cue shows in your spread, and your spread is what the lab measures.
+
+You can tell the lab what you time a click by. Select **Cue tags** in the Patterns view, move to a click with the arrows, and select **Cue** to change its tag: **visual** for something you see, **audio** for something you hear, **none** when you time it by feel.
+
+A tag changes what the lab assumes about a click while it has few of your timings: a click with a cue is assumed to be easier to place, one without a cue harder. Once the lab has around 20 of your own timings for the click, they count and the tag hardly matters.
+
+A cue tag is your own note. It is not a cue of Engram's [cue helper](../engram/cue-helper.md), and the cue helper does not use it.
+
+### When tags move
+
+A tag belongs to a click by its position in the pattern. When the part itself changes, because a checkpoint or start position that you practise from comes into it or goes out of use, the clicks after that point lose their tags. Set them again.
+
+In a part where you click freely, as when flying a ship, look over the tags after such a change: a click can show the tag you gave its neighbour.
+
+### Clicks on the beat
+
+When a click falls on the beat that your own clicks keep through the level, the list says so and suggests an audio cue. This is the rhythm of your clicks, not the song itself: the lab cannot hear the song, but in a level built on its music the two are the same. The suggestion changes nothing until you tag the click.
+
+## Settings
+
+| Setting | What it does |
+| --- | --- |
+| **Comfortable presses a second** | The fastest you can keep pressing without losing consistency, 6 unless you change it. Patterns that ask for more lose for it when they are compared. A short burst counts from one and a half times this rate. |
+| **Strain penalty (%)** | How much a pattern loses for being faster than that. 100 is the lab's own weight, and 0 turns the penalty off. |
+
+## What the comparison does not know
+
+- It rates what you have played. It cannot say that a way you never tried would be better.
+- Two patterns differ in their clicks: how many there are, which button they are on, or whether you come into the section already holding. Two ways through a section that use the same clicks at other moments count as one pattern, with a wide room and a wide spread, and are not compared.
+- The estimate can be well off your real pass rate. It counts for less with every attempt, and for nothing once you have about 30 attempts on each pattern.
+- Where two patterns start with the same clicks, those clicks are left out, even if one pattern needs them placed more exactly.
+- The estimate assumes that you aim at the middle of a click's room. If you are early or late by habit, the cue helper is the tool for that.
+- The numbers the estimate is built from, such as how much a tag counts or what each press a second costs, are starting values that have not been tuned on real play.
