@@ -229,6 +229,24 @@ TEST_CASE("declining a plan declines the versions it listed, whatever is offered
     CHECK(session.startupOffers() == Mods{kMain});
 }
 
+// The question lists every change of the set, and the answer is about all of
+// them.
+TEST_CASE("declining a plan declines what it brings in too") {
+    Session session(kTrio);
+    session.setInstalled(kBase, has("v1.0.0"));
+    session.setInstalled(kApp, has("v1.0.0", {need(kBase, ">=v1.0.0")}));
+    check(session, {release(kBase, "v1.1.0"), release(kApp, "v1.1.0", {need(kBase, ">=v1.1.0")})});
+    // The app's own set: asked for the app, and the base comes with it.
+    const Plan listed = session.entries()[kApp].plan;
+    REQUIRE(listed.asked.size() == 1);
+    REQUIRE(session.startupOffers() == Mods{kBase, kApp});
+
+    const auto declined = session.decline(listed);
+
+    CHECK(declined == Versions{{kBase, version("v1.1.0")}, {kApp, version("v1.1.0")}});
+    CHECK(session.startupOffers().empty());
+}
+
 TEST_CASE("an installed package counts as installed and waits for a restart") {
     Session session(kMods);
     check(session, {release(kMain, "v1.0.0")});
@@ -930,6 +948,30 @@ TEST_CASE("the main menu asks only after the check that was made for it") {
     CHECK(session.startupQuestion() == Session::StartupQuestion::None);
 }
 
+// The player may be elsewhere when the startup check ends, and a change of
+// the betas setting makes another check before the main menu can ask.
+TEST_CASE("a question that is due stays through a later check that leaves its offers") {
+    Session session(kMods);
+    session.expectStartupQuestion();
+    check(session, {release(kMain, "v1.0.0")});
+    REQUIRE(session.startupQuestion() == Session::StartupQuestion::Due);
+    REQUIRE(session.beginCheck());
+    CHECK(session.startupQuestion() == Session::StartupQuestion::Waiting);
+
+    SUBCASE("which failed: the offers are the ones found before") {
+        session.finishCheck(std::nullopt);
+        CHECK(session.startupQuestion() == Session::StartupQuestion::Due);
+    }
+    SUBCASE("which found the same") {
+        session.finishCheck(std::vector<Package>{release(kMain, "v1.0.0")});
+        CHECK(session.startupQuestion() == Session::StartupQuestion::Due);
+    }
+    SUBCASE("which found nothing to bring up: the question is gone") {
+        session.finishCheck(std::vector<Package>{});
+        CHECK(session.startupQuestion() == Session::StartupQuestion::None);
+    }
+}
+
 TEST_CASE("an answer that no check is waiting for is ignored") {
     Session session(kMods);
 
@@ -1135,6 +1177,36 @@ TEST_CASE("going back again does not bring up a newer version that was left or d
 
     CHECK(session.entries()[kMain].installed == version("v1.0.0"));
     CHECK(offered(session, kMain) == version("v1.2.0"));
+    CHECK(session.startupOffers().empty());
+}
+
+// A beta that was declined is not what is offered while betas are off: the
+// release that was left is.
+TEST_CASE("going back from a release declines it, whatever beta was declined before") {
+    Session session(kMods);
+    session.setInstalled(kMain, has("v1.2.0"));
+    session.setDeclined(kMain, version("v1.2.1-beta.57"));
+    const std::vector<Package> releases = {release(kMain, "v1.1.0"), release(kMain, "v1.2.0")};
+    const std::vector<Package> betas = {beta(kMain, "v1.2.1-beta.57")};
+    const auto goBack = [&] {
+        const Planned planned = session.planFor(releases[0]);
+        REQUIRE(planned.ok());
+        REQUIRE(session.request(planned.plan));
+        return install(session);
+    };
+
+    SUBCASE("betas are off") {
+        check(session, releases, betas);
+        CHECK(goBack() == Versions{{kMain, version("v1.2.0")}});
+        CHECK(offered(session, kMain) == version("v1.2.0"));
+    }
+    SUBCASE("betas are on, and the beta is the one offered") {
+        session.setBetas(true);
+        check(session, releases, betas);
+        CHECK(goBack() == Versions{{kMain, version("v1.2.1-beta.57")}});
+        CHECK(offered(session, kMain) == version("v1.2.1-beta.57"));
+    }
+
     CHECK(session.startupOffers().empty());
 }
 

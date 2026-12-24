@@ -164,14 +164,16 @@ public:
     std::vector<std::size_t> startupOffers() const;
     // The one set that installs every startup offer.
     Planned startupPlan() const;
-    // Declines the versions that `plan` was asked for, which for the startup
-    // plan are the startup offers the question listed. Returns what to
-    // remember: each mod and the version declined.
+    // Declines the version of every change of `plan`, which for the startup
+    // plan are the versions the question listed. Returns what to remember as
+    // declined for each of those mods: that version, or a newer one that was
+    // declined before and may still be installed.
     std::vector<std::pair<std::size_t, Version>> decline(const Plan& plan);
 
     // The next check is the one the main menu asks about its startup offers
     // after. When that check fails or finds nothing to bring up, the
-    // question is gone for the rest of the run.
+    // question is gone for the rest of the run. One that is due stays until
+    // it is dropped, or a later check leaves no startup offers.
     void expectStartupQuestion();
     StartupQuestion startupQuestion() const;
     // The question was asked, or the player opened the list and saw the
@@ -206,7 +208,8 @@ public:
     // Ends the running set: installed when `error` is nothing, failed with
     // that reason otherwise. Returns what to remember as declined, in the
     // order of the list of mods: each mod that went back, and the version it
-    // went back from, or a newer one that was declined before.
+    // went back from, or a newer one that was declined before and may still
+    // be installed.
     std::vector<std::pair<std::size_t, Version>> finishSet(std::optional<std::string> error);
 
     // A set is running.
@@ -228,6 +231,9 @@ private:
     // betas are on.
     std::vector<Package> allowed() const;
     Planned planOf(std::span<const Package> asked) const;
+    // Declines `version` of the mod, and returns the version that is
+    // remembered as declined for it.
+    Version markDeclined(std::size_t mod, const Version& version);
     // Fails the running set. `culprit` is the mod whose package failed, with
     // `error` as the reason; the other mods of the set say `others`. Without
     // a culprit, every mod of the set says `error`.

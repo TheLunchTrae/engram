@@ -268,6 +268,8 @@ Use a mod with two or more releases.
 - **Versions** opens the mod's versions on top of the list: newest first, each named **Release** or **Beta**, without the installed version. An earlier version has **Go back**, a later one **Update**, and a mod that is not installed has **Install**. With more than five versions, **Older** and **Newer** turn the pages, and the page number is right.
 - **Go back** asks first. The question names the mod, the version it goes back from and to, and warns that an earlier version may not read everything a newer one saved. After **Install**, the list of versions closes and the list shows the download.
 - After a restart, Geode's mod list shows the earlier version. The main menu does not ask about the version that was left, also after another restart. The installer's list still offers it with **Update**.
+- **Go back** once more, to a version before that one: after a restart, the main menu still does not ask about the newest version.
+- With **Install betas** off and a mod on a beta: **Go back** to its latest release, restart, and **Go back** to the release before it. After a restart, the main menu does not ask about the latest release.
 - After a newer release than the one that was left is published, the main menu asks again.
 - With a lab installed that requires the newer Engram: **Go back** on an earlier Engram lists both mods in its question, and after a restart both are at the earlier versions and load.
 - With a lab installed that requires the newer Engram and has no earlier release: **Go back** on an earlier Engram shows a message that the lab has no earlier version that works and says to uninstall the lab first. Nothing is downloaded.

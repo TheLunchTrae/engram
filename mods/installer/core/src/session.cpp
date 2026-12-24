@@ -147,8 +147,10 @@ void Session::finishCheck(std::optional<std::vector<Package>> releases, std::opt
     } else {
         m_check = Check::Failed;
     }
-    // The startup question is this check's to answer. One that failed or
-    // found nothing to bring up answers it for the rest of the run.
+    // The startup question is the startup check's to answer. One that
+    // failed or found nothing to bring up answers it for the rest of the
+    // run. A question that is due and was not asked yet stays through a
+    // later check that leaves startup offers, which a failed one does.
     if (this->startupQuestion() != StartupQuestion::Due) m_startupQuestion = false;
     ++m_revision;
 }
@@ -209,13 +211,25 @@ Planned Session::startupPlan() const {
 
 std::vector<std::pair<std::size_t, Version>> Session::decline(const Plan& plan) {
     std::vector<std::pair<std::size_t, Version>> declined;
-    for (const Package& package : plan.asked) {
-        if (package.mod >= m_declined.size()) continue;
-        m_declined[package.mod] = package.version;
-        declined.emplace_back(package.mod, package.version);
+    for (const Change& change : plan.changes) {
+        const std::size_t mod = change.package.mod;
+        if (mod < m_declined.size()) declined.emplace_back(mod, this->markDeclined(mod, change.package.version));
     }
     ++m_revision;
     return declined;
+}
+
+Version Session::markDeclined(std::size_t mod, const Version& version) {
+    // One version is remembered for a mod. A newer one that was declined
+    // before stays while it may be installed: it is the one that is offered.
+    // A beta is not while betas are off, and a release is offered then.
+    std::optional<Version>& declined = m_declined[mod];
+    const std::vector<Package> allowed = this->allowed();
+    const bool stays = declined && version < *declined && std::ranges::any_of(allowed, [&](const Package& package) {
+        return package.mod == mod && package.version == *declined;
+    });
+    if (!stays) declined = version;
+    return *declined;
 }
 
 void Session::expectStartupQuestion() {
@@ -224,12 +238,9 @@ void Session::expectStartupQuestion() {
 
 Session::StartupQuestion Session::startupQuestion() const {
     if (!m_startupQuestion) return StartupQuestion::None;
-    switch (m_check) {
-        case Check::NotRun:
-        case Check::Running: return StartupQuestion::Waiting;
-        case Check::Failed: return StartupQuestion::None;
-        case Check::Done: break;
-    }
+    if (m_check == Check::NotRun || m_check == Check::Running) return StartupQuestion::Waiting;
+    // A check that failed leaves the offers of the one before it. The first
+    // check has none before it.
     return this->startupOffers().empty() ? StartupQuestion::None : StartupQuestion::Due;
 }
 
@@ -251,7 +262,7 @@ bool Session::request(const Plan& plan) {
 
     this->clearFailure();
     m_set = plan;
-    m_set->changes = placingOrder(plan);
+    m_set->changes = placingOrder(plan, this->holdings());
     m_downloaded = 0;
     m_downloading.reset();
     m_withdrawn = false;
@@ -327,12 +338,8 @@ std::vector<std::pair<std::size_t, Version>> Session::finishSet(std::optional<st
         m_presence[mod] = Presence::Installed;
         m_needs[mod] = std::move(m_downloadedNeeds[mod]);
         // A version the player went back from is not brought up by itself
-        // again. One version is remembered for a mod, so a newer one that
-        // was declined before stays: it is what would be offered.
-        if (change.goesBack()) {
-            if (!m_declined[mod] || *m_declined[mod] < *change.from) m_declined[mod] = change.from;
-            declined.emplace_back(mod, *m_declined[mod]);
-        }
+        // again.
+        if (change.goesBack()) declined.emplace_back(mod, this->markDeclined(mod, *change.from));
     }
     m_set.reset();
     m_downloaded = 0;

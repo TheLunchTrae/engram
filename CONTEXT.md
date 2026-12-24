@@ -71,7 +71,7 @@ The words this repository uses, in the code, the files the mods write and the do
 - **Blocked offer**: an offer with no set, because a requirement between the mods has no published version that meets it.
 - **Go back**: install an earlier version of a mod than the one installed. Mods that require the newer version go back with it.
 - **Startup offer**: an offer the game brings up by itself on the main menu, for a mod that is installed or installed by default.
-- **Declined version**: a version the player turned down or went back from. It is not brought up again, and can still be installed from the list.
+- **Declined version**: a version the player turned down or went back from. It is not brought up again, alone or with another mod's offer, and can still be installed from the list.
 - **Unfit version**: a version whose package does not fit the running game or Geode. It is not brought up again until either is another version.
 - **Withdrawn set**: a set with a mod that the player uninstalled after asking for it. Nothing of it is installed.
 - **Removed mod**: a mod that was installed and that the player took out. It is not brought up again, whatever its version, and can still be installed from the list.

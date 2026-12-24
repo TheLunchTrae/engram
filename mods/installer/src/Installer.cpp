@@ -243,6 +243,11 @@ void Installer::onReleasesRead(const web::WebResponse& response) {
 }
 
 void Installer::onBetasRead(std::vector<Package> releases, const web::WebResponse& response) {
+    // Betas were turned off since the site was asked: its answer is not read.
+    if (!m_session.betas()) {
+        this->finishCheck(std::move(releases), std::nullopt);
+        return;
+    }
     std::optional<std::vector<Package>> betas;
     try {
         if (!response.ok()) {
@@ -365,8 +370,6 @@ void Installer::startNextDownload() {
 
 void Installer::onDownloaded(const Session::Download& download, const web::WebResponse& response) {
     m_downloadRequest.reset();
-    // The set ended before this answer came: betas were turned off.
-    if (m_session.downloading() != download.mod) return;
     const std::string named = fmt::format("{} {}", catalog()[download.mod].name, download.package.version.toString());
 
     std::optional<std::string> error;
@@ -468,10 +471,11 @@ Result<std::vector<Need>> Installer::stage(const Session::Download& download, co
 std::optional<std::string> Installer::placeSet() {
     // Each package in use is copied aside before it is replaced, and a
     // rename replaces a file in one step. A set that cannot be put in place
-    // whole is taken out again, so that the folder ends up with the whole
-    // set or with what it had before. The packages are staged in the
-    // session's placing order, so the folder holds a set that Geode loads
-    // after each of them, also when a package cannot be taken out again.
+    // whole is taken out again, newest first, so that the folder ends up
+    // with the whole set or with what it had before. The packages are staged
+    // in the session's placing order, so the folder holds a set that Geode
+    // loads after each of them. Taking out stops at a package that cannot be
+    // taken out, because the ones before it are such a set only with it.
     std::optional<std::string> error;
     std::size_t placed = 0;
     try {
@@ -497,14 +501,20 @@ std::optional<std::string> Installer::placeSet() {
     }
     if (!error) return std::nullopt;
 
-    while (placed > 0) {
-        const Staged& staged = m_staged[--placed];
+    for (; placed > 0; --placed) {
+        const Staged& staged = m_staged[placed - 1];
+        bool undone = false;
         try {
-            const auto undone = asp::fs::exists(staged.backup) ? asp::fs::rename(staged.backup, staged.package)
+            const auto result = asp::fs::exists(staged.backup) ? asp::fs::rename(staged.backup, staged.package)
                                                                : asp::fs::remove(staged.package);
-            if (undone.isErr()) log::error("Putting {} back failed: {}", staged.package, undone.unwrapErr());
+            undone = result.isOk();
+            if (!undone) log::error("Putting {} back failed: {}", staged.package, result.unwrapErr());
         } catch (const std::exception& thrown) {
             log::error("Putting {} back failed: {}", staged.package, thrown.what());
+        }
+        if (!undone) {
+            *error += " Part of the set stays in place: restart the game to see what is installed.";
+            break;
         }
     }
     return error;

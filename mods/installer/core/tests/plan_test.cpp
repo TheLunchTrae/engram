@@ -305,9 +305,9 @@ TEST_CASE("a package's own requirements are checked against the set") {
 
 namespace {
 
-std::vector<std::size_t> placed(const Plan& plan) {
+std::vector<std::size_t> placed(const Plan& plan, const Holdings& installed) {
     std::vector<std::size_t> mods;
-    for (const Change& change : placingOrder(plan)) mods.push_back(change.package.mod);
+    for (const Change& change : placingOrder(plan, installed)) mods.push_back(change.package.mod);
     return mods;
 }
 
@@ -316,8 +316,9 @@ using Order = std::vector<std::size_t>;
 } // namespace
 
 // Between two packages, the folder holds part of the old set and part of the
-// new. Geode loads it as long as no mod is older than a mod there needs.
-TEST_CASE("a package is put in place after the packages of the set that it needs") {
+// new. Geode loads it as long as no package there needs more than it finds.
+TEST_CASE("a package is put in place after a package of the set that it needs") {
+    Holdings installed = {has("v1.0.0"), has("v1.0.0", {need(kBase, ">=v1.0.0")}), has("v1.0.0", {need(kApp, ">=v1.0.0")})};
     Plan plan;
     // In the order of some list of mods, which is not the order of the needs.
     plan.changes = {
@@ -326,15 +327,22 @@ TEST_CASE("a package is put in place after the packages of the set that it needs
         {package(kBase, "v1.1.0"), version("v1.0.0")},
     };
 
-    CHECK(placed(plan) == Order{kBase, kApp, kAddon});
+    CHECK(placed(plan, installed) == Order{kBase, kApp, kAddon});
 
     SUBCASE("also when the needed mod is installed for the first time") {
+        installed[kBase].reset();
         plan.changes[2].from.reset();
-        CHECK(placed(plan) == Order{kBase, kApp, kAddon});
+        CHECK(placed(plan, installed) == Order{kBase, kApp, kAddon});
+    }
+    SUBCASE("unless it works with the version that is there") {
+        plan.changes[0].package.needs = {need(kApp, ">=v1.0.0")};
+        CHECK(placed(plan, installed) == Order{kAddon, kBase, kApp});
     }
 }
 
-TEST_CASE("a package is put in place before a package it needs that goes back") {
+// The installed package is the one that stays next to the earlier version.
+TEST_CASE("a package is put in place before a package that goes back, when the installed one needs the newer version") {
+    Holdings installed = {has("v1.1.0"), has("v1.1.0", {need(kBase, ">=v1.1.0")}), has("v1.1.0", {need(kApp, ">=v1.1.0")})};
     Plan plan;
     plan.changes = {
         {package(kBase, "v1.0.0"), version("v1.1.0")},
@@ -342,25 +350,36 @@ TEST_CASE("a package is put in place before a package it needs that goes back") 
         {package(kAddon, "v1.0.0", {need(kApp, ">=v1.0.0")}), version("v1.1.0")},
     };
 
-    CHECK(placed(plan) == Order{kAddon, kApp, kBase});
+    CHECK(placed(plan, installed) == Order{kAddon, kApp, kBase});
+
+    SUBCASE("also when its new version needs nothing of that mod") {
+        plan.changes[1].package.needs.clear();
+        CHECK(placed(plan, installed) == Order{kAddon, kApp, kBase});
+    }
+    SUBCASE("unless the installed one works with the earlier version") {
+        installed[kApp]->needs = {need(kBase, ">=v1.0.0")};
+        CHECK(placed(plan, installed) == Order{kBase, kAddon, kApp});
+    }
 }
 
 TEST_CASE("packages that do not need each other keep their order") {
+    const Holdings installed = {has("v1.0.0"), std::nullopt, has("v1.0.0")};
     Plan plan;
     plan.changes = {
         {package(kAddon, "v1.1.0"), version("v1.0.0")},
         {package(kBase, "v1.1.0"), version("v1.0.0")},
     };
 
-    CHECK(placed(plan) == Order{kAddon, kBase});
+    CHECK(placed(plan, installed) == Order{kAddon, kBase});
 }
 
 TEST_CASE("needs that run in a circle still give every package a place") {
+    const Holdings installed = {has("v1.0.0"), has("v1.0.0"), std::nullopt};
     Plan plan;
     plan.changes = {
         {package(kBase, "v1.1.0", {need(kApp, ">=v1.1.0")}), version("v1.0.0")},
         {package(kApp, "v1.1.0", {need(kBase, ">=v1.1.0")}), version("v1.0.0")},
     };
 
-    CHECK(placed(plan) == Order{kBase, kApp});
+    CHECK(placed(plan, installed) == Order{kBase, kApp});
 }

@@ -96,13 +96,19 @@ std::optional<std::string> unmetNeed(
     std::span<const Need> needs
 );
 
-// The changes of `plan` in the order to put their packages in place: a
-// package comes after a package of the set that it needs, or before it when
-// that one goes back. While part of the set is in place, a needed mod then
-// has the newer of its two versions, so the mods folder holds a set that
-// Geode loads after each package, whatever stops the rest. That holds while
-// both versions of a needed mod have one major number: across two, Geode
-// loads the mods that need it with only one of them.
-std::vector<Change> placingOrder(const Plan& plan);
+// The changes of `plan` in the order to put their packages in place over
+// `installed`, which has one entry for each mod.
+//
+// While part of the set is in place, the mods folder holds one mod at its
+// new version next to another at its old one. A package comes before another
+// when the other way round would leave a package that needs more of the
+// other mod than it finds: the new one next to the old version, or the
+// installed one next to the new version. So a package comes after a package
+// of the set that it needs, or before it when that one goes back, and the
+// folder holds a set that Geode loads after each package, whatever stops the
+// rest. Needs that run in a circle have no such order, as when a needed mod
+// moves to another major number and the mods that need it follow: the first
+// change left is taken.
+std::vector<Change> placingOrder(const Plan& plan, std::span<const std::optional<Installed>> installed);
 
 } // namespace installer

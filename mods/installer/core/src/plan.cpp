@@ -73,13 +73,21 @@ bool Plan::goesBack() const {
     return std::ranges::any_of(changes, [](const Change& change) { return change.goesBack(); });
 }
 
-std::vector<Change> placingOrder(const Plan& plan) {
-    const auto needs = [](const Change& change, const Change& other) {
-        return std::ranges::any_of(change.package.needs, [&](const Need& need) { return need.mod == other.package.mod; });
+std::vector<Change> placingOrder(const Plan& plan, std::span<const std::optional<Installed>> installed) {
+    // Whether `needs` hold next to `mod` at `version`, or without it.
+    const auto hold = [](std::span<const Need> needs, std::size_t mod, const std::optional<Version>& version) {
+        return std::ranges::all_of(needs, [&](const Need& need) {
+            return need.mod != mod || (version && need.requirement.metBy(*version));
+        });
     };
-    // Whether `first` has to be in place before `second`.
+    // Whether `first` has to be in place before `second`: the other way
+    // round, the folder holds the new `second` next to the old `first`, and
+    // one of the two needs more of the other than it finds.
     const auto before = [&](const Change& first, const Change& second) {
-        return (needs(second, first) && !first.goesBack()) || (needs(first, second) && second.goesBack());
+        const std::size_t mod = first.package.mod;
+        if (!hold(second.package.needs, mod, first.from)) return true;
+        return mod < installed.size() && installed[mod]
+            && !hold(installed[mod]->needs, second.package.mod, second.package.version);
     };
 
     std::vector<Change> left = plan.changes;
