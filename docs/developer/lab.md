@@ -1,6 +1,6 @@
 # The lab
 
-Engram Lab finds how much room a click has. It records a practice run of the player's, replays it from the same checkpoint with one click a step earlier or later at a time, and notes which replays survive. With that and Engram's click statistics it compares the click patterns the player has passed a section with, and recommends the one that is easiest for this player to hit consistently. It is a mod of its own, `thelunchtrae.engram-lab` in `mods/lab/`, and it requires Engram.
+Engram Lab finds how much room a click has. It records a practice run of the player's, replays it from the same checkpoint with one click a step earlier or later at a time, and notes which replays survive. For a run made with Click Between Frames it then moves the click by parts of a step, to find where inside a step the window ends. With that and Engram's click statistics it compares the click patterns the player has passed a section with, and recommends the one that is easiest for this player to hit consistently. It is a mod of its own, `thelunchtrae.engram-lab` in `mods/lab/`, and it requires Engram.
 
 All input playback of this repository is in the lab. Engram contains none.
 
@@ -16,6 +16,7 @@ The lab exists in practice mode only.
 - It is disarmed when a level is entered. **Arm** in the lab's panel and the **Arm or disarm the lab** key arm it, and both do nothing unless `m_isPracticeMode` is set and the level is not a platformer. The pause menu's lab button opens the panel, and is not added to the pause menu outside practice mode or on a platformer.
 - While armed, the label `armed-indicator` is on the UI layer. It is removed when the lab is disarmed.
 - `Lab::inject` is the one function that applies an input. It reads `m_isPracticeMode` itself, whatever its caller checked, and applies nothing outside practice mode.
+- The lab updates the players in parts only to apply a replay's inputs between the parts ([Inputs inside a step](#inputs-inside-a-step)). It reads `m_isPracticeMode` before it does, and does not while the mode is off or no replay is running.
 - The hooks around every step, the hook before every frame and the hook after every respawn each disarm the lab when the level is not in practice mode.
 - `PlayLayer::togglePracticeMode(false)` disarms the lab before the original runs, while the level is still in practice mode, so playback lets go of its buttons there and nothing of the lab is left when normal mode begins. Practice Checkpoint Permanence's Integrated Normal Mode leaves practice mode through this function before it resets the level ([Prior art](prior-art.md)).
 - `PlayLayer::onQuit` disarms the lab, and the lab of a level goes away with its play layer.
@@ -24,7 +25,7 @@ The lab never holds back or changes an input of the player's: its `handleButton`
 
 ## Hooks
 
-Every hook calls the original with the arguments it received and returns what the original returned.
+Every hook calls the original with the arguments it received and returns what the original returned, with one exception: while a replay plays an input back inside a step, the hooks on `PlayerObject` update the players in the parts of that step ([Inputs inside a step](#inputs-inside-a-step)). They do that for a replay's own inputs only, never for an input of the player's.
 
 | Hook | When | What the lab does |
 | --- | --- | --- |
@@ -37,8 +38,13 @@ Every hook calls the original with the arguments it received and returns what th
 | `GJBaseGameLayer::processCommands` | around the original | On the play layer, while armed: one step. Before and after, applies the inputs that are due, takes the click track of a replay that passed, and lets go of its buttons; after, records or compares where the players are. |
 | `GJBaseGameLayer::handleButton` | before the original | On the play layer, while armed: tells the session of an input that is the player's own. |
 | `PauseLayer::customSetup` | after the original | In practice mode, on a level that is not a platformer: adds the lab button to `left-button-menu`. |
+| `PlayerObject::update`, before Click Between Frames' hook | around the original | On the level's first player: tells the session that the game's own update of the players begins and ends, and by how much it moves them. |
+| `PlayerObject::update`, after Click Between Frames' hook | around the original | On the level's players: tells the session of each part a player is updated by. During a replay, updates the players in parts around the replay's inputs for this step. |
+| `PlayerObject::updateRotation`, `PlayerObject::updateShipRotation`, and the game's function at `0x84c80` | around the original | In a step that the lab split: what Click Between Frames does in a step that it split. |
 
-While the lab is disarmed, each hook on `GJBaseGameLayer` compares one pointer and one flag and goes on. While it is armed, a step reads four positions and appends to a buffer that was reserved when the lab was armed.
+The hooks on `PlayerObject` and the one at `0x84c80` are for Click Between Frames. Geode does not turn them on with the mod: the lab turns them on when Click Between Frames is loaded, at once or when Geode loads it later. Without Click Between Frames they stay off, and the one at `0x84c80` is not made.
+
+While the lab is disarmed, each hook on `GJBaseGameLayer` compares one pointer and one flag and goes on, and each hook on `PlayerObject` a few more. While it is armed, a step reads four positions and appends to a buffer that was reserved when the lab was armed.
 
 The lab applies an input by calling `GJBaseGameLayer::handleButton` on the play layer, the function the game itself applies inputs through. Every hook on it runs, so Engram logs a played-back input like any other.
 
@@ -48,11 +54,67 @@ The lab counts steps from the respawn: a step is one call of `GJBaseGameLayer::p
 
 A replay applies an input when the same number of steps is complete. That leaves two places: just before the next call of `processCommands`, or just after the call that reached the count. Between the two lies whatever the game does between two steps, and which side of it the game applies inputs on is not visible in the bindings. The lab does not assume: verification tries the first place, and when the replay does not repeat the run, the second. A run that repeats at the first place is not tried at the second. A run whose inputs act the same at both places gives no way to tell them apart, and a window measured on it can be a step off at either end.
 
-The game applies inputs at steps, 240 a second at normal time. With **Click Between Steps** on it splits a step for an input whose timestamp falls in its second half ([Architecture](architecture.md#timestamps-and-click-between-steps)), and Click Between Frames applies inputs at any fraction of a step. A replay applies inputs at whole steps only, and its inputs do not pass through the game's input queue, so the game splits no step for them. A run recorded with either on does not repeat, and verification refuses it. A window the lab reports is therefore in whole steps: with Click Between Steps on in normal play, the real window can reach up to half a step further at each end.
+The game applies inputs at steps, 240 a second at normal time. Click Between Frames applies them inside steps, and the lab records and replays those where they landed ([Inputs inside a step](#inputs-inside-a-step)).
+
+With the game's own **Click Between Steps** on, the game splits a whole step in two for an input whose timestamp falls in its second half ([Architecture](architecture.md#timestamps-and-click-between-steps)). It decides that from its input queue, which a replay's inputs do not pass through, and it runs the step's commands once for each half, where the lab counts steps. Replaying such a run takes making the game split a step, which is other work than splitting the players' update. The lab refuses to arm and to start while `m_clickBetweenSteps` is set on the play layer, and its message names the option. Click Between Frames clears that member while it is active.
+
+## Inputs inside a step
+
+Click Between Frames (version 1.5.2, [Prior art](prior-art.md#click-between-frames)) takes the player's inputs out of the game's queue and applies each one inside the step it landed in. It does that in a hook on `PlayerObject::update`, during the game's update of the first player:
+
+1. It updates the players by the part of the step that came before the input, and then checks collisions, updates the rotation and clears the collision log.
+2. It applies the input through `handleButton`.
+3. After the step's last input it updates the players by the rest of the step.
+
+A player that would buffer the input, such as a cube in the air, is not updated in parts: it gets the inputs first and one whole update after. In the first frame after a respawn or a pause, Click Between Frames leaves the queue to the game, and the inputs of that frame land between steps.
+
+### What is recorded
+
+Every input has a **place**: between two steps, or inside a step. The lab's first hook on `PlayerObject::update` runs before Click Between Frames' and brackets the game's own update of the first player. An input that `handleButton` receives inside that bracket is inside the step. The lab's second hook runs after Click Between Frames' and sees each part that a player is updated by, so for each input inside a step the lab has the part before it, and for the step's last input the part after it.
+
+A part is a `float` that Click Between Frames works out as the step's update times a factor. The lab keeps each part as its **share** of the update, in double precision: the part divided by the whole. The whole times the share, rounded to `float`, is the same part to the last bit, which a core test proves over many values. An input that a player buffered has no parts, so where inside its step it landed is not known. The lab takes it as at the step's start.
+
+The recording also keeps how many steps were complete at the attempt's first update of the players, because no input can be inside a step before that update.
+
+### How it is replayed
+
+A replay's inputs do not pass through the game's queue, so Click Between Frames has nothing to apply during a replay and every hook of it passes its call on. When the game's update of the first player arrives whole at the lab's second hook, and the replay has inputs for inside this step, the hook updates the players itself in the recording's parts and applies each input between two parts. An update that arrives in parts is one that Click Between Frames is splitting for an input the player has just made. The lab leaves that one alone, and the player's input ends the replay as it does anywhere else. The two therefore never split the same step, with one exception that cannot be seen from the lab: a first part of Click Between Frames' that equals the whole update to the last bit, which takes an input in about the last thirty-millionth of a step. The player's input ends that replay all the same.
+
+The split in `mods/lab/src/hooks/PlayerObject.cpp` is derived from Click Between Frames' source under its MIT license, and does what Click Between Frames does in a step with inputs, in the same order:
+
+- Whether each player is updated in parts or buffers the step's inputs is decided from the game's state when the update begins, by Click Between Frames' rule.
+- After each part that an input follows: the fix of `m_isOnGround` after the first part, `checkCollisions`, `updateRotation` with the part, and the clearing of the collision log.
+- The second player is updated inside the first player's update, and the game's own update of the second player in that step is left out.
+- The game's call of `updateRotation` at the end of the step gets the last part, and `m_lastPosition` is set to where the player was when the update began.
+- A ship's rotation in that step goes through `updateShipRotation` with a 1,024th and the step's time put back in the game's function at `0x84c80`. Click Between Frames does this on Windows only, and so does the lab.
+
+What Click Between Frames keeps from a split step until the first player's next update, the lab keeps as long. It also clears it at a respawn, so that a replay does not depend on how the attempt before it ended.
+
+For a step that is as it was recorded, the parts are the recording's own. For a step that a sweep changed, the lab places each input by its distance from the step's start and works the parts out the way Click Between Frames does, with the same least part.
+
+### What must hold
+
+- The lab's hooks stand on either side of Click Between Frames' hook on `PlayerObject::update`. The lab asks Geode for a priority before and after that hook by the mod's ID.
+- The lab reads Click Between Frames' settings by their keys in its `mod.json`: `soft-toggle`, `click-on-steps` and `physics-bypass`.
+- The address `0x84c80` is that of Geometry Dash 2.2091 for Windows, and it is the address Click Between Frames 1.5.2 hooks there. The hook is compiled for Windows only.
+- A call to a hooked function from inside one of its own hooks goes on to the next hook, and a call to another hooked function runs all of that function's hooks. Click Between Frames' updates of the players reach the lab's second hook by the first rule. It is read from TulipHook's `Handler::incrementIndex` (version 3.1.16, which Geode 6.1.0 builds with).
+
+All of this was confirmed by reading Click Between Frames at commit `5c393e4` and Geode 6.1.0. None of it has been run in the game. A version of Click Between Frames that splits a step in another way needs the lab's split changed with it. Until then verification refuses the run, and its message names **Click on Steps**, the setting of Click Between Frames that puts inputs back between steps.
+
+### Click Between Frames' settings
+
+| Setting | What the lab does |
+| --- | --- |
+| None of the three below | Records each input's place, and replays and sweeps inputs inside steps. |
+| **Click on Steps** | Click Between Frames applies inputs between steps, in its hook on `processCommands`. The lab records and replays them between steps, as without the mod. |
+| **Disable CBF** | The game applies inputs itself. The same as without the mod. |
+| **Enable Physics Bypass** | The lab refuses to arm and to start, and names the setting. The bypass changes how many steps a frame has, and it is active even with **Disable CBF** on. |
+
+The lab reads the settings when it is armed and again when a sweep starts, and decides in `timingOf` in the core. A run with an input inside a step is refused when inputs land between steps by the time the sweep starts.
 
 ## Recording
 
-While armed, the lab records every attempt from its respawn: each input of the player's with its step, and after every step a **frame**, the x and y of both players. A recording holds at most 14,400 steps and 4,096 inputs.
+While armed, the lab records every attempt from its respawn: each input of the player's with its step and its place, and after every step a **frame**, the x and y of both players. A recording holds at most 14,400 steps and 4,096 inputs.
 
 **Sweep flagged clicks** and **Sweep every click** in the lab's panel capture the attempt in progress, from its respawn to the pause, as the recording, close the panel and resume the game, so that the replays start. The lab asks Engram for the attempt's click track and keeps it beside the inputs, index for index: where each click was, in the x that Engram measures clicks in. The lab does not start when:
 
@@ -60,7 +122,8 @@ While armed, the lab records every attempt from its respawn: each input of the p
 - the run has no input;
 - a button was already down when the run began, because a replay starts with every button up;
 - Engram's click track is not the run's inputs, which is the case on a level that is not tracked;
-- Engram flags no click that the run contains, for **Sweep flagged clicks**.
+- Engram flags no click that the run contains, for **Sweep flagged clicks**;
+- a setting is on that the lab cannot repeat a run with: the game's **Click Between Steps**, or Click Between Frames' **Enable Physics Bypass**. The lab does not arm with either on.
 
 ## Verification
 
@@ -73,11 +136,15 @@ Before any sweep the lab replays the recording unchanged. A replay repeats the r
 - When neither place repeats the run twice, the lab stops and says that the level does not replay the same way. Nothing is swept.
 - A replay that respawns on another frame than the recording began on stops the lab: the checkpoint changed under it.
 
+An input inside a step has one place, so a run with every input inside a step is tried once: when its first replay does not repeat it, the lab stops. A replay in which the game never updated the players in a step that has an input inside it did not apply that input, and does not repeat the run.
+
+Frames are compared after whole steps. With inputs inside steps the comparison is as strict as without: the parts are the recording's to the last bit, so a replay that the lab split as Click Between Frames split the run lands on the same frames, and one that it split differently does not.
+
 ## Sweeps
 
 What to sweep comes from Engram's click statistics ([Architecture](architecture.md#click-statistics)): first the chains it flags, each as one joint sweep, then its killer clicks that are in no swept chain, each on its own. A click of Engram's is the recording's input of the same kind nearest the centre of the click's surviving range, within ten units of the range. A chain of more than three clicks is swept as its three neighbouring clicks with the most deaths. **Sweep every click** takes each input of the recording on its own instead.
 
-A sweep moves its clicks by whole steps. A set of shifts is a run only when every input stays inside the recording and behind the input before it on its own button, so a press never passes its release.
+A sweep moves its clicks by whole steps first. A set of shifts is a run only when every input stays inside the recording and behind the input before it on its own button, so a press never passes its release. An input inside a step also stays where the game updates the players, and an input between steps that moves stays a whole step clear of an input inside a step on its button, because the order of the two inside one step is not the plan's to say.
 
 A replay passes when the players are alive once everything the game does in the recording's last step is done. Where in a step the game finds a death is not visible in the bindings, so the lab concludes a replay at the start of the step after the last. It reads the players' `m_isDead` there, besides hearing of deaths through `PlayLayer::destroyPlayer`. A death before that is a death of the replay.
 
@@ -87,14 +154,30 @@ From what passed, the sweep recommends the shifts with the largest **margin**: t
 
 Replays run in real time. The lab changes no speed, so a sweep of a five-second recording with a window ten steps wide takes about a minute.
 
+### Inside a step
+
+In a recording with inputs inside steps, a shift is counted in **units** of an eighth of a step, about half a millisecond. Whole steps are swept first, exactly as above, and they decide the recommended shifts of a chain and every margin. Then, for each click that was recorded inside a step:
+
+1. **Ends.** At each end of the click's window that a death marks, the lab halves the step between the last shift that passed and the first that died, three replays for an end. A shift that is no run takes no replay. The other clicks of a chain stand at their recommended shifts.
+2. **Middle.** A sweep of one click then recommends the middle of the window it found, and replays it once when it is not a whole step. When that replay does not pass, the recommendation stays on its whole step.
+
+A window whose ends were found this way is **fine**: it is known to an eighth of a step, and the panel shows it in milliseconds to a tenth. An end that reaches the radius or the edge of the recording stays on its whole step, and so does every end of a click that was recorded between steps, which the lab moves by whole steps only. When a replay of these stages is not trusted or the replay limit ends them, the window stays in whole steps and the result says so as it does for any sweep.
+
+One click with both ends marked takes up to seven replays more than its whole steps, and each click of a chain up to six.
+
+The halving finds one place where passing turns into dying inside the step. A click whose window has a gap inside one step, passing and dying and passing again, is not measured right by it, and neither is the inside of a window between two whole steps that both pass: the lab replays whole steps there and takes the eighths between them as passing.
+
 ## Trust
 
 A replay must stay on the recording's course until a moved click can act: its frames must equal the recording's, and the players must be alive. A replay that leaves the course before that did not replay the level the same way, and what it did afterwards says nothing about the click. It is **untrusted**. So is a passing replay whose click track from Engram does not hold the inputs the lab applied.
 
-With T the earliest step of a moved click, in the recording or in the replay, the frames after steps 1 to T must equal the recording's. Which deaths count depends on the place in the step that verification found for inputs:
+With T the earliest step of a moved click, in the recording or in the replay, the frames after steps 1 to T must equal the recording's. Which deaths count depends on where the click is applied:
 
 - Applied before the next call of `processCommands`, the input of step T comes after the game's work that follows call T. A death with T steps complete is before the click, and the replay is untrusted.
 - Applied right after call T, the input comes before that work. A death with T steps complete can be the click's doing, and the replay died. Only a death with fewer steps complete is untrusted.
+- Applied inside the update of the players, the input is part of that work. A death with T steps complete counts once the update has begun, and is untrusted before.
+
+A replay that has an input left for inside a step that the game did not update the players in is untrusted too.
 
 A sweep with an untrusted replay has an untrusted result. The panel shows it as such, and Engram is not given its timings.
 
@@ -113,7 +196,7 @@ The lab calls Engram through `engram/api.hpp` ([Architecture](architecture.md#th
 
 - **Click track.** At capture, and after every replay that passed, the lab takes the attempt's click track. A passing replay's track gives the x of each moved click, which becomes the timing's position and its window in the coordinate Engram's own click statistics use.
 - **Playback attempts.** Before the first step of every replay the lab asks Engram to mark the attempt in progress. Engram opens an attempt in its own hook on `resetLevel`, which may run after the lab's, so the mark waits for the first step. If Engram does not confirm it, the lab applies nothing and stops. An attempt the player took over before its first step has no input of the lab's in it and is not marked.
-- **Timings.** At the respawn after a sweep has finished, the lab hands the timings of a trusted result to Engram: for each click its kind, where it was in the recording, the recommended x, the window, and how many clicks were moved together. The lab offers a result once. The panel says whether Engram kept it: **Sent to Engram** or **Engram did not save it**. [Formats](formats.md#the-lab-timings-file) describes the file Engram keeps them in.
+- **Timings.** At the respawn after a sweep has finished, the lab hands the timings of a trusted result to Engram: for each click its kind, where it was in the recording, the recommended x, the window, the share of a step the window's ends are known to, and how many clicks were moved together. The lab offers a result once. The panel says whether Engram kept it: **Sent to Engram** or **Engram did not save it**. [Formats](formats.md#the-lab-timings-file) describes the file Engram keeps them in.
 - **Patterns and cue tags.** For the comparison the lab reads the click statistics, the timings Engram keeps, and the player's cue tags. A cue tag the player sets in the lab's panel is saved by Engram, in the same file as the timings.
 
 ## Comparing click patterns
@@ -138,7 +221,7 @@ The **estimate** is the chance that a side passes, worked out from its clicks. I
 
 **Timing.** Each click has a chance that its timing is right, and the part is the product of those chances.
 
-- A click's **room** is the length of x in which it passes. Where a sweep found a window for the click, the room is the window. Otherwise it is the click's surviving range, and only when a death marks an end of it: a click with no early and no late death shows where the player clicks, not where the room ends. A range of x holds one step more of room than its width, because the game applies inputs at whole steps.
+- A click's **room** is the length of x in which it passes. Where a sweep found a window for the click, the room is the window. Otherwise it is the click's surviving range, and only when a death marks an end of it: a click with no early and no late death shows where the player clicks, not where the room ends. A range of x holds one step more of room than its width, because the game applies inputs at whole steps. A sweep's window whose ends were found inside steps holds an eighth of a step more instead: the timing's `grain`.
 - The player's **spread** on the click is Engram's measurement. With few samples it is pulled towards an assumed spread, on a logarithmic scale: `assumedSamples` samples' worth of the assumption against the samples there are. The assumed spread is the player's typical spread on the level's well-sampled clicks that come about as fast after the input before them, then on all of the level's well-sampled clicks, and 20 ms when the level has fewer than three of them. A spread smaller than whole steps can show counts as the spread of one step.
 - The chance is that of a normally distributed timing, aimed at the middle of the room, landing inside it: `1 - ends × Φ(-room / (2 × spread))`, where `ends` is how many ends of the room are marked. A sweep marks both.
 - A click whose room nothing marks is not known to go wrong by its timing, and neither is one whose range has no width because its x speed is not known. Its chance starts at `unmarkedHit` instead of 1, in the next step.
@@ -236,6 +319,7 @@ Each of these is a judgment call unless it says otherwise. None is measured, and
 
 - **The same inputs in other places.** Passes that make the same inputs in the same order are one pattern to Engram, wherever the clicks are. Two ways through a section that differ only in where a click is made show as one pattern with a wide surviving range and a wide spread, and the lab does not compare them. Telling them apart is a change to how Engram groups passes.
 - **Room without a sweep is a floor.** A surviving range is where the player's passes were, and the real room can be wider. The lab uses the range only where a death marks an end, and a sweep is the measurement.
+- **Whole steps without a sweep.** Engram's click log does not say whether a click landed inside a step. A surviving range's room and the least spread that counts stay at one step, also for a player whose inputs land inside steps. Only a sweep's window is known finer.
 - **A sweep's window and mistimed deaths.** Engram counts a death as mistimed when the click was outside its surviving range. A sweep's window can be wider than that range, and such a death may have had the click inside the window. The lab still takes it for mistimed, which leaves it out of the click's unexplained deaths.
 - **Cue tags follow a click's place.** A tag is for the click at its place of a pattern, so two patterns have a tag in common only for a click at the same place in both. A click that the player reaches by other inputs, as after entering the section with the button held, is tagged by itself. A click loses its tag when its section starts at another anchor with inputs between the two starts, which moves the places of its clicks. The tag keeps the range of its pattern's first click, so it is not taken for the tag of the click that is at its place by then. That fails where both starts lie in one stretch of clicks that are not tied to places, as with a checkpoint moved one press on in a ship part: the first clicks' ranges meet there, and a click can show the tag of its neighbour. The Cue tags view shows every tag, and a tag counts for little once a click has samples.
 - **Shared clicks can differ.** Two patterns can need the same click in different places within ranges that meet. The lab takes them for one click, and a sweep's window for it is found on one of the patterns.

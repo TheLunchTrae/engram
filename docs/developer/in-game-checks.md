@@ -158,6 +158,55 @@ For each case, play on a tracked level and read the last lines of `levels/<level
 
 These checks need Engram Lab installed, a tracked level, practice mode, and **Click Between Steps** off. To see what a replay did, read its line in `clicks.jsonl` and the attempt's line in `attempts.jsonl`.
 
+### Click Between Frames
+
+Nothing of the lab's work with Click Between Frames has been run in the game. These checks need Click Between Frames 1.5.2 installed and in its normal mode: **Disable CBF**, **Click on Steps** and **Enable Physics Bypass** off. The first group proves or breaks the approach, so make those first, and stop at the first one that fails: the checks after it mean nothing until it holds.
+
+Verification is the instrument. It compares where both players are after every step with the recorded run, for exact equality, so **Checking that the run repeats** followed by sweeps means two replays that were the recorded run to the last bit. Every replay of a sweep is compared the same way up to its moved click, and a replay that differs there shows in the panel as **Not trusted**.
+
+**Does a run repeat?**
+
+- **The hooks are on**: with Click Between Frames loaded, Geode's log has no line of the lab's that a hook could not be turned on or made, and the lab arms.
+- **Inputs are recorded inside steps**: record a cube run of a few seconds with five or more clicks made on the ground, not in the first frame after the respawn, and start **Sweep every click**. The level plays itself twice exactly as you played it, the sweeps start, and the panel shows at least one window to a tenth of a millisecond, as in **Window 4.7 ms**. When every window is a whole number of steps wide, a multiple of 4.2 ms, no input was recorded inside a step: the lab's hooks do not see Click Between Frames' updates, and nothing below can pass.
+- **The same run, several times**: let that sweep finish. No click's line says **Not trusted**. Every replay of a later click repeated the run up to that click, so this is the same run replayed identically as many times as the sweep has replays.
+- **The clicks land where you made them**: in `clicks.jsonl`, the `x` of each click in the two unchanged replays equals its `x` in the recorded run, digit for digit.
+- **Ship**: the same with a run through a ship part with ten or more presses and releases. This is the check of the ship's rotation, which goes through the game's function at `0x84c80`.
+- **Wave**: the same with a run through a wave part with ten or more presses and releases.
+- **Dual**: the same with a run through a dual part, cube and ship, with clicks while both players are on screen.
+- **Other game modes**: the same in ball, UFO, robot, spider and swing, one run each, and a run with a click on an orb and one on a dash orb.
+- **A buffered click**: the same with a cube run in which you press in the air before a landing and keep holding, so that the jump is buffered.
+- **Slopes and moving platforms**: the same with clicks made while the cube is on a slope, and on a platform that a move trigger moves.
+- **Frame rates**: record at 60 FPS and sweep at 60, then do the same at 144, at 240 and at 360 or the highest your monitor has. Then record at one frame rate, change it in the pause menu before you start the sweep, and sweep at another. Each run repeats: a replay does not depend on the frame rate.
+- **Speed and time warp**: the same with a run through a speed portal, and through a time warp trigger.
+- **Each kind of checkpoint**: the same from a start position in practice mode, from a vanilla practice checkpoint, and from a Practice Checkpoint Permanence checkpoint.
+- **After a death with a click in it**: die on a step that you click in, let the game respawn you, play the part and sweep it. The run repeats. If it does not, and does after a respawn from the pause menu, note it in [The lab](lab.md#inputs-inside-a-step): Click Between Frames keeps its state of the last split step across the respawn.
+
+When a run does not repeat, the panel says that the run did not replay the same way twice with its inputs inside steps. Note the game mode and what the run had in it. That, and whether the first or the second unchanged replay left the course, says where the lab's split differs from Click Between Frames'.
+
+**Is the window right?**
+
+- **A window finer than a step**: record a single cube jump over a spike with room on both sides and sweep it. The panel shows the window in milliseconds to a tenth, with **Window** and a time that is not a multiple of 4.2 ms, and the recommended timing is the window's middle.
+- **The ends are real**: note the window. Then play the jump yourself many times, and compare with the earliest and the latest `x` of your passes in `clicks.jsonl` and the `x` of your deaths: no pass lies outside the lab's `low_x` to `high_x` in `lab.json` by more than an eighth of a step's travel, and no death that the jump caused lies inside. This is the one check of the lab's split against Click Between Frames itself where the click is moved: verification only proves the split for clicks where you made them.
+- **Replays**: a sweep of one click takes at most seven replays more than the same sweep with **Click on Steps** on.
+- **A chain**: **Sweep flagged clicks** on a section with a flagged chain gives each click a window in milliseconds, and the recommended timings are whole steps from where you clicked.
+- **A click in the first frame**: respawn with the button up and press within the first frame, then sweep. That click's window is a whole number of steps wide, shown in milliseconds.
+- **The comparison**: after a sweep, the Patterns view's Cue tags list shows the swept click's room from the sweep, and `lab.json` has the timing with `"grain": 0.125`.
+
+**Settings**
+
+- **Click on Steps**: with it on, a run repeats and the panel's windows are in steps, as without the mod.
+- **Disable CBF**: the same.
+- **Enable Physics Bypass**: with it on, **Arm** shows the notice **Turn off Enable Physics Bypass in Click Between Frames** and the lab stays disarmed, also with **Disable CBF** on. The panel says the same in a sentence. With it turned on while the lab is armed, starting a sweep says so and nothing is played back.
+- **Click on Steps turned on between the run and the sweep**: record a run in the normal mode, pause, turn on **Click on Steps** in Geode's settings, and start a sweep. The panel says that an input of the run landed inside a step, and nothing is played back.
+- **The game's Click Between Steps** with **Disable CBF** on, or without Click Between Frames: **Arm** shows the notice **Turn off Click Between Steps in the game's options** and the lab stays disarmed.
+- **Without Click Between Frames**, and with it installed and disabled in Geode: the lab works as before, and windows are in steps.
+
+**The player's inputs**
+
+- **Taking over inside a step**: click during a replay. The lab stops, the label reads **Stopped: you took over**, your click acts as a click, and no button stays down after you let go.
+- **Normal play is untouched**: with the lab installed and disarmed, and with it armed and only recording, play a level with Click Between Frames on. It plays as it does without the lab installed: the lab's hooks only watch.
+- **Playback attempts**: every attempt of a sweep has `playback` in `attempts.jsonl`, also one whose first input the lab applied inside the first step.
+
 ### Arming
 
 - Engram Lab loads without an error in Geode's mod list. Without Engram installed, Geode reports the missing dependency and the lab does not load.
@@ -180,8 +229,8 @@ These checks need Engram Lab installed, a tracked level, practice mode, and **Cl
 - **One call a step**: arm the lab, record a run with one click, and sweep every click. In `clicks.jsonl`, compare the `step` of a click moved one step later with the `step` of the same click in the recorded run. A difference of one unit of the game's step counter for each step moved confirms that `processCommands` runs once for each step. Note the result in [The lab](lab.md#steps).
 - **Verification passes**: on a level without random triggers, record a run of a few seconds with several clicks from a checkpoint and sweep every click. The label reads **Lab playing back** in red with **Checking that the run repeats**, the level plays itself twice exactly as you played it, and the sweeps start. Note whether two or three unchanged replays ran: three means that the game applies inputs after `processCommands`, and the page says which.
 - The same from a start position in practice mode, from a vanilla practice checkpoint, and from a Practice Checkpoint Permanence checkpoint, also one loaded in a later session and one PCP marks as degraded. For each, note in [The lab](lab.md#verification) whether the run repeats.
-- **A run that cannot repeat**: with **Click Between Steps** on, or with Click Between Frames installed, record and start a sweep. The lab stops after the unchanged replays, pauses the game, and its panel says that the run did not replay the same way twice.
-- **A level with a random trigger** in the recorded part: the lab stops the same way.
+- **A run that cannot repeat**: on a level with a random trigger in the recorded part, record and start a sweep. The lab stops after the unchanged replays, pauses the game, and its panel says that the run did not replay the same way twice.
+- **Click Between Steps on**: **Arm** shows a notice that names the option, and the lab stays disarmed.
 - **A button held at the respawn**: hold the jump button through the respawn, play on, pause and start a sweep. The panel says that a button was already down when the run began.
 - **An untracked level**: the panel says that Engram's click log does not match the recorded run.
 - **Armed in the middle of an attempt, or after a death**: starting a sweep says that no run is recorded yet.

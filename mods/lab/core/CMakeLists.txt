@@ -31,6 +31,7 @@ endif()
 if(ENGRAM_BUILD_TESTS)
     add_executable(lab_core_tests
         tests/compare_test.cpp
+        tests/insteps_test.cpp
         tests/main.cpp
         tests/recording_test.cpp
         tests/rhythm_test.cpp

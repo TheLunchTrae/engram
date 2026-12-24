@@ -228,6 +228,7 @@ TEST_CASE("lab timings survive a save and a reload") {
         CHECK(store.timings().empty());
         LabTiming found = timing(false, 105, 101.5, 1766473200123);
         found.kind = {false, 2, 2};
+        found.grain = 0.125;
         found.clicks = 3;
         REQUIRE(store.add(found));
         REQUIRE(store.save());
@@ -241,6 +242,7 @@ TEST_CASE("lab timings survive a save and a reload") {
     CHECK(read.x == 101.5);
     CHECK(read.lowX == 99.5);
     CHECK(read.highX == 103.5);
+    CHECK(read.grain == 0.125);
     CHECK(read.clicks == 3);
     CHECK(read.timeMs == 1766473200123);
 }
@@ -268,11 +270,18 @@ TEST_CASE("a lab timing that is not a usable window is not kept") {
 
     LabTiming crowded = timing(true, 105, 101, 1);
     crowded.clicks = 1001;
+    // A window is known to a step or finer, never to nothing.
+    LabTiming exact = timing(true, 105, 101, 1);
+    exact.grain = 0;
+    LabTiming coarse = timing(true, 105, 101, 1);
+    coarse.grain = 1.5;
 
     CHECK_FALSE(store.add(broken));
     CHECK_FALSE(store.add(inverted));
     // What a reload would drop is not saved either.
     CHECK_FALSE(store.add(crowded));
+    CHECK_FALSE(store.add(exact));
+    CHECK_FALSE(store.add(coarse));
     CHECK(store.timings().empty());
 }
 
@@ -293,7 +302,8 @@ TEST_CASE("a lab timings file keeps the entries it understands") {
     const auto path = scratchFile("partial");
     std::filesystem::create_directories(path.parent_path());
     std::ofstream(path) << R"({"v":1,"timings":[{"push":true,"button":9},)"
-        R"({"push":true,"button":1,"player":1,"baseline_x":105,"x":101,"low_x":99,"high_x":103,"clicks":1,"time_ms":7}]})";
+        R"({"push":true,"button":1,"player":1,"baseline_x":105,"x":101,"low_x":99,"high_x":103,"grain":1,)"
+        R"("clicks":1,"time_ms":7}]})";
 
     const LabNotes store = LabNotes::load(path);
 
@@ -310,10 +320,13 @@ TEST_CASE("a reload keeps a lab timing only when it is one that could have been 
         return LabNotes::load(path).timings().size();
     };
 
-    CHECK(kept("most-clicks", R"("low_x":99,"high_x":103,"clicks":1000)") == 1);
-    CHECK(kept("too-many-clicks", R"("low_x":99,"high_x":103,"clicks":1001)") == 0);
+    CHECK(kept("most-clicks", R"("low_x":99,"high_x":103,"grain":1,"clicks":1000)") == 1);
+    CHECK(kept("too-many-clicks", R"("low_x":99,"high_x":103,"grain":1,"clicks":1001)") == 0);
     // A window the wrong way round.
-    CHECK(kept("inverted", R"("low_x":103,"high_x":99,"clicks":1)") == 0);
+    CHECK(kept("inverted", R"("low_x":103,"high_x":99,"grain":1,"clicks":1)") == 0);
+    CHECK(kept("eighth-of-a-step", R"("low_x":99,"high_x":103,"grain":0.125,"clicks":1)") == 1);
+    CHECK(kept("no-grain", R"("low_x":99,"high_x":103,"clicks":1)") == 0);
+    CHECK(kept("more-than-a-step", R"("low_x":99,"high_x":103,"grain":2,"clicks":1)") == 0);
 }
 
 TEST_CASE("cue tags survive a save and a reload beside the timings") {

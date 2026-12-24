@@ -265,18 +265,39 @@ The lab is not installed with Engram. Open the installer with the **E** button o
 
 ### Measure a click
 
-1. Turn off **Click Between Steps** in the game's options, and mods that change when inputs are applied, such as Click Between Frames. The lab plays inputs back on the game's own steps and refuses a run it cannot repeat exactly.
+1. Turn off **Click Between Steps** in the game's options. The lab refuses a run it cannot repeat exactly, and it does not arm while that option is on. Click Between Frames can stay on: see [With Click Between Frames](#with-click-between-frames).
 2. In practice mode, pause and select the pink **L** button, then **Arm**. You can also set a key for this in the lab's settings. While the lab is armed, **Lab armed** shows at the top of the screen.
 3. Respawn at your checkpoint and play the part you want to test without dying. Do not place checkpoints on the way, and stop before the end of the level.
 4. A little after the part, pause, open the lab again and choose what to measure:
    - **Sweep flagged clicks** takes the chains and killer clicks that Engram has found in the part you played.
    - **Sweep every click** takes each press and release of your run in turn.
 5. The game resumes and plays your run back by itself. First it repeats the run unchanged, twice, to check that the level replays the same way. Then it tries the clicks at other timings. The label at the top says how far it is.
-6. When it is done, the game pauses. Select **L** again: the lab's panel lists each click with its **window**: how many steps early and late the click still works, and the timing with the most room on both sides.
+6. When it is done, the game pauses. Select **L** again: the lab's panel lists each click with its **window**: how far early and late the click still works, and the timing with the most room on both sides.
 
 Replays run at the game's normal speed, so a long part or a wide window takes a while. To stop early, pause and select **Stop**, or just click while a replay is running: the lab hands the level back to you.
 
-A **step** is the game's own time unit, 240 to the second at normal speed. Clicks of a chain are moved together, and the lab reports the timings that leave every click of the chain the most room at once.
+A **step** is the game's own time unit, 240 to the second at normal speed, a little over 4 milliseconds. Without Click Between Frames the game applies every click on a step, so the lab moves clicks by whole steps and shows windows in steps. Clicks of a chain are moved together, and the lab reports the timings that leave every click of the chain the most room at once.
+
+### With Click Between Frames
+
+Click Between Frames lets a click land anywhere inside a step, and the lab works with it. It records where inside its step each of your clicks landed and plays it back at exactly that point. A sweep first moves a click by whole steps. Then it moves the click by parts of a step around each end of its window, to find where the window ends to about half a millisecond. Such a window is shown in milliseconds, as in **3.1 ms early to 1.0 ms late**, and takes a few replays more.
+
+The lab follows Click Between Frames' own settings:
+
+| Setting of Click Between Frames | The lab |
+| --- | --- |
+| Its normal mode | Measures windows finer than a step. |
+| **Click on Steps** | Works as without the mod, in whole steps. |
+| **Disable CBF** | Works as without the mod, in whole steps. |
+| **Enable Physics Bypass** | Does not arm, and tells you to turn the setting off. With it a run does not repeat. |
+
+Some things stay in whole steps with Click Between Frames on:
+
+- A click in the first frame after a respawn or after you resume from a pause. Click Between Frames itself applies those on a step.
+- An end of a window that no death marks, because the window reaches as far as the lab looked.
+- What Engram's own click statistics know about a click. Only the lab's sweep measures finer.
+
+If the lab says that your run did not replay the same way twice, record it again. If that keeps happening, turn on **Click on Steps** in Click Between Frames' settings, and the lab measures in whole steps.
 
 Engram's cue helper uses the lab's timings from then on: its line and tick move to the timing the lab recommends.
 

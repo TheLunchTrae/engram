@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 
 namespace engram::lab {
@@ -111,13 +112,19 @@ std::string stateText(const Progress& progress) {
     return "";
 }
 
-std::string_view noticeText(Notice notice) {
+std::string_view noticeText(Notice notice, Timing timing) {
     switch (notice) {
         case Notice::None: return "";
         case Notice::Done: return "The sweeps are finished.";
         case Notice::NotReproduced:
-            return "The run did not replay the same way twice, so nothing was swept. Turn off Click Between "
-                   "Steps and mods that change input timing, such as Click Between Frames, and record again.";
+            if (timing == Timing::InSteps) {
+                return "The run did not replay the same way twice with its inputs inside steps, so nothing was "
+                       "swept. Record again. If it happens again, turn on Click on Steps in Click Between "
+                       "Frames' settings: the lab then replays inputs on whole steps.";
+            }
+            return "The run did not replay the same way twice, so nothing was swept. A level with random "
+                   "triggers does not repeat, and neither does a run under a mod that changes physics or "
+                   "input timing.";
         case Notice::WrongStart:
             return "A replay did not respawn where the recording began, so the lab stopped. Keep the same "
                    "checkpoint while the lab plays, and turn off automatic checkpoints.";
@@ -149,13 +156,38 @@ std::string_view refusalText(Refusal refusal) {
         case Refusal::NothingFlagged:
             return "Engram flags no click in the recorded run. Sweep every click, or record a run through a "
                    "section with killer clicks.";
+        case Refusal::PhysicsBypass:
+            return "Click Between Frames' physics bypass changes how many steps a frame has, so a run does "
+                   "not repeat. Turn off Enable Physics Bypass in Click Between Frames' settings.";
+        case Refusal::ClickBetweenSteps:
+            return "The lab cannot repeat a run made with the game's Click Between Steps. Turn it off in the "
+                   "game's options and restart the level. Click Between Frames works with the lab.";
+        case Refusal::NoStepHooks:
+            return "The lab could not set up its hooks for Click Between Frames. Turn on Click on Steps in "
+                   "Click Between Frames' settings, or disable it, and see the log.";
+        case Refusal::TimingChanged:
+            return "An input of this run landed inside a step, and inputs land on whole steps now. Respawn "
+                   "and record again.";
     }
     return "";
 }
 
-std::string shiftText(int steps) {
-    if (steps == 0) return "as recorded";
-    return count(std::abs(steps), "step", "steps") + (steps < 0 ? " early" : " late");
+std::string_view settingText(Refusal refusal) {
+    switch (refusal) {
+        case Refusal::PhysicsBypass: return "Turn off Enable Physics Bypass in Click Between Frames";
+        case Refusal::ClickBetweenSteps: return "Turn off Click Between Steps in the game's options";
+        case Refusal::NoStepHooks: return "Turn on Click on Steps in Click Between Frames";
+        default: return "";
+    }
+}
+
+std::string shiftText(int units, int unitsInStep) {
+    if (units == 0) return "as recorded";
+    const char* way = units < 0 ? " early" : " late";
+    if (unitsInStep <= 1) return count(std::abs(units), "step", "steps") + way;
+    char buffer[32];
+    std::snprintf(buffer, sizeof(buffer), "%.1f ms", std::abs(units) * 1000.0 / (kStepsPerSecond * unitsInStep));
+    return buffer + std::string(way);
 }
 
 std::vector<FindingText> describe(const Recording& recording, const Finding& finding) {
@@ -168,14 +200,25 @@ std::vector<FindingText> describe(const Recording& recording, const Finding& fin
 
         FindingText text;
         text.title = clickName(click.kind) + " at " + formatPct(click.pct) + ": ";
+        const auto shift = [&](int units) { return shiftText(units, result.unitsInStep); };
         if (window.low == window.high) {
-            text.title += "only " + shiftText(window.low);
+            text.title += "only " + shift(window.low);
         } else {
-            text.title += shiftText(window.low) + (window.lowOpen ? " or more" : "") + " to "
-                + shiftText(window.high) + (window.highOpen ? " or more" : "") + ", best " + shiftText(window.best);
+            text.title += shift(window.low) + (window.lowOpen ? " or more" : "") + " to " + shift(window.high)
+                + (window.highOpen ? " or more" : "") + ", best " + shift(window.best);
         }
 
-        text.detail = "Window " + formatSpan(std::abs(window.highX - window.lowX), click.speed) + ".";
+        // A window known to less than a step is worth a tenth of a
+        // millisecond.
+        const double width = std::abs(window.highX - window.lowX);
+        const auto ms = toMs(width, click.speed);
+        if (window.fine && ms) {
+            char buffer[32];
+            std::snprintf(buffer, sizeof(buffer), "%.1f ms", *ms);
+            text.detail = "Window " + std::string(buffer) + ".";
+        } else {
+            text.detail = "Window " + formatSpan(width, click.speed) + ".";
+        }
         if (result.clicks.size() > 1) {
             text.detail += " Moved with " + count(static_cast<int>(result.clicks.size()) - 1, "other click", "other clicks")
                 + ", all good within " + count(result.margin, "step", "steps") + ".";

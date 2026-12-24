@@ -25,6 +25,10 @@ struct LabTiming {
     double x = 0;
     double lowX = 0;
     double highX = 0;
+    // How far apart in time the lab's shifts at the window's ends were, in
+    // steps: the window is known to no finer than this. 1 for a click the
+    // lab moves by whole steps.
+    double grain = 1;
     // How many clicks the lab moved together to find it: 1 for a click on
     // its own.
     int clicks = 1;
@@ -81,8 +85,8 @@ public:
     // Takes the place of an earlier timing for the same click: one of the
     // same kind whose baseline is nearer than two clicks of one kind can be.
     // False for a timing that a reload would not keep: a value that is not a
-    // number, a window the wrong way round, a button, player or number of
-    // clicks that cannot be.
+    // number, a window the wrong way round, a grain outside a step, a
+    // button, player or number of clicks that cannot be.
     bool add(const LabTiming& timing);
     // Tags click number `click` of a pattern's `clicks`, with its place and
     // its surviving range, in place of every tag that is for it: afterwards

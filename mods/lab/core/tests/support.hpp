@@ -4,6 +4,7 @@
 
 #include <engram/patterns.hpp>
 
+#include <algorithm>
 #include <cstddef>
 #include <functional>
 #include <span>
@@ -20,15 +21,29 @@ inline ClickKind release(int player = 1) {
     return {false, 1, player};
 }
 
+// An input inside a step, which the update was split around: `before` of
+// the step passed between the input before it in the step, or the step's
+// start, and this one, and `after` of it followed when it is the step's
+// last.
+inline Input inside(const ClickKind& kind, int step, double before, double after = 0) {
+    return {kind, step, Place::InStep, true, before, after};
+}
+
 // A recording `steps` long in which x advances one unit a step and every
-// input is logged at the x of its step.
+// input is logged at the x it was applied at. One with an input inside a
+// step has its inputs inside steps.
 inline Recording recordingOf(std::vector<Input> inputs, int steps) {
     Recording recording;
     for (int step = 0; step <= steps; ++step) recording.frames.push_back({static_cast<float>(step), 0, 0, 0});
-    for (const Input& input : inputs) {
+    double passed = 0;
+    for (std::size_t i = 0; i < inputs.size(); ++i) {
+        const Input& input = inputs[i];
+        const bool follows = i > 0 && inputs[i - 1].place == Place::InStep && inputs[i - 1].step == input.step;
+        passed = input.place == Place::InStep ? (follows ? passed : 0) + input.before : 0;
+        if (input.place == Place::InStep) recording.timing = Timing::InSteps;
         Click click;
         click.kind = input.kind;
-        click.x = input.step;
+        click.x = input.step + passed;
         click.pct = input.step;
         click.speed = 240;
         recording.clicks.push_back(click);
@@ -45,7 +60,7 @@ inline void runSweep(Sweep& sweep, const Recording& recording, const std::functi
         std::vector<double> xs;
         for (std::size_t i = 0; i < sweep.target().clicks.size(); ++i) {
             const auto input = static_cast<std::size_t>(sweep.target().clicks[i]);
-            xs.push_back(recording.clicks[input].x + (*shifts)[i]);
+            xs.push_back(recording.clicks[input].x + static_cast<double>((*shifts)[i]) / recording.unitsInStep());
         }
         sweep.report(passes(*shifts) ? RunOutcome::Passed : RunOutcome::Died, xs);
     }
@@ -56,9 +71,12 @@ inline void runSweep(Sweep& sweep, const Recording& recording, const std::functi
 // player whose y is outside it.
 struct Gate {
     int x = 0;
-    int low = 0;
-    int high = 0;
+    double low = 0;
+    double high = 0;
 };
+
+// What the game moves a player by in one step's update.
+inline constexpr float kWholeUpdate = 0.25f;
 
 // The game around a session, doing what the mod layer does: it reports
 // respawns, steps, deaths and the player's inputs, applies the inputs the
@@ -82,9 +100,25 @@ struct Bench {
     // The game runs this many steps between two looks at the session's
     // requests, as it does at a low frame rate.
     int stepsPerFrame = 1;
+    // How the player's inputs reach the game, as the mod layer reads it.
+    Timing timing = Timing::OnSteps;
+    // The game updates the players before a step's hook instead of after
+    // it.
+    bool updateFirst = false;
+    // The player buffers inputs: Click Between Frames applies an input
+    // inside a step before one whole update instead of splitting it.
+    bool buffering = false;
+    // The game leaves out the player's update in this step of a replay.
+    int stallAt = -1;
 
     int x = 0;
-    int y = 0;
+    float y = 0;
+    // How much of the update in progress has moved the player.
+    double passed = 0;
+    // Every part the player was moved by, in order, in the attempt in
+    // progress and in each finished one.
+    std::vector<float> parts;
+    std::vector<std::vector<float>> allParts;
     bool down = false;
     bool dead = false;
     int steps = 0;
@@ -103,12 +137,12 @@ struct Bench {
     ClickTrack track;
     std::vector<ClickTrack> tracks;
 
-    Frame frame() const { return {static_cast<float>(x), static_cast<float>(y), 0, 0}; }
+    Frame frame() const { return {static_cast<float>(x), y, 0, 0}; }
 
     void apply(const ClickKind& kind) {
         Click click;
         click.kind = kind;
-        click.x = x;
+        click.x = x + passed;
         click.pct = x;
         click.speed = 240;
         track.clicks.push_back(click);
@@ -121,8 +155,8 @@ struct Bench {
         this->apply(kind);
     }
 
-    void applyAll(std::span<const Input> inputs) {
-        for (const Input& input : inputs) this->inject(input.kind);
+    void applyAll(std::span<const Planned> inputs) {
+        for (const Planned& input : inputs) this->inject(input.kind);
     }
 
     void letGo() {
@@ -154,8 +188,12 @@ struct Bench {
     }
 
     void respawn() {
-        if (attempts > 0) tracks.push_back(track);
+        if (attempts > 0) {
+            tracks.push_back(track);
+            allParts.push_back(parts);
+        }
         track = {};
+        parts.clear();
         x = spawnX;
         y = 0;
         down = false;
@@ -168,24 +206,62 @@ struct Bench {
         if (session.playing()) ++playbackAttempts;
     }
 
-    void step(const std::vector<ClickKind>& inputs = {}) {
-        if (duringReplay && session.playing()) duringReplay(*this, steps);
-        if (!lateInputs) {
-            for (const ClickKind& kind : inputs) this->own(kind);
-        }
-        if (session.takeMark()) marked = true;
-        this->applyAll(session.beforeStep());
-        this->settle();
-        this->applyAll(session.afterStep(this->frame()));
-        this->settle();
-        if (lateInputs) {
-            for (const ClickKind& kind : inputs) this->own(kind);
-        }
+    // Moves the player by a part of a step's update.
+    void move(float by) {
+        parts.push_back(by);
+        passed += by / kWholeUpdate;
+        y = down ? y + by / kWholeUpdate : std::max(0.0f, y - by / kWholeUpdate);
+    }
 
-        ++steps;
+    // The game's update of the player in one step, with the inputs the
+    // player makes inside it. It does what the game, Click Between Frames
+    // and the lab's hooks around the update do between them.
+    void update(const std::vector<Input>& own) {
+        if (session.takeMark()) marked = true;
+        session.updateBegan(kWholeUpdate);
+        passed = 0;
+        if (!own.empty() && !buffering) {
+            // Click Between Frames splits the update around the inputs.
+            const auto part = [&](double share) {
+                const float by = partOf(kWholeUpdate, share);
+                session.updating(1, by);
+                this->move(by);
+            };
+            for (const Input& input : own) {
+                part(input.before);
+                this->own(input.kind);
+            }
+            part(own.back().after);
+        } else {
+            for (const Input& input : own) this->own(input.kind);
+            // The update arrives whole, and the lab splits it for a replay's
+            // inputs unless the player buffers them.
+            const std::span<const Planned> mine = session.updating(1, kWholeUpdate);
+            if (mine.empty() || buffering) {
+                for (const Planned& input : mine) this->inject(input.kind);
+                this->move(kWholeUpdate);
+            } else {
+                for (const Planned& input : mine) {
+                    this->move(partOf(kWholeUpdate, input.before));
+                    this->inject(input.kind);
+                }
+                this->move(partOf(kWholeUpdate, mine.back().after));
+            }
+        }
+        session.updateEnded();
+        passed = 0;
+    }
+
+    // What the game does to the player between two steps' hooks.
+    void work(const std::vector<Input>& inputs) {
         if (dead) return;
+        if (session.playing() && steps == stallAt + (updateFirst ? 0 : 1)) return;
+        std::vector<Input> own;
+        for (const Input& input : inputs) {
+            if (input.place == Place::InStep) own.push_back(input);
+        }
+        this->update(own);
         ++x;
-        y = down ? y + 1 : (y > 0 ? y - 1 : 0);
         for (const Gate& gate : gates) {
             if (gate.x == x && (y < gate.low || y > gate.high)) {
                 this->die();
@@ -194,17 +270,46 @@ struct Bench {
         }
     }
 
-    // The player's own run from a respawn: `script` gives the step each
-    // input is made in.
+    // One step, with the inputs the player makes in it: between steps, or
+    // inside the step's update.
+    void step(const std::vector<Input>& inputs = {}) {
+        if (duringReplay && session.playing()) duringReplay(*this, steps);
+        if (updateFirst) this->work(inputs);
+        const auto onStep = [&] {
+            for (const Input& input : inputs) {
+                if (input.place == Place::OnStep) this->own(input.kind);
+            }
+        };
+        if (!lateInputs) onStep();
+        if (session.takeMark()) marked = true;
+        this->applyAll(session.beforeStep());
+        this->settle();
+        this->applyAll(session.afterStep(this->frame()));
+        this->settle();
+        if (lateInputs) onStep();
+
+        ++steps;
+        if (!updateFirst) this->work(inputs);
+    }
+
+    // The player's own run from a respawn: `script` gives the count of
+    // steps each input is made at.
     void play(const std::vector<Input>& script, int length) {
         this->respawn();
         for (int at = 0; at < length; ++at) {
-            std::vector<ClickKind> inputs;
+            std::vector<Input> inputs;
             for (const Input& input : script) {
-                if (input.step == at) inputs.push_back(input.kind);
+                // The update at a count of steps follows the step that
+                // reached it.
+                const int made = input.place == Place::InStep && !updateFirst ? input.step - 1 : input.step;
+                if (made == at) inputs.push_back(input);
             }
             this->step(inputs);
         }
+    }
+
+    Refusal start(Scope scope = Scope::Every, const Limits& limits = {}, const ClickAnalysis& analysis = {}) {
+        return session.start(track, analysis, scope, limits, timing);
     }
 
     // One frame of the game: it carries out the session's requests, then

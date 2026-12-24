@@ -27,7 +27,7 @@
 		"sweep-radius": {
 			"type": "int",
 			"name": "Steps to try for one click",
-			"description": "How far the lab moves a click on its own, in steps each way. A window wider than this is reported as open.",
+			"description": "How far the lab moves a click on its own, in steps each way. A window wider than this is reported as open. With Click Between Frames, finding where inside a step a window ends takes up to 7 replays more.",
 			"default": 12,
 			"min": 1,
 			"max": 48
@@ -35,7 +35,7 @@
 		"joint-radius": {
 			"type": "int",
 			"name": "Steps to try for chained clicks",
-			"description": "How far the lab moves each click of a chain, in steps each way. Two clicks at 4 steps can take up to 80 replays and three up to 728.",
+			"description": "How far the lab moves each click of a chain, in steps each way. Two clicks at 4 steps can take up to 80 replays and three up to 728. With Click Between Frames, each click takes up to 6 more.",
 			"default": 4,
 			"min": 1,
 			"max": 8

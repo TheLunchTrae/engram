@@ -7,3 +7,4 @@
 - Armed from the pause menu or a key, in practice mode only, with an in-level indicator.
 - Compares the click patterns you have passed a section with and recommends the one that is easiest for you to hit consistently, from each click's room against your spread, the number of clicks, the presses a second, and your pass rates at the same amount of practice.
 - Cue tags: say whether you time a click by something you see or hear, which counts while the lab has few of your timings.
+- Works with Click Between Frames: records where inside its step each click landed, replays it there, and measures windows to an eighth of a step, about half a millisecond. It follows Click Between Frames' Click on Steps and Disable CBF, and does not arm with its physics bypass or the game's Click Between Steps on.
