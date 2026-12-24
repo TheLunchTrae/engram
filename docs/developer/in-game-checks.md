@@ -24,7 +24,7 @@ Each line names the checks of another section. They are in order: a failure near
 
 1. **The mods load.** [Loading](#loading), the first check of [Arming](#arming), and the first two of [Loading and the button](#loading-and-the-button). A mod that does not load is named in Geode's mod list, and the log says why.
 2. **Nothing shows outside practice mode.** [Nothing changes the game](#nothing-changes-the-game) and the lab's [Normal mode](#normal-mode). Every gate on practice mode reads `m_isPracticeMode`, whose place in the play layer is taken from the bindings.
-3. **Attempts are recorded.** In [Recording](#recording): normal mode from 0, a completion, a start position, a vanilla practice checkpoint, and a restart. The `mode` values show that the hooks on `PlayLayer` run and that `m_isPracticeMode` and `m_isTestMode` are read from the right places.
+3. **Attempts are recorded.** In [Recording](#recording): normal mode from 0, a completion, a start position, a vanilla practice checkpoint, a restart, and leaving the level. The `mode` values show that the hooks on `PlayLayer` run and that `m_isPracticeMode` and `m_isTestMode` are read from the right places. Leaving the level shows whether the hook on `onQuit` runs.
 4. **Clicks are logged.** In [Click log](#click-log): every input is there, the timestamp, the step, the position and the x speed. `time_ms` shows whether the hook on `processQueuedButtons` runs and whether the game's inputs carry Geode's input clock on a Mac.
 5. **Clean play is not flagged.** The first check of [Flags](#flags), also on a display that refreshes at 120 Hz.
 6. **The lab arms in practice mode only.** [Arming](#arming), with a key set for **Arm or disarm the lab**.

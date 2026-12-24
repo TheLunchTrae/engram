@@ -14,7 +14,6 @@
 # refuses builds that differ in anything else, mod.json included: what a
 # package says of itself is then the same on every platform.
 set -euo pipefail
-shopt -s nullglob
 
 builds=$1
 mkdir -p "$2"
@@ -60,6 +59,9 @@ for manifest in mods/*/mod.json; do
     "$lipo" -create "$work/$id/binary/macm1/$id.dylib" "$work/$id/binary/macintel/$id.dylib" \
         -output "$work/$id/$id.dylib"
     "$lipo" "$work/$id/$id.dylib" -verify_arch arm64 x86_64
+    # The package records the binary's time. With the time of a build's binary,
+    # the same builds make the same package, byte for byte.
+    touch -r "$work/$id/binary/macm1/$id.dylib" "$work/$id/$id.dylib"
 
     # The Windows package with the Mac binary added. zip compresses the way
     # the package is compressed already, which every reader of a package in

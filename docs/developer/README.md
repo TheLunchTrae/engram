@@ -108,7 +108,7 @@ Run the `Build` workflow by hand on any branch: on GitHub, select **Actions** > 
 
 1. In a pull request, set `version` in the mod's `mod.json` and add a section for it at the top of the mod's `changelog.md`, under a heading that is `# ` and the version exactly as `mod.json` has it. When the version needs something new of another mod here, raise the requirement on that mod under `dependencies` too. Merge the pull request.
 2. Check that the `Tests` run that the merge started on `main` passed. The `Build` workflow does not run the core tests.
-3. Make a test build on `main`, install it, and make the [in-game checks](in-game-checks.md) with it. CI cannot make them.
+3. Make a test build on `main`, install it, and make the [in-game checks](in-game-checks.md) with it. CI cannot make them, and a pass on one platform does not cover the other.
 4. Run the `Build` workflow on `main` the same way, with the mod chosen under **Mod to release** and **Tag this commit with the mod's version and publish a release** selected, or use `gh workflow run build.yml --ref main -f mod=<mod> -f release=true`.
 
 The run takes the commit at the tip of `main`, so check first that it is still the one tested. It builds the packages again at the versions in the repository, tags the commit `<mod>-<version>`, and publishes a GitHub release named for the mod, with the mod's package and the version's changelog section. Under that text it writes what the package requires of the other mods here, read from the package's own `mod.json`.
