@@ -120,6 +120,34 @@ jobs:
         id: deployment
         if: steps.newest.outputs.publish == 'true'
 
+  # A one-off question: what GitHub's attestation API answers without a
+  # sign-in, for a public repository. It leaves with its answer.
+  probe:
+    name: Attestation probe
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Ask without a sign-in
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/gh.tgz" "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_linux_amd64.tar.gz"
+          digest=$(sha256sum "$RUNNER_TEMP/gh.tgz" | cut -d' ' -f1)
+          for asked in "$digest" "$(printf '0%.0s' {1..64})"; do
+            echo "== sha256:$asked"
+            code=$(curl -sS -o "$RUNNER_TEMP/answer.json" -D "$RUNNER_TEMP/headers.txt" -w '%{http_code}' \
+              "https://api.github.com/repos/cli/cli/attestations/sha256:$asked")
+            echo "status $code"
+            grep -i '^x-ratelimit-\(limit\|remaining\)\|^content-type' "$RUNNER_TEMP/headers.txt" || true
+            head -c 300 "$RUNNER_TEMP/answer.json"; echo
+            jq -c '{top: keys, count: (.attestations | length)}' "$RUNNER_TEMP/answer.json" || true
+            jq -c '.attestations[0] | {entry: keys, bundle: (.bundle | keys), media: .bundle.mediaType,
+              envelope: (.bundle.dsseEnvelope | keys), payloadType: .bundle.dsseEnvelope.payloadType}' "$RUNNER_TEMP/answer.json" || true
+            jq -c '.attestations[] | .bundle.dsseEnvelope.payload | @base64d | fromjson
+              | {type: ._type, predicateType, subject, workflow: .predicate.buildDefinition.externalParameters.workflow}' \
+              "$RUNNER_TEMP/answer.json" || true
+          done
+
   release:
     name: Release
     if: github.event_name == 'workflow_dispatch' && inputs.release
