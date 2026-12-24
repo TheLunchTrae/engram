@@ -36,14 +36,14 @@ These hold for every change.
 - Practice Checkpoint Permanence is GPL-3.0, and Death Tracker, gd-click-trainer, SYNC and Frameing have no license: read them, copy nothing. Blitzkrieg, blitztrainer and Click Between Frames are MIT: keep `THIRD_PARTY_NOTICES.md` current when reusing from them. Code derived from Click Between Frames is in `mods/lab/src/hooks/PlayerObject.cpp`, under its notice.
 - The attempt log and the click log are append-only and versioned. A format change updates `docs/developer/formats.md` in the same change.
 - Engram requires the installer as a Geode dependency, and the lab requires Engram. Geode keeps a mod from loading without what it requires: no mod here has code that looks for another mod and does nothing without it.
-- The installer goes online to GitHub, and only for this repository's releases. While betas are on, and only then, it also goes to the beta site, `https://engram.traejks.dev`, for the beta set. That address is in the code once, as `kBetaSite`. Betas are off until the player turns them on.
-- The installer installs a package only after the package matches the published SHA-256, which GitHub reports for a release and the beta site's list for a beta, and names the mod and version that were asked for. It shows nothing outside the main menu.
+- The installer goes online to GitHub, and only for this repository's releases and its build records. While betas are on, and only then, it also goes to the beta site, `https://engram.traejks.dev`, for the beta set. That address is in the code once, as `kBetaSite`. It asks GitHub for a build record only for a beta that it is installing. Betas are off until the player turns them on.
+- The installer installs a package only after the package matches the published SHA-256, which GitHub reports for a release and the beta site's list for a beta, and names the mod and version that were asked for. It installs a beta only when GitHub also has a build record of it: an attestation, held by this repository, of a file with that SHA-256. It shows nothing outside the main menu.
 - The installer installs a set whole or not at all, and only a set in which every requirement between the mods is met by the packages' own `mod.json`. It shows everything a set changes before it installs more than the one package the player pointed at, or any earlier version.
 - Geode disables and uninstalls mods, and the installer follows it: it never enables a mod, and never brings up by itself a mod that the player uninstalled.
 - The lab is not installed by default: the installer installs it only when the player asks for it in the list.
 - A mod is published as one package for Windows and macOS. The `Build` workflow merges the platforms' builds, and a beta set or a release never holds the package of one platform.
 - Every mod in `mods/` is in the installer's catalog and in the `mod` options of the `Build` workflow. A release of a mod has the tag `<directory>-<version>` and a version without a suffix. A `mod.json` never holds a beta version: the `Build` workflow stamps betas and commits nothing.
-- Only a push to `main` publishes the beta set, and only the `Build` workflow's publishing job has permission to write to GitHub Pages.
+- Only a push to `main` attests packages and publishes the beta set. Only the `Build` workflow's `Build records` job has permission to attest, and only its publishing job has permission to write to GitHub Pages.
 
 ## Commands
 

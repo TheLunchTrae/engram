@@ -425,6 +425,38 @@ TEST_CASE("a beta's package is downloaded from the path of the commit it was bui
     );
 }
 
+// A beta's checksum comes from the site that also holds the package, so the
+// repository's own record of the build is asked of GitHub. A release's
+// checksum is GitHub's already.
+TEST_CASE("the build record of a beta is asked of GitHub by the package's SHA-256, and a release has none to ask") {
+    const auto betas = parseBetas(betaList().dump(), kMods);
+    REQUIRE(betas.has_value());
+    const Package release = parse(Json::array({engramRelease()})).at(0);
+
+    CHECK(buildRecordUrl((*betas)[0]) == "https://api.github.com/repos/TheLunchTrae/engram/attestations/sha256:" + kHash);
+    CHECK_FALSE(buildRecordUrl(release).has_value());
+}
+
+TEST_CASE("GitHub's answer is a build record only when it lists an attestation") {
+    // An attestation as GitHub lists it.
+    const Json attestation = {{"repository_id", 1}, {"bundle_url", "https://example.com/bundle"}, {"initiator", "user"}};
+    const auto answer = [](Json attestations) { return Json{{"attestations", std::move(attestations)}}.dump(); };
+
+    CHECK_FALSE(buildRecordProblem(answer(Json::array({attestation}))).has_value());
+    CHECK(buildRecordProblem(answer(Json::array())) == "GitHub has no record of this build.");
+}
+
+TEST_CASE("an answer that is not a list of attestations is not a build record") {
+    const std::string unreadable = "GitHub's answer could not be read.";
+
+    // What GitHub sends when it refuses a request.
+    CHECK(buildRecordProblem(R"({"message": "Not Found", "status": "404"})") == unreadable);
+    CHECK(buildRecordProblem(R"({"attestations": {"bundle_url": ""}})") == unreadable);
+    CHECK(buildRecordProblem(R"({"attestations": [null]})") == unreadable);
+    CHECK(buildRecordProblem(R"([{"bundle_url": ""}])") == unreadable);
+    CHECK(buildRecordProblem("") == unreadable);
+}
+
 TEST_CASE("a download is the package only with its size and its SHA-256") {
     const Package release = parse(Json::array({engramRelease()})).at(0);
 

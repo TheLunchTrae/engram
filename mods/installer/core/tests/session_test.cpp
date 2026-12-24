@@ -84,11 +84,14 @@ bool requestOffer(Session& session, std::size_t mod) {
 }
 
 // Downloads the next package of the running set, with the requirements that
-// were published for it.
-void download(Session& session) {
+// were published for it, after GitHub's answer where the package needs a
+// build record. Returns the package's mod.
+std::size_t download(Session& session) {
     const auto next = session.startNext();
     REQUIRE(next.has_value());
+    if (buildRecordUrl(next->package)) session.finishBuildRecord(std::nullopt);
     session.finishDownload(std::nullopt, next->package.needs);
+    return next->mod;
 }
 
 // Downloads every package of the running set and puts the set in place.
@@ -335,6 +338,67 @@ TEST_CASE("a download that fails in the middle of a set installs none of it") {
         CHECK(base.installed == version("v1.1.0"));
         CHECK(app.installed == version("v1.1.0"));
     }
+}
+
+// A beta's checksum comes from the site that also holds the package, so
+// GitHub's build record is the one thing that says where it was built.
+TEST_CASE("a beta is downloaded only with its build record") {
+    Session session = trioOnReleases();
+    session.setBetas(true);
+    check(session, trioReleases(), trioBetas());
+    REQUIRE(requestOffer(session, kBase));
+    REQUIRE(session.startNext().has_value());
+    const auto& base = session.entries()[kBase];
+
+    SUBCASE("with it, the download counts") {
+        session.finishBuildRecord(std::nullopt);
+        CHECK(session.busy());
+        session.finishDownload(std::nullopt);
+        CHECK(session.readyToInstall());
+
+        // An answer that comes when nothing is downloading changes nothing.
+        session.finishBuildRecord("GitHub has no record of this build.");
+        CHECK(session.readyToInstall());
+    }
+    SUBCASE("without it, the download does not") {
+        session.finishDownload(std::nullopt);
+        CHECK_FALSE(session.busy());
+        CHECK(base.activity == Session::Activity::Failed);
+        CHECK(base.error == "GitHub has no record of this build.");
+        CHECK(base.installed == version("v1.0.0"));
+    }
+    SUBCASE("GitHub's answer that there is none ends the set") {
+        session.finishBuildRecord("GitHub has no record of this build.");
+        CHECK_FALSE(session.busy());
+        CHECK(base.activity == Session::Activity::Failed);
+        CHECK(base.error == "GitHub has no record of this build.");
+        CHECK_FALSE(session.startNext().has_value());
+    }
+    SUBCASE("a set that was withdrawn meanwhile ends with the answer") {
+        session.setInstalled(kBase, std::nullopt);
+        REQUIRE(session.withdrawn());
+        session.finishBuildRecord(std::nullopt);
+        CHECK_FALSE(session.busy());
+        CHECK(base.error == "It was uninstalled while it downloaded.");
+    }
+}
+
+TEST_CASE("the build record of one beta does not stand for the next one of its set") {
+    Session session = trioOnReleases();
+    session.setBetas(true);
+    check(session, trioReleases(), trioBetas());
+    REQUIRE(requestOffer(session, kApp));
+    REQUIRE(download(session) == kBase);
+    const auto app = session.startNext();
+    REQUIRE(app.has_value());
+    REQUIRE(app->mod == kApp);
+
+    session.finishDownload(std::nullopt, app->package.needs);
+
+    CHECK_FALSE(session.busy());
+    CHECK(session.entries()[kApp].error == "GitHub has no record of this build.");
+    CHECK(session.entries()[kBase].installed == version("v1.0.0"));
+    CHECK(session.entries()[kBase].error == "App v1.0.1-beta.57 could not be installed, so nothing was.");
 }
 
 TEST_CASE("a set that cannot be put in place installs nothing") {
@@ -1508,12 +1572,7 @@ TEST_CASE("a set with a beta in it is not started while betas are off") {
 TEST_CASE("the packages of a set come in the order to put them in place") {
     const auto order = [](Session& session) {
         Mods mods;
-        while (!session.readyToInstall()) {
-            const auto next = session.startNext();
-            REQUIRE(next.has_value());
-            mods.push_back(next->mod);
-            session.finishDownload(std::nullopt, next->package.needs);
-        }
+        while (!session.readyToInstall()) mods.push_back(download(session));
         return mods;
     };
 

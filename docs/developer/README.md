@@ -81,7 +81,7 @@ Two workflows run on every pull request and every push to `main`, one for each g
 
 A package is one file for every platform. It holds `<mod ID>.dll` for Windows and `<mod ID>.dylib` for macOS, with the code for Apple Silicon and for Intel in the one file, and Geode loads the binary named for its platform. [`merge-packages.sh`](../../.github/scripts/merge-packages.sh) makes it from the three builds, and refuses builds whose packages differ in anything but the binary. Betas and releases are made from these packages only.
 
-Every run of `build.yml` but a release stamps the mods with [beta versions](installer.md#beta-versions) before it builds, writes the beta site from the packages, and checks the site's list with the installer's own reader. A pull request therefore tests what a push to `main` publishes. Only a push to `main` publishes it: see [Betas](#betas).
+Every run of `build.yml` but a release stamps the mods with [beta versions](installer.md#beta-versions) before it builds, writes the beta site from the packages, and checks the site's list with the installer's own reader. A pull request therefore tests what a push to `main` publishes. Only a push to `main` attests and publishes it: see [Betas](#betas).
 
 The game runs in neither CI nor a Linux container, so nothing automated exercises the hooks or the UI. A change to either adds what a person must verify to [In-game checks](in-game-checks.md).
 
@@ -95,9 +95,9 @@ Each mod is released by itself and has its own tags, the mod's directory name an
 
 Every push to `main` publishes the mods built from that commit as the beta set, on GitHub Pages at the address in [The installer](installer.md#betas). It needs no step by hand, makes no release and no tag, and replaces the set before it.
 
-- The three `Mods for` jobs stamp the beta versions and build, one for each platform, and `Packages` merges what they built. `Beta set` writes the site and checks its list. `Publish betas` is the only job with permission to write to GitHub Pages, and it runs only for a push to `main`.
+- The three `Mods for` jobs stamp the beta versions and build, one for each platform, and `Packages` merges what they built. `Beta set` writes the site and checks its list. `Build records` attests the site's packages, which gives each the [build record](installer.md#build-records) the installer asks GitHub for, and is the only job with permission to attest. `Publish betas` is the only job with permission to write to GitHub Pages. Both run only for a push to `main`, and a set is published only after every package in its list has a build record.
 - Only the newest commit of `main` is published. `Publish betas` asks GitHub for the tip of `main` right before it publishes. A run that a later push overtook, or a job that is run again later, publishes nothing, so an older set never replaces a newer one.
-- Publishing needs settings of the repository on GitHub, which no file here sets: Pages with GitHub Actions as the source and the custom domain, and a `github-pages` environment that lets `main` deploy.
+- Publishing needs settings of the repository on GitHub, which no file here sets: Pages with GitHub Actions as the source and the custom domain, a `github-pages` environment that lets `main` deploy, and Actions settings that allow the actions the workflow uses, `actions/attest` among them.
 - To change the site's address, change the domain in the Pages settings, `kBetaSite` in the installer's core, and the address in the text a player reads: the installer's `mod.json` and `about.md`, and the docs. Installers that are out already keep asking the old address.
 
 ### Make a test build

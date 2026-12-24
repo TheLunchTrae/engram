@@ -76,6 +76,7 @@ The words this repository uses, in the code, the files the mods write and the do
 - **Release**: one published version of one mod: a GitHub release with the tag `<mod's directory>-<version>` and the mod's package. Its version has no suffix.
 - **Beta**: a build of a mod from the main branch, with a version such as `v0.2.1-beta.57`. It is never a release.
 - **Beta set**: the betas of every mod from one commit, published together on the **beta site**. The site holds one set at a time.
+- **Build record**: an attestation that the repository holds on GitHub for a package: a signed statement, made by the `Build` workflow, that a run of it built a file with the package's SHA-256. Every package of a beta set has one, and the installer installs a beta only when GitHub lists one for it.
 - **Installer**: the mod that installs the mods of this repository, from their releases or the beta set, and keeps their versions together. Engram requires it.
 - **Catalog**: the installer's list of the mods it looks after, itself included. A mod in it is **installed by default** when the game offers it by itself while it is missing.
 - **Requirement**: what one mod needs of another: at least a version, within the same major number. It is the dependency in the mod's `mod.json`, and Geode loads the mod only while it is met.

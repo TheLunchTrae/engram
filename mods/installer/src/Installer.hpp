@@ -85,7 +85,11 @@ private:
     // than the button said. Says why when there is no set.
     void propose(const Planned& planned);
     void start(const Plan& plan);
+    // Takes the next package of the running set. A beta is downloaded only
+    // once GitHub has answered with a build record of it.
     void startNextDownload();
+    void onBuildRecordRead(const Session::Download& download, const geode::utils::web::WebResponse& response);
+    void downloadPackage(const Session::Download& download);
     void onDownloaded(const Session::Download& download, const geode::utils::web::WebResponse& response);
     // Checks the downloaded package and writes it into the mods folder under
     // a name the game does not load. Returns what the package requires of the
@@ -103,6 +107,7 @@ private:
     Session m_session;
     geode::async::TaskHolder<geode::utils::web::WebResponse> m_checkTask;
     geode::async::TaskHolder<geode::utils::web::WebResponse> m_betaTask;
+    geode::async::TaskHolder<geode::utils::web::WebResponse> m_buildRecordTask;
     geode::async::TaskHolder<geode::utils::web::WebResponse> m_downloadTask;
     // The running download's request, kept to read its progress.
     std::optional<geode::utils::web::WebRequest> m_downloadRequest;

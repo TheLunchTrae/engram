@@ -10,4 +10,4 @@ Installs [Engram](https://github.com/TheLunchTrae/engram) and its add-ons from i
 
 Turn off **Check for updates when the game starts** in the mod's settings to keep the installer from going online until you open it.
 
-Turn on **Install betas** to get the latest builds of the mods before they are released. Betas come from `engram.traejks.dev` and not from GitHub's releases, and the installer asks that site only while the setting is on. A beta is checked against a checksum from that same site, which catches a damaged download and not a site that someone has taken over. Turning it off offers the latest releases again.
+Turn on **Install betas** to get the latest builds of the mods before they are released. Betas come from `engram.traejks.dev` and not from GitHub's releases, and the installer asks that site only while the setting is on. A beta is checked against a checksum from that site, and is installed only when the Engram repository on GitHub has a record of building a file with that checksum. Turning it off offers the latest releases again.
