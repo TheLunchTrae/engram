@@ -15,7 +15,9 @@ included. It fails, and names each problem, when:
   heading that is not there, by a path or by the site's full address;
 - a page or a style sheet names a file on another site for the browser to
   load, a script written into a page names another site, or a page has what
-  makes the theme's script ask another site: see ASKS.
+  makes the theme's script ask another site: see ASKS;
+- a script of the guide asks for an element by an id that no page has, as
+  after the heading it fills in under is renamed.
 
 The addresses beta.json and beta/ are the beta set's. The Build workflow adds
 them to the site after this check, which follows no link to them.
@@ -57,6 +59,9 @@ ASKS = {
 SHEET = re.compile(r"""(?:url\(\s*|@import\s+)["']?((?:https?:)?//[^\s"')]+)""", re.IGNORECASE)
 # An address that names a site, in a script written into a page.
 NAMED = re.compile(r"""https?://[^\s"'<>)\\]+""", re.IGNORECASE)
+
+# The id of an element that a script of the guide asks a page for.
+WANTED = re.compile(r"""getElementById\(\s*["']([^"']+)["']\s*\)""")
 
 FOLLOWS, LOADS_IT, NAMES_IT = None, "loads", "has a script that names"
 
@@ -190,6 +195,11 @@ def site():
             heading = unquote(parts.fragment)
             if heading and target in built and heading not in built[target].ids:
                 problems.append(f"{where}: {address} leads to no heading of that page.")
+
+    for script in sorted(GUIDE.rglob("*.js")):
+        for wanted in WANTED.findall(script.read_text(encoding="utf-8")):
+            if not any(wanted in page.ids for page in built.values()):
+                problems.append(f"{script}: the script asks for the id {wanted}, which no page has.")
 
     for file in sorted(SITE.rglob("*.css")):
         for address in SHEET.findall(file.read_text(encoding="utf-8")):

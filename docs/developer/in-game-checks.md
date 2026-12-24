@@ -488,6 +488,7 @@ These are checked on GitHub, not in the game.
 
 - A push to `main` starts a `Build` run whose **Build records** and **Publish the site** jobs succeed. The beta site's list then names that push's commit, and the run's summary links the attestation of its packages.
 - After that run, `https://engram.traejks.dev` shows the user guide's home page, the navigation leads to every page, and the search finds a word from a page. An address the site does not have, such as `https://engram.traejks.dev/nothing`, shows the guide's page for a page that is not found. `https://engram.traejks.dev/beta.json` shows the beta set's list.
+- The guide's **Beta builds** page shows that list as a table: a row for each mod with its version and size, and above it the commit of the push. It does so when the page is opened by its address and when it is reached from another page of the guide. A package's link in the table downloads the package.
 - `https://api.github.com/repos/TheLunchTrae/engram/attestations/sha256:<sha256>` in a browser, with a `sha256` from the beta site's list in place of `<sha256>`, shows a list with an attestation.
 - A pull request's `Build` run has the **User guide** and **Site** jobs and skips **Build records** and **Publish the site**. The site is unchanged, and nothing is attested. A `Build` run started by hand, without a release, does the same.
 - A pull request that links, in a page of `docs/user/`, to a page that is not there fails the **User guide** job. So does one that adds a page without adding it to `nav` in `docs/zensical.toml`.

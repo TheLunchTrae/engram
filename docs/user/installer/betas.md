@@ -2,7 +2,7 @@
 
 A beta is the newest state of the mods, built each time their code changes. It has what the next release will have, earlier and untried.
 
-Betas are off unless you turn them on.
+Betas are off unless you turn them on. [Beta builds](beta-builds.md) lists the betas that are on the site now.
 
 ## Turn betas on
 

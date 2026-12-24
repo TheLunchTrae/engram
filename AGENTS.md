@@ -43,7 +43,7 @@ These hold for every change.
 - The lab is not installed by default: the installer installs it only when the player asks for it in the list.
 - A mod is published as one package for Windows and macOS. The `Build` workflow merges the platforms' builds, and a beta set or a release never holds the package of one platform.
 - Every mod in `mods/` is in the installer's catalog and in the `mod` options of the `Build` workflow. A release of a mod has the tag `<directory>-<version>` and a version without a suffix. A `mod.json` never holds a beta version: the `Build` workflow stamps betas and commits nothing.
-- The user guide and the beta set are one site, and a deployment replaces the whole site. Only the `Build` workflow deploys it, with both in one artifact, and no page of the guide is at `beta.json` or under `beta/`.
+- The user guide and the beta set are one site, and a deployment replaces the whole site. Only the `Build` workflow deploys it, with both in one artifact, and no page of the guide is at `beta.json` or under `beta/`. The guide's scripts ask the site itself for the beta set's list and no other site for anything.
 - Only a push to `main` attests packages and publishes the site. A pull request builds the guide with `--strict` and publishes nothing. Only the `Build` workflow's `Build records` job has permission to attest, and only its publishing job has permission to write to GitHub Pages.
 
 ## Commands
@@ -96,7 +96,7 @@ The repository holds current contracts: the code, the tests that defend it, and 
 - Follow the [Google developer documentation style guide](https://developers.google.com/style) for docs and commit prose.
 - Write U.S. English everywhere: in docs, interface text, identifiers, comments and commit prose. It is *practice* for the verb too, *color*, *center*, *analyze* and *toward*. A name that another project or the game owns keeps its spelling, and so does a field or a value of a versioned format, such as `centre_x` in the export.
 - Interface text follows Windows conventions: sentence case for buttons, labels and titles.
-- A page of the user guide is plain Markdown that reads the same on GitHub as on the site, and is in `nav` in `docs/zensical.toml`. It links to another page of the guide by relative path, and to anything else in the repository by its address on GitHub.
+- A page of the user guide is plain Markdown that reads the same on GitHub as on the site, and is in `nav` in `docs/zensical.toml`. The one exception is the table of beta builds, which a script fills in on the site. It links to another page of the guide by relative path, and to anything else in the repository by its address on GitHub.
 
 ## Testing
 

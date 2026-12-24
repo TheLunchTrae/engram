@@ -2,12 +2,15 @@
 # The Build workflow builds it with --strict and publishes it in one site with
 # the installer's beta set. The addresses beta.json and beta/ are the set's,
 # so docs/user/ has no beta.md, beta.json or beta/ of its own.
+# installer/beta-builds.md lists the set: javascripts/beta-builds.js fills
+# in its table from beta.json in the reader's browser.
 [project]
 site_name = "Engram"
 site_description = "A practice trainer for Geometry Dash that finds the sections and clicks that give you trouble."
 site_url = "https://engram.traejks.dev/"
 docs_dir = "user"
 site_dir = "site"
+extra_javascript = ["javascripts/beta-builds.js"]
 nav = [
   { "Home" = "index.md" },
   { "Get started" = [
@@ -34,6 +37,7 @@ nav = [
     "installer/updates.md",
     "installer/versions.md",
     "installer/betas.md",
+    "installer/beta-builds.md",
     "installer/manage.md",
   ] },
   { "Reference" = [

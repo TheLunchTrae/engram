@@ -95,7 +95,7 @@ The set is on GitHub Pages, at `https://engram.traejks.dev`. The address is `kBe
 | `/beta.json` | The list of the set. |
 | `/beta/<commit>/<id>.geode` | A mod's package, built from that commit. |
 
-The site's other addresses hold the [user guide](../user/index.md), which the same deployment publishes: see [The site](README.md#the-site). The installer asks for the two kinds of address in the table and for nothing else.
+The site's other addresses hold the [user guide](../user/index.md), which the same deployment publishes: see [The site](README.md#the-site). The installer asks for the two kinds of address in the table and for nothing else. The guide's page of [beta builds](../user/installer/beta-builds.md) shows the list to a reader: a script reads `commit` and each mod's `id`, `version` and `size` in the browser, and links each package's address. A change to the list or to the addresses changes [`beta-builds.js`](../user/javascripts/beta-builds.js) with it.
 
 ```json
 {
