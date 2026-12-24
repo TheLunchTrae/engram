@@ -355,6 +355,10 @@ TEST_CASE("a beta is downloaded only with its build record") {
         CHECK(session.busy());
         session.finishDownload(std::nullopt);
         CHECK(session.readyToInstall());
+
+        // An answer that comes when nothing is downloading changes nothing.
+        session.finishBuildRecord("GitHub has no record of this build.");
+        CHECK(session.readyToInstall());
     }
     SUBCASE("without it, the download does not") {
         session.finishDownload(std::nullopt);

@@ -35,9 +35,9 @@ std::string userAgent() {
     return fmt::format("engram-installer/{}", Mod::get()->getVersion().toNonVString());
 }
 
-// A request to GitHub's API, for an answer in the form the core reads: the
-// core reads what both versions of the API give, and GitHub does not refuse
-// the later one when it retires the earlier.
+// A request to GitHub's API. It names the later of the API's two versions:
+// the core reads what both give, and GitHub has named a day on which it can
+// stop answering the earlier one.
 web::WebRequest githubRequest() {
     auto request = web::WebRequest();
     request.userAgent(userAgent());

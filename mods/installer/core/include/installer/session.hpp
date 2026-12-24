@@ -201,8 +201,8 @@ public:
     // The mod that is downloading.
     std::optional<std::size_t> downloading() const { return m_downloading; }
     // The player uninstalled a mod of the running set since it was asked
-    // for. Nothing of the set is to be installed: finishDownload and
-    // finishSet take that as the error.
+    // for. Nothing of the set is to be installed: finishBuildRecord,
+    // finishDownload and finishSet take that as the error.
     bool withdrawn() const { return m_withdrawn; }
     // Ends the question to GitHub about the build record of the package that
     // is downloading. With `error`, the whole set fails with that reason.
