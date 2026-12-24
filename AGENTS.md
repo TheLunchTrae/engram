@@ -6,9 +6,9 @@ Read `CONTEXT.md` first. Then read the docs that own the change before changing 
 
 ## Project
 
-`README.md` stays minimal, and agent context goes in this file. Docs live in `docs/`, in two sets for two readers: `docs/user/` explains the mod in the player's terms with no implementation detail, and `docs/developer/` explains how it works and why. A change that affects both updates both.
+`README.md` stays minimal, and agent context goes in this file. Docs live in `docs/`, in two sets for two readers: `docs/user/` explains the mod in the player's terms with no implementation detail, and `docs/developer/` explains how it works and why. A change that affects both updates both. `docs/user/` is the only copy of the user guide and the source of the site at `https://engram.traejks.dev`.
 
-- [`docs/user/README.md`](docs/user/README.md): installing and using the mod.
+- [`docs/user/index.md`](docs/user/index.md): the user guide's home page. The guide has a page for each topic in the folders beside it, and [`docs/zensical.toml`](docs/zensical.toml) holds its navigation.
 - [`docs/developer/README.md`](docs/developer/README.md): repository layout, adding a mod, building, testing and releasing.
 - [`docs/developer/architecture.md`](docs/developer/architecture.md): the core and mod layers, the hooks, and how anchors, statistics and schedules are computed.
 - [`docs/developer/formats.md`](docs/developer/formats.md): the files Engram writes and the history formats it reads.
@@ -43,7 +43,8 @@ These hold for every change.
 - The lab is not installed by default: the installer installs it only when the player asks for it in the list.
 - A mod is published as one package for Windows and macOS. The `Build` workflow merges the platforms' builds, and a beta set or a release never holds the package of one platform.
 - Every mod in `mods/` is in the installer's catalog and in the `mod` options of the `Build` workflow. A release of a mod has the tag `<directory>-<version>` and a version without a suffix. A `mod.json` never holds a beta version: the `Build` workflow stamps betas and commits nothing.
-- Only a push to `main` attests packages and publishes the beta set. Only the `Build` workflow's `Build records` job has permission to attest, and only its publishing job has permission to write to GitHub Pages.
+- The user guide and the beta set are one site, and a deployment replaces the whole site. Only the `Build` workflow deploys it, with both in one artifact, and no page of the guide is at `beta.json` or under `beta/`.
+- Only a push to `main` attests packages and publishes the site. A pull request builds the guide with `--strict` and publishes nothing. Only the `Build` workflow's `Build records` job has permission to attest, and only its publishing job has permission to write to GitHub Pages.
 
 ## Commands
 
@@ -53,6 +54,7 @@ A change is done when the core tests pass and the mods cross-compile to `.geode`
 - The `core-sanitize` preset does the same with AddressSanitizer and UndefinedBehaviorSanitizer on Linux. CI runs this one.
 - `geode build` in the repository root builds every mod on Windows. `geode build -p windows` cross-compiles them from Linux. Both need the Geode SDK and CLI, and both write each mod's package into `mods/<mod>/` under the build directory.
 - The macOS binaries are built in CI: the `Build` workflow builds every mod for Windows, for Apple Silicon and for Intel, and merges each mod's builds into one package.
+- `zensical build --config-file docs/zensical.toml --clean --strict` builds the user guide into `docs/site/`, with Zensical installed from `docs/requirements.txt`. A change to `docs/user/` or to the site's configuration is done when it passes.
 
 The game does not run in CI or in a Linux container. A change to hooks or UI adds what a person must verify to `docs/developer/in-game-checks.md`, and the handoff lists those checks. A check made on one platform does not confirm a fact about the game for the other.
 
@@ -93,6 +95,7 @@ The repository holds current contracts: the code, the tests that defend it, and 
 - Write in the present tense. Do not date text or narrate history, as in "now uses", "no longer", "previously", or "the new parser".
 - Follow the [Google developer documentation style guide](https://developers.google.com/style) for docs and commit prose.
 - Interface text follows Windows conventions: sentence case for buttons, labels and titles.
+- A page of the user guide is plain Markdown that reads the same on GitHub as on the site, and is in `nav` in `docs/zensical.toml`. It links to another page of the guide by relative path, and to anything else in the repository by its address on GitHub.
 
 ## Testing
 

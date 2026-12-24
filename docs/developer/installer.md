@@ -95,6 +95,8 @@ The set is on GitHub Pages, at `https://engram.traejks.dev`. The address is `kBe
 | `/beta.json` | The list of the set. |
 | `/beta/<commit>/<id>.geode` | A mod's package, built from that commit. |
 
+The site's other addresses hold the [user guide](../user/index.md), which the same deployment publishes: see [The site](README.md#the-site). The installer asks for the two kinds of address in the table and for nothing else.
+
 ```json
 {
   "commit": "f72de66d82201fbec952f7e50f62edc4db908f99",
@@ -119,7 +121,7 @@ The set is on GitHub Pages, at `https://engram.traejks.dev`. The address is `kBe
 | `mods[].sha256` | The SHA-256 of the package: 64 hex digits. |
 | `mods[].requires` | What the package requires of the other mods: an object of mod IDs and requirements, empty when it requires none. |
 
-`.github/scripts/beta-site.sh` writes the list from each package's own `mod.json`. `parseBetas` reads it, and takes all of it or none: when anything it says of a catalog mod cannot be used, there is no beta set. A mod the list names that is not in the catalog is skipped, so that an installer made before a mod was added still reads the list.
+`.github/scripts/beta-site.sh` writes the list from each package's own `mod.json`, into the directory that holds the guide. It refuses a directory that has `beta.json` or `beta/` already, so the guide's build supplies neither a list nor a package. `parseBetas` reads the list, and takes all of it or none: when anything it says of a catalog mod cannot be used, there is no beta set. A mod the list names that is not in the catalog is skipped, so that an installer made before a mod was added still reads the list.
 
 **One build, never two.** The installer builds a package's address from the commit in the list it read and the mod's ID. The list and the packages of one build are published in one step, and every package's address holds its commit, so a list never points at a package of another build. Each download must also match the size and the SHA-256 in the list. When the site is replaced between the reading of the list and a download, the download fails, and the set is installed not at all.
 

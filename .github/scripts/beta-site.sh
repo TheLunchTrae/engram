@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
-# Writes the beta site into a directory: the packages of one build under a
-# path of their own, and the list that names them.
+# Adds the beta set to the site's directory: the packages of one build under
+# a path of their own, and the list that names them.
 #
 #   beta-site.sh <directory of the packages> <commit> <site directory>
 #
-# The site has beta.json and beta/<commit>/<mod ID>.geode. Every address of a
-# package holds the commit, so a list and the packages of another build never
-# go together: the installer takes the commit from the list it read.
+# The script adds beta.json and beta/<commit>/<mod ID>.geode. Every address of
+# a package holds the commit, so a list and the packages of another build
+# never go together: the installer takes the commit from the list it read.
+#
+# The site directory may hold the user guide already. A directory that has
+# beta.json or beta/ is refused, so nothing but this script supplies a list or
+# a package.
 #
 # What the list says of a package is read from the package's own mod.json,
 # which is what Geode goes by. docs/developer/installer.md describes the list.
@@ -19,6 +23,11 @@ site=$3
 
 if ! [[ $commit =~ ^[0-9a-f]{40}$ ]]; then
     echo "::error::\"$commit\" is not a commit."
+    exit 1
+fi
+
+if [ -e "$site/beta.json" ] || [ -e "$site/beta" ]; then
+    echo "::error::$site has beta.json or beta/ already. Only the beta set may hold those names."
     exit 1
 fi
 
@@ -59,17 +68,5 @@ for id in $(jq -r '.[]' <<<"$ids"); do
 done
 
 jq -n --arg commit "$commit" --argjson mods "$mods" '{commit: $commit, mods: $mods}' > "$site/beta.json"
-
-# The page a person sees at the site's address.
-cat > "$site/index.html" <<'PAGE'
-<!doctype html>
-<html lang="en">
-<meta charset="utf-8">
-<title>Engram betas</title>
-<p>This site holds the latest beta builds of the Engram mods for Geometry Dash.
-The Engram Installer installs them when its <b>Install betas</b> setting is on.
-See <a href="https://github.com/TheLunchTrae/engram">the repository</a>.</p>
-</html>
-PAGE
 
 jq . "$site/beta.json"

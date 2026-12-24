@@ -480,14 +480,16 @@ These need a beta set on the beta site, which a push to `main` publishes.
 - A release run for Engram while the installer has no release that meets Engram's requirement fails, names the installer, and tags nothing.
 - The latest-release link leads to the installer's newest release, also right after a release of Engram.
 
-### Publishing betas
+### Publishing the site
 
 These are checked on GitHub, not in the game.
 
 - Once, before the first push to `main` that publishes: the repository's Pages settings have **GitHub Actions** as the source, the custom domain `engram.traejks.dev` with HTTPS enforced, and the `github-pages` environment allows deployments from `main`. The Actions settings allow `actions/upload-pages-artifact`, `actions/deploy-pages` and `actions/attest`.
 
-- A push to `main` starts a `Build` run whose **Build records** and **Publish betas** jobs succeed. The beta site's list then names that push's commit, and the run's summary links the attestation of its packages.
+- A push to `main` starts a `Build` run whose **Build records** and **Publish the site** jobs succeed. The beta site's list then names that push's commit, and the run's summary links the attestation of its packages.
+- After that run, `https://engram.traejks.dev` shows the user guide's home page, the navigation leads to every page, and the search finds a word from a page. An address the site does not have, such as `https://engram.traejks.dev/nothing`, shows the guide's page for a page that is not found. `https://engram.traejks.dev/beta.json` still shows the list.
 - `https://api.github.com/repos/TheLunchTrae/engram/attestations/sha256:<sha256>` in a browser, with a `sha256` from the beta site's list in place of `<sha256>`, shows a list with an attestation.
-- A pull request's `Build` run has the **Beta set** job and skips **Build records** and **Publish betas**. The site is unchanged, and nothing is attested. A `Build` run started by hand, without a release, does the same.
-- Running an earlier `Build` run of `main` again, or only its **Publish betas** job, publishes nothing: the job gives a notice that `main` has moved on, and the site is unchanged.
-- A release run skips **Beta set**, **Build records** and **Publish betas**, and its packages have versions without a suffix.
+- A pull request's `Build` run has the **User guide** and **Site** jobs and skips **Build records** and **Publish the site**. The site is unchanged, and nothing is attested. A `Build` run started by hand, without a release, does the same.
+- A pull request that links, in a page of `docs/user/`, to a page that is not there fails the **User guide** job.
+- Running an earlier `Build` run of `main` again, or only its **Publish the site** job, publishes nothing: the job gives a notice that `main` has moved on, and the site is unchanged.
+- A release run skips **User guide**, **Site**, **Build records** and **Publish the site**, and its packages have versions without a suffix.
