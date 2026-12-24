@@ -8,7 +8,7 @@ The repository is a workspace of Geode mods, each in its own directory under `mo
 - [Formats](formats.md): the attempt log, the click log, the opt-in file, the lab timings file with its cue tags, the export schema, and the history formats the importers read.
 - [The lab](lab.md): how a run is recorded and replayed, how sweeps find a click's window, when the lab may play an input back, and how it compares a section's click patterns.
 - [The installer](installer.md): the catalog, why Engram requires it, the releases and betas it reads, how it works out a set of versions, and how a set is checked and installed.
-- [In-game checks](in-game-checks.md): what a person verifies in the game on Windows.
+- [In-game checks](in-game-checks.md): what a person verifies in the game, on Windows and on a Mac.
 - [Prior art](prior-art.md): related mods, their licenses, and what Engram took from each.
 - [Checkpoint mod API](checkpoint-mod-api.md): what Practice Checkpoint Permanence would need to expose for Engram to switch anchors by itself.
 
@@ -16,7 +16,7 @@ The repository is a workspace of Geode mods, each in its own directory under `mo
 
 | Path | Contents |
 | --- | --- |
-| `CMakeLists.txt` | The workspace. It pins the libraries the cores share, adds the Geode SDK once, and adds each mod in `mods/`. It builds the cores always, the tests on a native configure, and the mods when the Geode SDK and a Windows target are present. |
+| `CMakeLists.txt` | The workspace. It pins the libraries the cores share, adds the Geode SDK once, and adds each mod in `mods/`. It builds the cores always, the tests on a native configure, and the mods when the Geode SDK and a Windows or macOS target are present. It sets the oldest macOS a build runs on. |
 | `CMakePresets.json` | The native core builds. |
 | `mods/<mod>/` | One mod: its `CMakeLists.txt`, its `mod.json` with the metadata and settings, and `about.md` and `changelog.md`, the texts Geode shows for it. |
 | `mods/<mod>/core/` | The mod's core: public headers in `include/`, sources in `src/`, and tests in `tests/` ([doctest](https://github.com/doctest/doctest)). |
@@ -30,12 +30,12 @@ The repository is a workspace of Geode mods, each in its own directory under `mo
 | `mods/lab/src/` | The hooks into `PlayLayer`, `GJBaseGameLayer` and `PauseLayer`, the indicator, the panel and the key. |
 | `mods/installer/core/src/` | The installer's core: versions and requirements, the catalog, the lists of releases and betas, the planning of a set, the session, text. |
 | `mods/installer/src/` | The hook into `MenuLayer`, the list, the list of a mod's versions, and the downloading and installing. |
-| `.github/scripts/` | What the `Build` workflow runs to stamp beta versions and to write the beta site. |
+| `.github/scripts/` | What the `Build` workflow runs to stamp beta versions, to merge each mod's builds into one package, and to write the beta site. |
 
 ### Add a mod
 
 1. Create `mods/<name>/` with a `CMakeLists.txt`, a `mod.json`, an `about.md` and a `changelog.md`. `<name>` is lowercase letters, digits and hyphens: it is also the start of the mod's release tags.
-2. In its `mod.json`, give it a version without a suffix, and list the mods of this repository that it needs under `dependencies` in the short form, `"<ID>": ">=<version>"`. A mod that needs Engram gets the installer through it. Core tests read both.
+2. In its `mod.json`, give it a version without a suffix, and list the mods of this repository that it needs under `dependencies` in the short form, `"<ID>": ">=<version>"`. A mod that needs Engram gets the installer through it. Core tests read both. Under `gd`, name the game version for `win` and for `mac`: the build for a platform that `gd` does not name fails when it is configured.
 3. Add the directory to the root `CMakeLists.txt`, after any mod of this repository that it depends on: a mod configured earlier counts as a dependency that this build provides.
 4. Add the mod to the installer's catalog in `mods/installer/core/src/catalog.cpp`. A core test fails until it is there.
 5. Add `<name>` to the `mod` options in [`build.yml`](../../.github/workflows/build.yml), so that it can be released.
@@ -60,6 +60,8 @@ ctest --preset core
 
 The `core-sanitize` preset adds AddressSanitizer and UndefinedBehaviorSanitizer and needs GCC or Clang on Linux.
 
+On a Mac the cores are compiled for the oldest macOS the mods run on, like the mods. Apple's standard library then refuses what that version lacks, which a build on Linux does not show.
+
 ### The mods
 
 The mods need the [Geode SDK and CLI](https://docs.geode-sdk.org/getting-started/) for Geode 6.1.0, and C++23.
@@ -67,13 +69,17 @@ The mods need the [Geode SDK and CLI](https://docs.geode-sdk.org/getting-started
 Run these in the repository root:
 
 - On Windows: `geode build`.
-- On Linux, cross-compiling: `geode build -p windows`.
+- On Linux, cross-compiling for Windows: `geode build -p windows`.
 
 Both build every mod and write each package into `mods/<mod>/` under the build directory: `thelunchtrae.engram.geode`, `thelunchtrae.engram-lab.geode` and `thelunchtrae.engram-installer.geode`. On Windows the Geode CLI also installs them into the game.
 
+Such a package holds the binary for Windows only. The macOS binaries are built in CI, in Geode's build image, and the packages with both platforms come from there: see [CI](#ci). `geode build` on a Mac is the same configure with Apple's toolchain, and nothing here runs it.
+
 ### CI
 
-Two workflows run on every pull request and every push to `main`, one for each gate. [`tests.yml`](../../.github/workflows/tests.yml) runs the core tests with sanitizers. [`build.yml`](../../.github/workflows/build.yml) builds the mods for Windows and uploads their packages as one artifact; it also runs by hand, to make a test build or a release. The Windows build uses the bindings commit pinned in the workflow, the one the hooks and member names were checked against.
+Two workflows run on every pull request and every push to `main`, one for each gate. [`tests.yml`](../../.github/workflows/tests.yml) runs the core tests: on Linux with sanitizers, and on macOS with Apple's compiler and standard library. [`build.yml`](../../.github/workflows/build.yml) builds the mods for Windows, for macOS on Apple Silicon and for macOS on Intel, and uploads one package for each mod in the `packages` artifact; it also runs by hand, to make a test build or a release. Every build uses the bindings commit pinned in the workflow, the one the hooks and member names were checked against.
+
+A package is one file for every platform. It holds `<mod ID>.dll` for Windows and `<mod ID>.dylib` for macOS, with the code for Apple Silicon and for Intel in the one file, and Geode loads the binary named for its platform. [`merge-packages.sh`](../../.github/scripts/merge-packages.sh) makes it from the three builds, and refuses builds whose packages differ in anything but the binary. Betas and releases are made from these packages only.
 
 Every run of `build.yml` but a release stamps the mods with [beta versions](installer.md#beta-versions) before it builds, writes the beta site from the packages, and checks the site's list with the installer's own reader. A pull request therefore tests what a push to `main` publishes. Only a push to `main` publishes it: see [Betas](#betas).
 
@@ -89,14 +95,14 @@ Each mod is released by itself and has its own tags, the mod's directory name an
 
 Every push to `main` publishes the mods built from that commit as the beta set, on GitHub Pages at the address in [The installer](installer.md#betas). It needs no step by hand, makes no release and no tag, and replaces the set before it.
 
-- The `Windows mods` job stamps the beta versions and builds. `Beta set` writes the site and checks its list. `Publish betas` is the only job with permission to write to GitHub Pages, and it runs only for a push to `main`.
+- The three `Mods for` jobs stamp the beta versions and build, one for each platform, and `Packages` merges what they built. `Beta set` writes the site and checks its list. `Publish betas` is the only job with permission to write to GitHub Pages, and it runs only for a push to `main`.
 - Only the newest commit of `main` is published. `Publish betas` asks GitHub for the tip of `main` right before it publishes. A run that a later push overtook, or a job that is run again later, publishes nothing, so an older set never replaces a newer one.
 - Publishing needs settings of the repository on GitHub, which no file here sets: Pages with GitHub Actions as the source and the custom domain, and a `github-pages` environment that lets `main` deploy.
 - To change the site's address, change the domain in the Pages settings, `kBetaSite` in the installer's core, and the address in the text a player reads: the installer's `mod.json` and `about.md`, and the docs. Installers that are out already keep asking the old address.
 
 ### Make a test build
 
-Run the `Build` workflow by hand on any branch: on GitHub, select **Actions** > **Build** > **Run workflow**, or use `gh workflow run build.yml --ref <branch>`. The run's `geode-build-win` artifact holds every mod's package, whichever mod is chosen. Nothing is tagged or published. The packages have beta versions and require each other at those versions, so install the ones you test together, the installer's included.
+Run the `Build` workflow by hand on any branch: on GitHub, select **Actions** > **Build** > **Run workflow**, or use `gh workflow run build.yml --ref <branch>`. The run's `packages` artifact holds every mod's package, for Windows and macOS, whichever mod is chosen. The `geode-build-` artifacts beside it are the single platforms' builds, which `Packages` merges. Nothing is tagged or published. The packages have beta versions and require each other at those versions, so install the ones you test together, the installer's included.
 
 ### Release a version of a mod
 

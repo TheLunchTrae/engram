@@ -6,12 +6,12 @@ Engram Lab is a separate add-on that replays your own practice runs to measure h
 
 ## Install
 
-Engram needs Geometry Dash 2.2091 and Geode 6 on Windows.
+Engram needs Geometry Dash 2.2091 and Geode 6, on Windows or on a Mac.
 
 Engram is not on the Geode index, so Geode neither installs nor updates it for you. The Engram Installer, a small mod of its own, does both, and Engram needs it: without the installer, Engram and Engram Lab do not load.
 
 1. Download `thelunchtrae.engram-installer.geode` from the [latest release](https://github.com/TheLunchTrae/engram/releases/latest).
-2. Put it in the `geode/mods` folder inside your Geometry Dash folder, and start the game.
+2. Put it in the `geode/mods` folder inside your Geometry Dash folder, and start the game. On a Mac the folder is inside the application: in Finder, Control-click Geometry Dash, select **Show Package Contents**, and open `Contents/geode/mods`.
 3. The installer and Engram need the Node IDs mod. If Geode reports it as missing, install it from Geode's mod list and restart the game.
 4. On the main menu, the installer asks whether to install Engram. Select **Install**.
 5. When the download is done, select **Restart**. Engram appears in Geode's mod list.
@@ -63,7 +63,7 @@ Geode's mod list says why a mod did not load. For Engram it is nearly always the
 - **The installer is missing.** Geode says that Engram needs another mod, and shows an error where that mod would be, because Geode cannot fetch the installer. Install it by hand, as in [Install](#install), and restart the game.
 - **The installer is disabled.** Open the installer's page in Geode's mod list, select **Enable**, and restart the game.
 - **The installer is too old for your Engram.** The installer still runs. Open it with the **E** button, update it, and restart the game.
-- **The game does not start any more.** Start it in Geode's safe mode: hold Shift while the game starts, or select **Restart in safe mode** in Geode's crash window. Safe mode loads no mods. In Geode's mod list, uninstall the mod that causes it, or replace `thelunchtrae.engram-installer.geode` in `geode/mods` with the one from the [latest release](https://github.com/TheLunchTrae/engram/releases/latest). Then start the game again. Your Engram data stays where it is through all of this.
+- **The game does not start any more.** Start it in Geode's safe mode: hold Shift while the game starts, or on Windows select **Restart in safe mode** in Geode's crash window. Safe mode loads no mods. In Geode's mod list, uninstall the mod that causes it, or replace `thelunchtrae.engram-installer.geode` in `geode/mods` with the one from the [latest release](https://github.com/TheLunchTrae/engram/releases/latest). Then start the game again. Your Engram data stays where it is through all of this.
 
 ## Turn a mod off or remove it
 
@@ -73,7 +73,7 @@ Geode disables and uninstalls mods, and the installer goes along with what you c
 - A mod you disable stays disabled. The installer still offers its updates, installs them when you say so, and does not turn the mod back on.
 - A mod you uninstall stays uninstalled. The installer does not ask about it again by itself. The list keeps an **Install** button for it. The same goes for a mod whose file you delete from the `geode/mods` folder.
 - Engram needs the installer, and Engram Lab needs Engram. When you disable the installer, Geode tells you first that Engram will not load, and the lab does not load without Engram. Without the installer, disabled or uninstalled, they stay off until it is back. Your Engram data is not touched.
-- If the game does not start, or crashes, with a mod installed, start it in Geode's safe mode: hold Shift while the game starts, or select **Restart in safe mode** in Geode's crash window. Safe mode loads no mods, the installer included, and Geode's mod list still works there. Disable or uninstall the mod in it, then start the game again.
+- If the game does not start, or crashes, with a mod installed, start it in Geode's safe mode: hold Shift while the game starts, or on Windows select **Restart in safe mode** in Geode's crash window. Safe mode loads no mods, the installer included, and Geode's mod list still works there. Disable or uninstall the mod in it, then start the game again.
 
 ## Turn tracking on for a level
 

@@ -1,8 +1,53 @@
 # In-game checks
 
-The game does not run in CI or in the Linux build container. The cores' behavior is covered by tests; everything on this page depends on the running game and needs a person on Windows with Geometry Dash 2.2091 and Geode 6.
+The game does not run in CI or in the Linux build container. The cores' behavior is covered by tests; everything on this page depends on the running game and needs a person with Geometry Dash 2.2091 and Geode 6, on Windows or on a Mac. The checks are written for Windows, and each platform needs its own pass: [On a Mac](#on-a-mac) says how to start there, which checks come first, and what a Mac does not show for Windows.
 
 To watch what is recorded, open `levels/<level key>/attempts.jsonl` in the mod's save folder (**Open folder** in the panel) and read the lines added last. [Formats](formats.md) explains the fields.
+
+## On a Mac
+
+The game for macOS is another build than the game for Windows: its functions are at other addresses, it inlines other functions, and its classes are laid out differently. [Architecture](architecture.md#windows-and-macos) says what was read for macOS. Nothing on this page is confirmed on a Mac until a person has checked it there.
+
+### Set up
+
+1. Install Geode 6 with Geode's installer for macOS, from [geode-sdk.org](https://geode-sdk.org/install), and start the game once.
+2. Get the packages. A package is the same file for Windows and macOS. A `Build` run's `packages` artifact holds the three packages of one build ([Make a test build](README.md#make-a-test-build)). The newest beta of the installer is at `https://engram.traejks.dev/beta/<commit>/thelunchtrae.engram-installer.geode`, with the commit that `https://engram.traejks.dev/beta.json` names.
+3. Open Geode's mods folder, which the rest of this page calls `geode/mods`: in Finder, Control-click the Geometry Dash application, select **Show Package Contents**, and open `Contents/geode/mods`. In Steam, **Manage** > **Browse local files** shows the application.
+4. With a test build, put its three packages in the folder. With a beta, put the installer's package there, start the game, turn **Install betas** on in the installer's settings, and install Engram and the lab from the installer's list.
+5. Install Node IDs from Geode's mod list if Geode reports it as missing, and restart the game.
+
+A mod's save folder is `~/Library/Application Support/GeometryDash/geode/mods/<mod ID>`, and Geode's log is in `geode/logs` beside `geode/mods`.
+
+### What to check first
+
+Each line names the checks of another section. They are in order: a failure near the top makes the ones below it worthless.
+
+1. **The mods load.** [Loading](#loading), the first check of [Arming](#arming), and the first two of [Loading and the button](#loading-and-the-button). A mod that does not load is named in Geode's mod list, and the log says why.
+2. **Nothing shows outside practice mode.** [Nothing changes the game](#nothing-changes-the-game) and the lab's [Normal mode](#normal-mode). Every gate on practice mode reads `m_isPracticeMode`, whose place in the play layer is taken from the bindings.
+3. **Attempts are recorded.** In [Recording](#recording): normal mode from 0, a completion, a start position, a vanilla practice checkpoint, and a restart. The `mode` values show that the hooks on `PlayLayer` run and that `m_isPracticeMode` and `m_isTestMode` are read from the right places.
+4. **Clicks are logged.** In [Click log](#click-log): every input is there, the timestamp, the step, the position and the x speed. `time_ms` shows whether the hook on `processQueuedButtons` runs and whether the game's inputs carry Geode's input clock on a Mac.
+5. **Clean play is not flagged.** The first check of [Flags](#flags), also on a display that refreshes at 120 Hz.
+6. **The lab arms in practice mode only.** [Arming](#arming), with a key set for **Arm or disarm the lab**.
+7. **The lab replays a run.** In [Steps and recording](#steps-and-recording): one call a step, verification, and no phantom inputs. In [Sweeps](#sweeps): a known window, taking over, and the level's end. In [Engram](#engram): the first two checks.
+8. **Cues.** The first two checks of [Cue helper](#cue-helper).
+9. **The installer installs and updates.** [First install](#first-install) or the first-install check of [Betas](#betas), then an update. Both replace packages in the application while the game runs, and **Restart** starts the game again.
+10. **Safe mode.** [Safe mode](#safe-mode). Geode asks with a dialog of macOS that says the Shift key was held down.
+11. **The panel.** [Buttons and panel](#buttons-and-panel) without the checks that lock a file, then [Export](#export). **Open folder** opens Finder.
+
+### Checks that differ
+
+- macOS keeps no program from writing to or replacing a file that another program has open. Skip the checks that lock a file from PowerShell, and **A package that cannot be replaced**.
+- Geode has no crash window on a Mac, so safe mode starts only with Shift held.
+- Close the game with Command+Q where a check says Alt+F4. The `hosts` file is `/etc/hosts`.
+
+### What a Mac does not show for Windows
+
+- **Facts about the game.** A check that confirms how the game behaves, such as that it applies inputs through `handleButton` or calls `processCommands` once a step, confirms it for the platform it ran on. So does every check that a hook runs or that a member is read from the right place. Note a result with its platform in the page that the check names.
+- **Timing.** How late the tick is heard and which **Tick offset** suits, how evenly frames arrive, how close `time_ms` is to real time, and whether anything stalls are the machine's and the system's own. A window that a sweep measures, in steps, is for that platform's build of the game.
+- **Files.** What happens when a file is locked, read-only or in use, and how a package is replaced while the game runs.
+- **Geode's own parts**: the safe-mode dialog, the crash window, and the folders.
+
+What the cores compute is the same on both: the same code builds for both, and CI runs its tests on Linux and on macOS.
 
 ## Loading
 
@@ -147,7 +192,7 @@ For each case, play on a tracked level and read the last lines of `levels/<level
 
 - **Export level** and **Export session** each write a JSON file under `exports/<level key>/` and show its name. The files parse as JSON and carry `schema_version` 1.
 - **Export session** from the pause menu exports the current visit; from the level page it exports the latest one.
-- **Open folder** opens the mod's save folder in Explorer.
+- **Open folder** opens the mod's save folder in Explorer, or in Finder on a Mac.
 
 ## Settings
 
