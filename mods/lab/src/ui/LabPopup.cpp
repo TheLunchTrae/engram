@@ -279,10 +279,9 @@ void LabPopup::cycleCue() {
     if (place >= chosen.pattern->clicks.size()) return;
     // The board is compared again with the tag. Its click statistics stay
     // as they are, and its comparisons are replaced.
-    const ClickStat click = chosen.pattern->clicks[place];
     const Which which = chosen.which;
     const int tagged = chosen.rating.click;
-    m_message = lab->tagCue(m_board, click, nextSense(chosen.rating.cue));
+    m_message = lab->tagCue(m_board, chosen.pattern->clicks, tagged, nextSense(chosen.rating.cue));
     // The tag can change the order of the patterns, and the tagged click
     // stays the selected one. With three patterns or more it can also
     // change which clicks the leading pattern shares with the pattern it is

@@ -211,11 +211,11 @@ PatternBoard Lab::comparePatterns() const {
     return board;
 }
 
-std::string Lab::tagCue(PatternBoard& board, const ClickStat& click, CueSense sense) const {
+std::string Lab::tagCue(PatternBoard& board, std::vector<ClickStat> clicks, int click, CueSense sense) const {
     if (!this->inPractice()) return "The lab works in practice mode.";
     const auto version = engram::api::version();
     if (version.isErr() || version.unwrap() != engram::api::kVersion) return kVersionsDiffer;
-    if (const auto kept = engram::api::tagCue(click, sense); kept.isErr()) {
+    if (const auto kept = engram::api::tagCue(std::move(clicks), click, sense); kept.isErr()) {
         log::error("Engram did not keep the cue tag: {}", kept.unwrapErr());
         return "Engram could not save the cue tag.";
     }

@@ -65,11 +65,11 @@ public:
     // milliseconds for two minutes of level, so the panel asks once for
     // each time it shows the patterns.
     PatternBoard comparePatterns() const;
-    // Has Engram keep the player's cue tag for a click of the board, and
-    // compares the board's patterns again with the tags as they are then.
-    // Returns what to tell the player when the tag is not kept, and nothing
-    // when it is.
-    std::string tagCue(PatternBoard& board, const ClickStat& click, CueSense sense) const;
+    // Has Engram keep the player's cue tag for click number `click` of the
+    // `clicks` of a pattern of the board, and compares the board's patterns
+    // again with the tags as they are then. Returns what to tell the player
+    // when the tag is not kept, and nothing when it is.
+    std::string tagCue(PatternBoard& board, std::vector<ClickStat> clicks, int click, CueSense sense) const;
 
     // From the hooks.
     void beforeReset();

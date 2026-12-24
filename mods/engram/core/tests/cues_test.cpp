@@ -5,8 +5,11 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
+#include <span>
+#include <vector>
 
 using namespace engram;
 
@@ -50,6 +53,15 @@ ClickStat tagged(ClickKind kind, double low, double high) {
     click.highX = high;
     click.centreX = (low + high) / 2;
     return click;
+}
+
+// Tags a click, and reads its tag, as the only click of its pattern.
+bool tagAlone(LabNotes& store, const ClickStat& click, CueSense sense) {
+    return store.tag(std::span(&click, 1), 0, sense);
+}
+
+CueSense senseAlone(const ClickStat& click, const LabNotes& store) {
+    return cueSenseOf(std::span(&click, 1), 0, store.cueTags());
 }
 
 LabTiming timing(bool push, double baselineX, double x, std::int64_t timeMs) {
@@ -308,8 +320,8 @@ TEST_CASE("cue tags survive a save and a reload beside the timings") {
     {
         LabNotes store = LabNotes::load(path);
         REQUIRE(store.add(timing(true, 105, 101, 1)));
-        REQUIRE(store.tag(tagged({true, 1, 1}, 100, 110), CueSense::Visual));
-        REQUIRE(store.tag(tagged({false, 2, 2}, 295, 305), CueSense::None));
+        REQUIRE(tagAlone(store, tagged({true, 1, 1}, 100, 110), CueSense::Visual));
+        REQUIRE(tagAlone(store, tagged({false, 2, 2}, 295, 305), CueSense::None));
         REQUIRE(store.save());
     }
 
@@ -327,41 +339,67 @@ TEST_CASE("cue tags survive a save and a reload beside the timings") {
 
 TEST_CASE("a new cue tag takes the place of the old one for the same click, and an unset one removes it") {
     LabNotes store = LabNotes::load(scratchFile("retag"));
-    const ClickStat press = tagged({true, 1, 1}, 100, 110);
-    const ClickStat release = tagged({false, 1, 1}, 100, 110);    // at the same place
-    const ClickStat later = tagged({true, 1, 1}, 295, 305);       // a press far away
-    REQUIRE(store.tag(press, CueSense::Visual));
-    REQUIRE(store.tag(release, CueSense::Visual));
-    REQUIRE(store.tag(later, CueSense::Visual));
+    // A press, a release at the same place, and a press far away.
+    const std::vector<ClickStat> clicks = {
+        tagged({true, 1, 1}, 100, 110),
+        tagged({false, 1, 1}, 100, 110),
+        tagged({true, 1, 1}, 295, 305),
+    };
+    const auto sense = [&](std::size_t click) { return cueSenseOf(clicks, click, store.cueTags()); };
+    for (std::size_t click = 0; click < clicks.size(); ++click) REQUIRE(store.tag(clicks, click, CueSense::Visual));
 
-    REQUIRE(store.tag(press, CueSense::Audio));
+    REQUIRE(store.tag(clicks, 0, CueSense::Audio));
 
     CHECK(store.cueTags().size() == 3);
-    CHECK(cueSenseOf(press, store.cueTags()) == CueSense::Audio);
-    CHECK(cueSenseOf(release, store.cueTags()) == CueSense::Visual);
-    CHECK(cueSenseOf(later, store.cueTags()) == CueSense::Visual);
+    CHECK(sense(0) == CueSense::Audio);
+    CHECK(sense(1) == CueSense::Visual);
+    CHECK(sense(2) == CueSense::Visual);
 
-    REQUIRE(store.tag(press, CueSense::Unset));
+    REQUIRE(store.tag(clicks, 0, CueSense::Unset));
 
     CHECK(store.cueTags().size() == 2);
-    CHECK(cueSenseOf(press, store.cueTags()) == CueSense::Unset);
-    CHECK(cueSenseOf(release, store.cueTags()) == CueSense::Visual);
-    CHECK(cueSenseOf(later, store.cueTags()) == CueSense::Visual);
+    CHECK(sense(0) == CueSense::Unset);
+    CHECK(sense(1) == CueSense::Visual);
+    CHECK(sense(2) == CueSense::Visual);
+}
+
+TEST_CASE("two clicks of a pattern whose surviving ranges overlap have a cue tag each") {
+    LabNotes store = LabNotes::load(scratchFile("overlap"));
+    // Two presses that the player makes anywhere over a stretch, as in a
+    // ship part: the second has come before where the first once did.
+    const std::vector<ClickStat> clicks = {
+        tagged({true, 1, 1}, 100, 130),
+        tagged({false, 1, 1}, 112, 145),
+        tagged({true, 1, 1}, 125, 160),
+    };
+    const auto sense = [&](std::size_t click) { return cueSenseOf(clicks, click, store.cueTags()); };
+
+    REQUIRE(store.tag(clicks, 0, CueSense::Visual));
+    CHECK(sense(0) == CueSense::Visual);
+    CHECK(sense(2) == CueSense::Unset);
+
+    REQUIRE(store.tag(clicks, 2, CueSense::Audio));
+    CHECK(sense(0) == CueSense::Visual);
+    CHECK(sense(2) == CueSense::Audio);
+
+    REQUIRE(store.tag(clicks, 2, CueSense::Unset));
+    CHECK(sense(0) == CueSense::Visual);
+    CHECK(sense(2) == CueSense::Unset);
 }
 
 TEST_CASE("a click keeps its cue tag as its surviving range widens, and loses every tag when it is untagged") {
     LabNotes store = LabNotes::load(scratchFile("widened"));
-    REQUIRE(store.tag(tagged({true, 1, 1}, 98, 102), CueSense::Visual));
+    REQUIRE(tagAlone(store, tagged({true, 1, 1}, 98, 102), CueSense::Visual));
 
-    // More passes: the range reaches further and its centre is 15 units on.
+    // More passes: the range reaches 30 units further.
     const ClickStat widened = tagged({true, 1, 1}, 98, 132);
-    CHECK(cueSenseOf(widened, store.cueTags()) == CueSense::Visual);
+    CHECK(senseAlone(widened, store) == CueSense::Visual);
 
-    REQUIRE(store.tag(widened, CueSense::Audio));
+    REQUIRE(tagAlone(store, widened, CueSense::Audio));
     CHECK(store.cueTags().size() == 1);
-    CHECK(cueSenseOf(widened, store.cueTags()) == CueSense::Audio);
+    CHECK(senseAlone(widened, store) == CueSense::Audio);
 
-    REQUIRE(store.tag(widened, CueSense::Unset));
+    REQUIRE(tagAlone(store, widened, CueSense::Unset));
     CHECK(store.cueTags().empty());
 }
 
@@ -371,48 +409,53 @@ TEST_CASE("patterns that have a click in common have its cue tag in common") {
     // the other's centre.
     const ClickStat one = tagged({true, 1, 1}, 90, 104);
     const ClickStat other = tagged({true, 1, 1}, 101, 115);
-    REQUIRE(store.tag(other, CueSense::Audio));
-    CHECK(cueSenseOf(one, store.cueTags()) == CueSense::Audio);
+    REQUIRE(tagAlone(store, other, CueSense::Audio));
+    CHECK(senseAlone(one, store) == CueSense::Audio);
 
-    REQUIRE(store.tag(one, CueSense::Visual));
+    REQUIRE(tagAlone(store, one, CueSense::Visual));
 
     CHECK(store.cueTags().size() == 1);
-    CHECK(cueSenseOf(one, store.cueTags()) == CueSense::Visual);
-    CHECK(cueSenseOf(other, store.cueTags()) == CueSense::Visual);
+    CHECK(senseAlone(one, store) == CueSense::Visual);
+    CHECK(senseAlone(other, store) == CueSense::Visual);
 }
 
-TEST_CASE("of two cue tags that a click's range meets, the nearer one is the click's") {
+TEST_CASE("of two cue tags that are for a click, the one whose range is most like the click's is its tag") {
     LabNotes store = LabNotes::load(scratchFile("nearest"));
-    REQUIRE(store.tag(tagged({true, 1, 1}, 90, 96), CueSense::Visual));
-    REQUIRE(store.tag(tagged({true, 1, 1}, 120, 126), CueSense::Audio));
+    REQUIRE(tagAlone(store, tagged({true, 1, 1}, 90, 96), CueSense::Visual));
+    REQUIRE(tagAlone(store, tagged({true, 1, 1}, 120, 126), CueSense::Audio));
 
-    // A range that reaches both. The two cases differ in its centre.
-    ClickStat wide = tagged({true, 1, 1}, 90, 126);
-    wide.centreX = 100;
-    CHECK(cueSenseOf(wide, store.cueTags()) == CueSense::Visual);
-    wide.centreX = 118;
-    CHECK(cueSenseOf(wide, store.cueTags()) == CueSense::Audio);
+    // Two ranges that reach both tags, each more like one of them.
+    CHECK(senseAlone(tagged({true, 1, 1}, 88, 122), store) == CueSense::Visual);
+    CHECK(senseAlone(tagged({true, 1, 1}, 94, 128), store) == CueSense::Audio);
 }
 
 TEST_CASE("a cue tag whose range a click's surviving range does not meet is not the click's") {
     LabNotes store = LabNotes::load(scratchFile("neighbours"));
-    REQUIRE(store.tag(tagged({true, 1, 1}, 110, 114), CueSense::Audio));
+    REQUIRE(tagAlone(store, tagged({true, 1, 1}, 110, 114), CueSense::Audio));
 
     // The press before it, four units away.
     const ClickStat before = tagged({true, 1, 1}, 100, 106);
-    CHECK(cueSenseOf(before, store.cueTags()) == CueSense::Unset);
+    CHECK(senseAlone(before, store) == CueSense::Unset);
 
     // Tagging that press leaves the neighbour's tag alone.
-    REQUIRE(store.tag(before, CueSense::None));
-    CHECK(cueSenseOf(tagged({true, 1, 1}, 110, 114), store.cueTags()) == CueSense::Audio);
+    REQUIRE(tagAlone(store, before, CueSense::None));
+    CHECK(senseAlone(tagged({true, 1, 1}, 110, 114), store) == CueSense::Audio);
+
+    // A click that has passed once survives at one x, which is a range.
+    const ClickStat once = tagged({true, 1, 1}, 200, 200);
+    REQUIRE(tagAlone(store, once, CueSense::Visual));
+    CHECK(senseAlone(once, store) == CueSense::Visual);
 }
 
 TEST_CASE("a cue tag is kept only when a reload would keep it") {
     LabNotes store = LabNotes::load(scratchFile("bad-tags"));
-    CHECK_FALSE(store.tag(tagged({true, 4, 1}, 100, 110), CueSense::Visual));
-    CHECK_FALSE(store.tag(tagged({true, 1, 1}, std::nan(""), 110), CueSense::Visual));
-    CHECK_FALSE(store.tag(tagged({true, 1, 1}, 110, 100), CueSense::Visual));
-    CHECK_FALSE(store.tag(tagged({true, 1, 1}, 100, 110), static_cast<CueSense>(9)));
+    CHECK_FALSE(tagAlone(store, tagged({true, 4, 1}, 100, 110), CueSense::Visual));
+    CHECK_FALSE(tagAlone(store, tagged({true, 1, 1}, std::nan(""), 110), CueSense::Visual));
+    CHECK_FALSE(tagAlone(store, tagged({true, 1, 1}, 110, 100), CueSense::Visual));
+    CHECK_FALSE(tagAlone(store, tagged({true, 1, 1}, 100, 110), static_cast<CueSense>(9)));
+    // No click number 1 in a pattern of one.
+    const ClickStat only = tagged({true, 1, 1}, 100, 110);
+    CHECK_FALSE(store.tag(std::span(&only, 1), 1, CueSense::Visual));
     CHECK(store.cueTags().empty());
 
     const auto path = scratchFile("read-tags");

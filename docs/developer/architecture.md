@@ -253,11 +253,11 @@ At each spawn in practice mode the play layer asks `cuesForAttempt` (core) for t
 | `submitTimings` | in | Timings the lab found. Engram stores them in `lab.json` and plans its cues with them. |
 | `labTimings` | out | The timings Engram keeps for the level. |
 | `cueTags` | out | The cue tags the player gave the level's clicks. |
-| `tagCue` | in | A cue tag for one click, in place of the one it has. Engram stores it in `lab.json`. |
+| `tagCue` | in | A cue tag for one click of a pattern's clicks, in place of the one it has. Engram stores it in `lab.json`. |
 
 The types are the core's, passed by value, so both mods must be built from the same sources. The lab compares `version` with its own before it does anything else.
 
-A **cue tag** is the player's note on what a click is timed by: something seen, something heard, or neither. Engram only keeps it. A tag holds the surviving range its click had when it was tagged, and it is the tag of every click of its kind whose surviving range meets that one. Two patterns have a click in common on the same terms, so they have its tag in common, and a range only widens as passes come in, so a tag stays its click's. Of several tags that meet a click's range, the one whose middle is nearest the click's centre is the click's. Tagging a click takes away every tag that meets the click's range first, which leaves the click with exactly the tag it was given. The lab reads the tags for its comparison, and the cue helper does not use them.
+A **cue tag** is the player's note on what a click is timed by: something seen, something heard, or neither. Engram only keeps it. A tag holds the surviving range its click had when it was tagged. In each pattern it is for one click: the click of its kind whose surviving range meets that one, and of several the click whose range is most like it, by how far the ends of the two ranges lie apart. Two patterns have a click in common when the ranges meet, so they have its tag in common, and a range only widens as passes come in, so a tag stays its click's. Where the player's clicks are not tied to places, as in a ship part, the ranges of two clicks of one kind overlap, and each click keeps its own tag. Of several tags that are for a click, the one whose range is most like the click's is its tag. Tagging a click takes away every tag that is for it first, which leaves the click with exactly the tag it was given and the pattern's other clicks with theirs. The lab reads the tags for its comparison, and the cue helper does not use them.
 
 Linking the lab against Engram's mod was the alternative. It needs an import library at build time and makes the lab fail to load, without a message of its own, when the two packages do not match.
 

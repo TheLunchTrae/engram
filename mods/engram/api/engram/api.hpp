@@ -55,8 +55,14 @@ GEODE_EVENT_EXPORT(geode::Result<std::vector<engram::LabTiming>>, labTimings, ()
 // The cue tags the player has given the level's clicks.
 GEODE_EVENT_EXPORT(geode::Result<std::vector<engram::CueTag>>, cueTags, (), ());
 
-// Tags a click of the level's click statistics, in place of every tag it
-// has. Unset takes the click's tag away.
-GEODE_EVENT_EXPORT(geode::Result<>, tagCue, (engram::ClickStat click, engram::CueSense sense), (click, sense));
+// Tags click number `click` of the `clicks` of a pattern of the level's
+// click statistics, in place of every tag it has. Unset takes the click's
+// tag away.
+GEODE_EVENT_EXPORT(
+    geode::Result<>,
+    tagCue,
+    (std::vector<engram::ClickStat> clicks, int click, engram::CueSense sense),
+    (clicks, click, sense)
+);
 
 } // namespace engram::api

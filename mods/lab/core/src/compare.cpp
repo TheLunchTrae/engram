@@ -101,7 +101,7 @@ ClickRating rateClick(const ClickPattern& pattern, std::size_t i, const Evidence
     const ClickStat& click = pattern.clicks[i];
     ClickRating rating;
     rating.click = static_cast<int>(i);
-    rating.cue = cueSenseOf(click, evidence.tags);
+    rating.cue = cueSenseOf(pattern.clicks, i, evidence.tags);
 
     // A range of x that survived holds one step more of room than its
     // width: the step its last x belongs to.

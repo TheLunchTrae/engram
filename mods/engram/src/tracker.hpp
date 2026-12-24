@@ -92,7 +92,7 @@ public:
     bool addLabTimings(const std::vector<LabTiming>& timings);
     // Keeps the player's cue tag for a click, or removes it when the tag is
     // unset, and writes the tags out. False under the same conditions.
-    bool tagCue(const ClickStat& click, CueSense sense);
+    bool tagCue(std::span<const ClickStat> clicks, std::size_t click, CueSense sense);
     // Appends the records of a history import to the log.
     bool appendImport(const ImportResult& result, const ImportMarker& marker);
     // Attempts that could not be written since the log was opened.

@@ -15,8 +15,7 @@ namespace {
 constexpr int kLabNotesVersion = 1;
 
 // Two presses of one button are further apart than this at every speed the
-// game has, so two timings or two tags of one kind this close are for the
-// same click.
+// game has, so two timings of one kind this close are for the same click.
 constexpr double kSameClickDistance = 10.0;
 
 // A lab timing's baseline is a click of a run that passed, which puts it in
@@ -41,11 +40,27 @@ bool usable(const CueTag& tag) {
     return std::isfinite(tag.lowX) && std::isfinite(tag.highX) && tag.lowX <= tag.highX && usable(tag.kind);
 }
 
-// Whether the tag is one of the click's: of its kind, with a range that
-// meets the click's surviving range. Those are the terms on which two
-// patterns have a click in common.
-bool isTagOf(const CueTag& tag, const ClickStat& click) {
-    return tag.kind == click.kind && tag.lowX <= click.highX && tag.highX >= click.lowX;
+// How unlike a tag's range and a click's surviving range are: how far
+// their ends lie apart. It is 0 for the click a tag was made from, and for
+// no other click of the pattern: two clicks of one kind in one pattern
+// never have the same range, because the later one comes later in every
+// pass.
+double apart(const CueTag& tag, const ClickStat& click) {
+    return std::abs(tag.lowX - click.lowX) + std::abs(tag.highX - click.highX);
+}
+
+// The click of a pattern that the tag is for: the click of its kind whose
+// surviving range meets the tag's range, which are the terms on which two
+// patterns have a click in common, and of several the one whose range is
+// most like the tag's. `clicks.size()` when it is for none.
+std::size_t clickOf(const CueTag& tag, std::span<const ClickStat> clicks) {
+    std::size_t nearest = clicks.size();
+    for (std::size_t i = 0; i < clicks.size(); ++i) {
+        const ClickStat& click = clicks[i];
+        if (tag.kind != click.kind || tag.lowX > click.highX || tag.highX < click.lowX) continue;
+        if (nearest == clicks.size() || apart(tag, click) < apart(tag, clicks[nearest])) nearest = i;
+    }
+    return nearest;
 }
 
 // The input a JSON object names with `push`, `button` and `player`.
@@ -195,11 +210,12 @@ bool LabNotes::add(const LabTiming& timing) {
     return true;
 }
 
-bool LabNotes::tag(const ClickStat& click, CueSense sense) {
-    const CueTag tag{click.kind, click.lowX, click.highX, sense};
+bool LabNotes::tag(std::span<const ClickStat> clicks, std::size_t click, CueSense sense) {
+    if (click >= clicks.size()) return false;
+    const CueTag tag{clicks[click].kind, clicks[click].lowX, clicks[click].highX, sense};
     const bool known = sense == CueSense::Unset || cueSenseFromString(nameOf(sense)) == sense;
     if (!usable(tag) || !known) return false;
-    std::erase_if(m_cueTags, [&](const CueTag& old) { return isTagOf(old, click); });
+    std::erase_if(m_cueTags, [&](const CueTag& old) { return clickOf(old, clicks) == click; });
     if (sense != CueSense::Unset) m_cueTags.push_back(tag);
     return true;
 }
@@ -231,12 +247,12 @@ const LabTiming* timingFor(const ClickStat& click, std::span<const LabTiming> ti
     return newest;
 }
 
-CueSense cueSenseOf(const ClickStat& click, std::span<const CueTag> tags) {
-    const auto away = [&](const CueTag& tag) { return std::abs((tag.lowX + tag.highX) / 2 - click.centreX); };
+CueSense cueSenseOf(std::span<const ClickStat> clicks, std::size_t click, std::span<const CueTag> tags) {
+    if (click >= clicks.size()) return CueSense::Unset;
     const CueTag* nearest = nullptr;
     for (const CueTag& tag : tags) {
-        if (!isTagOf(tag, click)) continue;
-        if (!nearest || away(tag) < away(*nearest)) nearest = &tag;
+        if (clickOf(tag, clicks) != click) continue;
+        if (!nearest || apart(tag, clicks[click]) < apart(*nearest, clicks[click])) nearest = &tag;
     }
     return nearest ? nearest->sense : CueSense::Unset;
 }
