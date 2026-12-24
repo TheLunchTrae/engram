@@ -104,7 +104,8 @@ jobs:
 
   # The user guide, built from docs/user/. A pull request builds it too:
   # --strict fails the build on a link to a page or a heading that is not
-  # there. What pip installs runs in this job only, which has no part in the
+  # there, and guide-pages.py checks the navigation, which the build does
+  # not. What pip installs runs in this job only, which has no part in the
   # packages.
   guide:
     name: User guide
@@ -113,6 +114,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check the navigation and the links that the build does not
+        run: python3 .github/scripts/guide-pages.py
       # docs/requirements.txt names Zensical and everything it needs, each
       # with its SHA-256, and pip installs nothing else.
       - name: Install Zensical

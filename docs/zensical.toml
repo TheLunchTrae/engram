@@ -1,7 +1,7 @@
 # The player's guide at https://engram.traejks.dev, built from docs/user/.
 # The Build workflow builds it with --strict and publishes it in one site with
-# the installer's beta set, so no page here may be named beta.json or lie
-# under beta/.
+# the installer's beta set. The addresses beta.json and beta/ are the set's,
+# so docs/user/ has no beta.md, beta.json or beta/ of its own.
 [project]
 site_name = "Engram"
 site_description = "A practice trainer for Geometry Dash that finds the sections and clicks that give you trouble."
@@ -46,8 +46,10 @@ nav = [
 
 [project.theme]
 # System fonts, and no repo_url: with one, the theme asks GitHub's API for the
-# repository's stars and latest release on every visit. A page asks no other
-# site for anything. The footer links to the repository instead.
+# repository's stars and latest release on every visit. The footer links to
+# the repository instead. A page then asks no other site for anything, as
+# long as it has no Mermaid diagram, which the theme draws with a script from
+# another site: .github/scripts/guide-pages.py refuses one.
 font = false
 features = [
   # Each group of the navigation is a heading in the sidebar with its pages
