@@ -104,9 +104,10 @@ jobs:
 
   # The user guide, built from docs/user/. A pull request builds it too:
   # --strict fails the build on a link to a page or a heading that is not
-  # there, and guide-pages.py checks the navigation, which the build does
-  # not. What pip installs runs in this job only, which has no part in the
-  # packages.
+  # there, and guide-pages.py checks the built site for what the build does
+  # not: the navigation, every other link, and that no page loads anything
+  # from another site. What pip installs runs in this job only, which has no
+  # part in the packages.
   guide:
     name: User guide
     if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.release) }}
@@ -114,8 +115,6 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Check the navigation and the links that the build does not
-        run: python3 .github/scripts/guide-pages.py
       # docs/requirements.txt names Zensical and everything it needs, each
       # with its SHA-256, and pip installs nothing else.
       - name: Install Zensical
@@ -125,6 +124,8 @@ jobs:
       - name: Build the guide
         run: |
           "$RUNNER_TEMP/zensical/bin/zensical" build --config-file docs/zensical.toml --clean --strict
+      - name: Check the built site's navigation and links
+        run: python3 .github/scripts/guide-pages.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: guide

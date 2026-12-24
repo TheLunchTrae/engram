@@ -36,7 +36,7 @@ The [user guide](../user/index.md) explains the mods in the player's terms. It i
 | `docs/zensical.toml` | The site's configuration: its navigation, its theme and its address. |
 | `docs/requirements.in`, `docs/requirements.txt` | The version of Zensical that builds the site, and that version with everything it needs, each with its SHA-256. |
 | `docs/developer/` | These pages. |
-| `.github/scripts/` | What the `Build` workflow runs to stamp beta versions, to merge each mod's builds into one package, to check the user guide's navigation and links, and to add the beta set to the site. |
+| `.github/scripts/` | What the `Build` workflow runs to stamp beta versions, to merge each mod's builds into one package, to check the built user guide's navigation and links, and to add the beta set to the site. |
 
 ### Add a mod
 
@@ -89,14 +89,14 @@ Such a package holds the binary for Windows only. The macOS binaries are built i
 python3 -m venv .venv
 .venv/bin/pip install --require-hashes --requirement docs/requirements.txt
 .venv/bin/zensical build --config-file docs/zensical.toml --clean --strict
-.venv/bin/zensical serve --config-file docs/zensical.toml
 python3 .github/scripts/guide-pages.py
+.venv/bin/zensical serve --config-file docs/zensical.toml
 ```
 
-On Windows the programs are in `.venv\Scripts`. `build` writes the site to `docs/site/`, which Git ignores. `serve` shows the site at a local address and builds it again when a page changes. With `--strict`, the build fails on a link to a page or a heading that is not there, and on a link that leaves `docs/user/`. It checks a link only when the link is the relative path of a file, and it does not check the navigation. [`guide-pages.py`](../../.github/scripts/guide-pages.py) checks those, and CI runs both.
+On Windows the programs are in `.venv\Scripts`. `build` writes the site to `docs/site/`, which Git ignores. `serve` shows the site at a local address and builds it again when a page changes. With `--strict`, the build fails on a link to a page or a heading that is not there, and on a link that leaves `docs/user/`. It checks a link only when the link is the relative path of a Markdown file or an image, and it does not check the navigation. [`guide-pages.py`](../../.github/scripts/guide-pages.py) reads the site that `build` wrote: it fails when `nav` and the pages are not the same set, when a link of a built page, the navigation's included, leads to a file or a heading that the site does not have, and when a page loads anything from another site. CI runs both.
 
 - A page is plain Markdown, so that it reads the same on GitHub as on the site. It links to another page of the guide by the relative path of its file, and to anything else in the repository by its full address on GitHub.
-- A page has no Mermaid diagram. The theme draws one with a script that it loads from another site, and a page of the guide asks no other site for anything.
+- A page of the guide asks no other site for anything. It therefore has no image or other file from another site, and no Mermaid diagram, which the theme draws with a script that it loads from another site.
 - A new page is added to `nav` in `docs/zensical.toml`. Zensical builds a page that `nav` leaves out, and a `nav` that names a page that is not there, without a warning.
 - The site's addresses `beta.json` and `beta/` belong to the [beta set](installer.md#betas), so `docs/user/` has no `beta.md`, `beta.json` or `beta/` of its own. `beta-site.sh` refuses a site that has either address.
 - `docs/requirements.in` names the version of Zensical. To change it, edit that file and run `uv pip compile --universal --generate-hashes --python-version 3.11 requirements.in -o requirements.txt` in `docs/`, which writes `docs/requirements.txt`.
@@ -122,7 +122,7 @@ Each mod is released by itself and has its own tags, the mod's directory name an
 Every push to `main` publishes the site on GitHub Pages, at the address in [The installer](installer.md#betas). The site holds the user guide and, as the beta set, the mods built from that commit. Publishing needs no step by hand, makes no release and no tag, and replaces the site before it.
 
 - A deployment to GitHub Pages replaces the whole site. The guide and the beta set are therefore one artifact and one deployment, and no other workflow deploys to Pages: one that published the guide by itself would remove the beta set.
-- The three `Mods for` jobs stamp the beta versions and build, one for each platform, and `Packages` merges what they built. `User guide` checks and builds the guide. `Site` adds the beta set to the guide's directory and checks its list. `Build records` attests the site's packages, which gives each the [build record](installer.md#build-records) the installer asks GitHub for, and is the only job with permission to attest. `Publish the site` is the only job with permission to write to GitHub Pages. Both run only for a push to `main`, and a site is published only after every package in its list has a build record.
+- The three `Mods for` jobs stamp the beta versions and build, one for each platform, and `Packages` merges what they built. `User guide` builds the guide and checks the built site. `Site` adds the beta set to the guide's directory and checks its list. `Build records` attests the site's packages, which gives each the [build record](installer.md#build-records) the installer asks GitHub for, and is the only job with permission to attest. `Publish the site` is the only job with permission to write to GitHub Pages. Both run only for a push to `main`, and a site is published only after every package in its list has a build record.
 - `User guide` installs Zensical from `docs/requirements.txt`, which pins every package with its SHA-256, and is the only job in which that code runs. It has no part in the packages: `Site` takes the files it built and nothing else from it.
 - A guide that does not build fails the run, and the run publishes nothing, the beta set included. A pull request's run builds the guide the same way, so the failure shows before the merge.
 - Only the newest commit of `main` is published. `Publish the site` asks GitHub for the tip of `main` right before it publishes. A run that a later push overtook, or a job that is run again later, publishes nothing, so an older site never replaces a newer one.
