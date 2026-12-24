@@ -4,6 +4,7 @@
 #include "lab/sweep.hpp"
 
 #include <array>
+#include <compare>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -59,6 +60,8 @@ struct Progress {
     int target = 0;             // the sweep in progress, counted from 1
     int targets = 0;
     int runs = 0;               // replays the sweep in progress has made
+    // How the inputs of the run that was last started reached the game.
+    Timing timing = Timing::OnSteps;
 
     bool operator==(const Progress&) const = default;
 };
@@ -75,14 +78,27 @@ struct Releases {
 //
 // Steps are counted from the respawn. An input the player makes belongs to
 // the number of steps completed when it arrives, and playback applies it at
-// that count again, either before the next step or right after the step that
-// reached the count: which of the two repeats the run depends on where in a
-// step the game applies inputs, so verification tries both.
+// that count again.
+//
+// An input that arrives between two steps is applied either before the next
+// step or right after the step that reached the count: which of the two
+// repeats the run depends on where in a step the game applies inputs, so
+// verification tries both.
+//
+// An input that arrives inside a step's update of the players, which is
+// where Click Between Frames applies inputs, is applied inside the update at
+// the same count, with the update split into the same parts. The game
+// updates the players once between two steps, so such an input comes after
+// the inputs applied right after a step and before the ones applied before
+// the next.
 class Session {
 public:
     bool armed() const { return m_state != State::Disarmed; }
     // Replays are being made. The attempts they run in are playback attempts.
     bool playing() const { return m_state == State::Verifying || m_state == State::Sweeping; }
+    // A replay is in progress: it began at the last respawn and has neither
+    // ended nor died.
+    bool replaying() const { return m_running; }
 
     void arm();
     void disarm();
@@ -93,16 +109,41 @@ public:
     // now, valid until the next call on the session. A replay has passed
     // when the step after the recording's last one begins and no player has
     // died: the recorded run lived through its last step too.
-    std::span<const Input> beforeStep();
-    std::span<const Input> afterStep(const Frame& frame);
+    std::span<const Planned> beforeStep();
+    std::span<const Planned> afterStep(const Frame& frame);
+
+    // Around the game's update of the players in a step, which moves the
+    // first player by `whole`. Reported only where inputs can arrive inside
+    // it.
+    void updateBegan(float whole);
+    void updateEnded();
+    // Inside that update, a player is about to be moved by `by`: the whole
+    // of it, or a part when the update is being split around an input.
+    //
+    // During a replay this returns the inputs to apply inside this update,
+    // when there are any and the first player's update arrives whole. The
+    // caller then splits the update itself: it moves the players by each
+    // input's `before` share and applies the input, and after the last by
+    // its `after` share. An update that arrives in parts is being split for
+    // an input of the player's, and the lab leaves it alone.
+    std::span<const Planned> updating(int player, float by);
+    // Which players the caller moves in parts around the inputs `updating`
+    // just returned. A player that buffers inputs gets them before one
+    // whole update, and where inside the step such an input is makes no
+    // difference to that player.
+    void splitting(bool first, bool second);
+
     // A player died.
     void died();
     // An input of the player's own, not one playback applied.
     void ownInput(const ClickKind& kind);
 
     // Starts verification and then the sweeps, from the run recorded since
-    // the last respawn. `track` is Engram's click track of that run.
-    Refusal start(const ClickTrack& track, const ClickAnalysis& analysis, Scope scope, const Limits& limits);
+    // the last respawn. `track` is Engram's click track of that run, and
+    // `timing` how inputs reach the game now.
+    Refusal start(
+        const ClickTrack& track, const ClickAnalysis& analysis, Scope scope, const Limits& limits, Timing timing
+    );
     // Ends the replays for a reason the session cannot see.
     void stop(Notice why);
 
@@ -130,13 +171,25 @@ public:
 
 private:
     enum class Phase { Before, After };
+    // When within a count of steps an input is applied, in order.
+    enum class Slot { AfterStep, InUpdate, BeforeStep };
+    struct Moment {
+        int step = 0;
+        Slot slot = Slot::AfterStep;
+
+        auto operator<=>(const Moment&) const = default;
+    };
 
     void beginLive(const Frame& at);
     void beginRun();
     bool nextShifts();
     void closeSweep();
-    std::span<const Input> due(int step);
+    std::span<const Planned> due(int step);
+    void applied(const Planned& input);
+    Slot slotOf(Place place) const;
     void endRun();
+    // The replay in progress did not keep to the recording where it had to.
+    void strayed();
     void passed();
     void verified(bool same);
     void letGo();
@@ -148,6 +201,23 @@ private:
     bool m_live = false;
     std::vector<Input> m_liveInputs;
     std::vector<Frame> m_liveFrames;
+    // The count of steps at the run's first update of the players, -1
+    // before it.
+    int m_liveFirstUpdate = -1;
+
+    // The update of the players in progress.
+    bool m_inUpdate = false;
+    float m_whole = 0;
+    // What each player was moved by since the update's last input, or since
+    // it began.
+    float m_part1 = 0;
+    float m_part2 = 0;
+    bool m_seen1 = false;
+    bool m_seen2 = false;
+    // The player whose parts place the update's inputs: the first, or the
+    // second when only the second is moved in parts. 0 when neither is.
+    int m_reference = 0;
+    int m_updateInputs = 0;
 
     Recording m_recording;
     Limits m_limits;
@@ -165,12 +235,22 @@ private:
     // through it.
     bool m_ended = false;
     Schedule m_schedule;
-    std::size_t m_next = 0;
+    std::size_t m_next = 0;         // into the schedule's inputs on steps
+    std::size_t m_nextInStep = 0;   // into its inputs inside steps
+    // The first of the inputs inside a step that were last handed out.
+    std::size_t m_handed = 0;
+    // For each input of the recording, whether its player buffered it in
+    // this replay.
+    std::vector<std::uint8_t> m_buffered;
+    // The recording's inputs in the order the replay has applied them.
+    std::vector<int> m_order;
     int m_step = 0;
-    // The earliest step a moved input is applied at, recorded or moved.
-    // Frames up to this step must equal the recording's: no moved input can
+    // The players have been updated since the step that reached m_step.
+    bool m_updated = false;
+    // The earliest moment a moved input is applied at, recorded or moved.
+    // Frames up to its step must equal the recording's: no moved input can
     // have had an effect yet.
-    int m_trustedUntil = 0;
+    Moment m_firstMoved;
     Shifts m_shifts{};
 
     std::array<bool, 6> m_held{};

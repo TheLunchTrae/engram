@@ -3,9 +3,12 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
+#include <locale>
+#include <sstream>
+#include <string>
 
 namespace engram {
 
@@ -44,14 +47,70 @@ std::optional<std::int64_t> timestamp(const Json& json, const char* key) {
     return value;
 }
 
+// The number at the start of `text`, after spaces: an optional minus, digits
+// with at most one point among them, and an exponent when it is whole. As
+// much as is numeric is read, because "12.5" and "12" both appear, and what
+// follows is left alone.
+//
+// That is what std::from_chars reads. The standard library of macOS has it
+// for floating point only from macOS 26, so the text is scanned here and
+// converted by a stream in the classic locale, which reads the same in every
+// locale and on every platform. A number whose first digit stands more than
+// 300 decimal places from the point is no percent, and is not converted:
+// near the limits of a double the libraries differ in what they report.
 std::optional<double> number(std::string_view text) {
-    // Trim, then parse as much as is numeric: "12.5" and "12" both appear.
     const auto first = text.find_first_not_of(" \t");
     if (first == std::string_view::npos) return std::nullopt;
     text.remove_prefix(first);
+
+    std::size_t at = 0;
+    const auto digit = [&] { return at < text.size() && text[at] >= '0' && text[at] <= '9'; };
+    if (at < text.size() && text[at] == '-') ++at;
+
+    // The decimal place of the first digit that is not 0: 1 for "12.5", and
+    // -3 for "0.005". Empty while every digit is 0.
+    std::optional<std::int64_t> place;
+    std::size_t digits = 0;
+    for (; digit(); ++at, ++digits) {
+        if (place) {
+            ++*place;
+        } else if (text[at] != '0') {
+            place = 0;
+        }
+    }
+    if (at < text.size() && text[at] == '.') {
+        const std::size_t point = at++;
+        for (std::int64_t behind = 1; digit(); ++at, ++digits, ++behind) {
+            if (!place && text[at] != '0') place = -behind;
+        }
+        // A point with no digit on either side belongs to no number.
+        if (digits == 0) at = point;
+    }
+    if (digits == 0) return std::nullopt;
+
+    std::int64_t exponent = 0;
+    if (at < text.size() && (text[at] == 'e' || text[at] == 'E')) {
+        const std::size_t mark = at++;
+        const bool negative = at < text.size() && text[at] == '-';
+        if (at < text.size() && (text[at] == '-' || text[at] == '+')) ++at;
+        if (digit()) {
+            constexpr std::int64_t kFarOutside = 1'000'000;
+            for (; digit(); ++at) exponent = std::min(exponent * 10 + (text[at] - '0'), kFarOutside);
+            if (negative) exponent = -exponent;
+        } else {
+            // "12e" is 12, and the "e" is left alone.
+            at = mark;
+        }
+    }
+
+    if (!place) return text.front() == '-' ? -0.0 : 0.0;
+    constexpr std::int64_t kMaxPlace = 300;
+    if (std::abs(*place + exponent) > kMaxPlace) return std::nullopt;
+
+    std::istringstream in{std::string(text.substr(0, at))};
+    in.imbue(std::locale::classic());
     double value = 0;
-    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-    if (error != std::errc() || end == text.data() || !std::isfinite(value)) return std::nullopt;
+    if (!(in >> value) || !std::isfinite(value)) return std::nullopt;
     return value;
 }
 

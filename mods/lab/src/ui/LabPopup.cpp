@@ -33,7 +33,8 @@ constexpr const char* kHowToTag =
 
 constexpr const char* kHowTo =
     "Arm the lab and respawn. Play the part you want to test without dying, pause after it, and choose what "
-    "to sweep. The lab replays your run with clicks moved a step at a time and notes which replays survive.";
+    "to sweep. The lab replays your run with clicks moved a step at a time, and by less with Click Between "
+    "Frames, and notes which replays survive.";
 
 CCLabelBMFont* label(const std::string& text, const char* font, float scale, float maxWidth = 0.f) {
     auto* node = CCLabelBMFont::create(text.c_str(), font);
@@ -332,7 +333,7 @@ void LabPopup::buildSweeps(Lab& lab) {
     const Progress progress = session.progress();
 
     std::string note = m_message;
-    if (note.empty()) note = std::string(noticeText(progress.notice));
+    if (note.empty()) note = std::string(noticeText(progress.notice, progress.timing));
     this->head(stateText(progress), note);
 
     // What the sweeps found, or how to get there.
@@ -346,7 +347,7 @@ void LabPopup::buildSweeps(Lab& lab) {
 
     const auto toggle = [this] {
         m_message.clear();
-        if (Lab* current = Lab::active()) current->toggle();
+        if (Lab* current = Lab::active()) m_message = current->toggle();
         this->rebuildLater();
     };
     switch (progress.state) {

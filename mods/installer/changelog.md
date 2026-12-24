@@ -1,5 +1,6 @@
 # v0.2.0
 
+- Runs on macOS, on Apple Silicon and on Intel, as well as on Windows.
 - Lists Engram Lab. It is installed only when you select **Install** for it.
 - Engram requires the installer, and the installer keeps the versions of the mods together: an install or update brings in the versions of the other mods it needs, shows everything that will change first, and installs all of it or nothing.
 - **Versions** lists a mod's other versions, and **Go back** installs an earlier one.

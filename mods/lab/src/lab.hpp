@@ -7,10 +7,37 @@
 #include <Geode/Geode.hpp>
 
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
 namespace engram::lab::gd {
+
+// Whether the hooks that record and replay inputs inside a step are on. They
+// are on exactly while Click Between Frames is loaded.
+bool stepHooksOn();
+
+// A step whose update of the players the lab splits around a replay's
+// inputs, as Click Between Frames splits one around the player's. These are
+// what Click Between Frames keeps of such a step, kept the same way: until
+// the game next updates the first player.
+struct StepSplit {
+    // The lab split this step's update.
+    bool active = false;
+    // The player was updated in parts. A player that buffers the step's
+    // inputs is updated whole after them.
+    bool first = false;
+    bool second = false;
+    // The split is in progress.
+    bool midStep = false;
+    // The last part a player was updated by.
+    float lastPart = 0;
+    // The time of a ship's rotation that is in progress, 0 outside one.
+    float shipRotation = 0;
+    // Where the players were when the update began.
+    cocos2d::CCPoint firstFrom;
+    cocos2d::CCPoint secondFrom;
+};
 
 // What the panel shows of the level's click patterns.
 struct PatternBoard {
@@ -50,8 +77,9 @@ public:
     bool available() const;
 
     // From the panel and the key. Does nothing where the lab is not
-    // available.
-    void toggle();
+    // available. Returns what to tell the player when the lab does not arm,
+    // and nothing when it arms or disarms.
+    std::string toggle();
     // Starts the sweeps from the run in progress. Returns what to tell the
     // player when it does not start, and nothing when it does.
     std::string start(Scope scope);
@@ -80,11 +108,32 @@ public:
     void enterDestroy() { ++m_destroying; }
     void leaveDestroy();
 
+    // From the hooks on the players, which are on while Click Between
+    // Frames is loaded.
+    PlayLayer* layer() const { return m_layer; }
+    // 1 or 2 for the level's players, and 0 for any other.
+    int playerOf(const PlayerObject* player) const;
+    StepSplit& split() { return m_split; }
+    // Around the game's own update of the first player in a step.
+    void updateBegan(float dt);
+    void updateEnded();
+    // A player is about to be updated by `dt`, by the game or by Click
+    // Between Frames. Returns the inputs of a replay to apply inside this
+    // update, which the caller then splits around them.
+    std::span<const Planned> updating(int player, float dt);
+    // Which players the caller moves in parts around those inputs.
+    void splitting(bool first, bool second);
+    // Applies one of those inputs, unless the replay it belongs to is over.
+    void applyInStep(const Planned& input);
+
 private:
     Frame frame() const;
     bool dead() const;
     void noteDeath();
-    void apply(std::span<const Input> inputs);
+    // Has Engram mark the attempt at hand before a replay's first input goes
+    // into it. False when Engram did not, and playback has stopped.
+    bool mark();
+    void apply(std::span<const Planned> inputs);
     void inject(const ClickKind& kind);
     void letGo();
     // What the session asks for once a step's inputs are applied: the click
@@ -104,6 +153,14 @@ private:
     bool m_resetting = false;
     bool m_deathSeen = false;
     int m_destroying = 0;
+
+    StepSplit m_split;
+    // The inputs of the update being split. A respawn from inside the update
+    // plans the next replay, so they are kept apart from the session's plan.
+    std::vector<Planned> m_stepInputs;
+    // Respawns counted, and the count when those inputs were handed out.
+    unsigned m_spawns = 0;
+    unsigned m_stepSpawn = 0;
 };
 
 } // namespace engram::lab::gd

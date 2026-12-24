@@ -756,7 +756,7 @@ TEST_CASE("a lab sweep's window is a click's room") {
     const ClickPattern pattern = patternOf({marked(made(press(), 100, 1, 2, 40))});
     // The sweep found the run passing with the click anywhere over nine
     // steps, where the player's own passes cover two.
-    const std::vector<LabTiming> timings = {{press(), 100, 102, 98, 106, 1, 0}};
+    const std::vector<LabTiming> timings = {{press(), 100, 102, 98, 106, 1, 1, 0}};
     Evidence evidence;
     evidence.timings = timings;
 
@@ -768,6 +768,12 @@ TEST_CASE("a lab sweep's window is a click's room") {
     CHECK_FALSE(swept.clicks[0].awaitsSweep);
     CHECK(unswept.clicks[0].roomX == doctest::Approx(2));
     CHECK(unswept.clicks[0].awaitsSweep);
+
+    // The same window, found with shifts an eighth of a step apart, holds
+    // an eighth of a step more than its width, not a whole one.
+    const std::vector<LabTiming> fine = {{press(), 100, 102, 98, 106, 0.125, 1, 0}};
+    evidence.timings = fine;
+    CHECK(rate(pattern, 0, evidence, {}).clicks[0].roomX == doctest::Approx(8.125));
     CHECK(swept.estimate > unswept.estimate);
 }
 
@@ -818,7 +824,10 @@ TEST_CASE("a chained click is rated by its distance from the click before it") {
     // A sweep moves one click with the other standing still: for the click
     // that leads the chain that is the same distance again, and for the
     // chained one it is the distance's room.
-    const std::vector<LabTiming> timings = {{press(), 100, 100, 99, 100, 2, 0}, {release(), 130, 130, 128, 133, 2, 0}};
+    const std::vector<LabTiming> timings = {
+        {press(), 100, 100, 99, 100, 1, 2, 0},
+        {release(), 130, 130, 128, 133, 1, 2, 0},
+    };
     Evidence evidence;
     evidence.timings = timings;
     const Side swept = rate(pattern(6), 0, evidence, {});
@@ -894,8 +903,8 @@ TEST_CASE("a pattern's passes say nothing of its pass rate while no death is rea
     // A sweep that finds each of its clicks a tenth of a second of room is
     // measurement, and enough to lean on. It is never more than that.
     const std::vector<LabTiming> timings = {
-        {press(), 300, 300, 288, 311, 1, 0},
-        {release(), 330, 330, 318, 341, 1, 0},
+        {press(), 300, 300, 288, 311, 1, 1, 0},
+        {release(), 330, 330, 318, 341, 1, 1, 0},
     };
     Evidence evidence;
     evidence.timings = timings;

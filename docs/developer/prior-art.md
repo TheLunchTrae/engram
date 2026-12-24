@@ -8,7 +8,7 @@ Eight mods cover ground near Engram's and the lab's. Each was read at the commit
 | [blitztrainer](https://github.com/phoenixd123/blitztrainer) | MIT | `ef2e87f` | Ideas. No code is reused. |
 | [Practice Checkpoint Permanence](https://github.com/Kevadroz/PracticeCheckpointPermanence) | GPL-3.0 | `244bb6f` | None. Read for behavior only. |
 | [Death Tracker](https://github.com/abb2k/death-tracker) | None | `653bb35` | None. Read for its save format only. |
-| [Click Between Frames](https://github.com/theyareonit/Click-Between-Frames) | MIT | `5c393e4` | Read for how the game times inputs. No code is reused. |
+| [Click Between Frames](https://github.com/theyareonit/Click-Between-Frames) | MIT | `5c393e4` | The lab's split of a step is derived from its hooks, with attribution in [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md). Engram reuses no code. |
 | [gd-click-trainer](https://github.com/k1ri2o/gd-click-trainer) | None | `cc1625d` | None. Read for behavior only. |
 | [SYNC](https://github.com/crankity/SYNC) | None | `b80cb06` | None. Read for behavior only. |
 | [Frameing](https://github.com/Misanek2012/Frameing) | None | `78203ad` | None. Read for behavior only. |
@@ -50,13 +50,15 @@ It has no API, so the files are parsed directly. A change to its save format wou
 
 ## Click Between Frames
 
-Click Between Frames (version 1.5.2, for Geometry Dash 2.2091) applies inputs between the game's steps. It is the reference for how the game times inputs:
+Click Between Frames (version 1.5.2, for Geometry Dash 2.2091) applies inputs inside the game's steps. It is the reference for how the game times inputs, and the lab replays a run made with it:
 
-- The game queues an input as a `PlayerButtonCommand` with a timestamp and applies the queue inside its step loop. Click Between Frames takes the queue over in a `getModifiedDelta` hook and applies each input itself, through `handleButton`, at its own fraction of a step.
+- The game queues an input as a `PlayerButtonCommand` with a timestamp and applies the queue inside its step loop. Click Between Frames takes the queue over in a `getModifiedDelta` hook and builds a queue of its own from it: for each step of the frame, the inputs that landed in it, each with the share of the step since the input before it.
+- In a hook on `PlayerObject::update` it then updates the players in those parts during the first player's update and applies each input itself, through `handleButton`, between two parts. With **Click on Steps** it applies them in a hook on `processCommands` instead, and with **Disable CBF** it leaves the queue to the game.
 - With it installed, an input therefore reaches `handleButton` without passing `processQueuedButtons`. Engram logs such a click without a timestamp, and its position is where the mod applied it.
-- The lab applies inputs at whole steps, so a run recorded with Click Between Frames on does not repeat and is refused.
+- It has no hook on `handleButton`, so an input the lab applies through that function is not seen by it, and it splits no step of a replay.
+- While it is active it clears `m_clickBetweenSteps` and `m_clickOnSteps` on the play layer, and it puts them back from the game's variables `0177` and `0176` when **Disable CBF** is turned on.
 
-Nothing is taken from its source: Engram reads the queue in a hook of its own on `processQueuedButtons`, which Click Between Frames does not use.
+Engram takes nothing from its source: it reads the queue in a hook of its own on `processQueuedButtons`, which Click Between Frames does not use. The lab's hooks that split a step for a replay are derived from Click Between Frames' `PlayerObject` hooks and its `Slerp2D` hook, under its MIT license, and the lab's core works out the parts of a step the way `buildStepQueue` does. [The lab](lab.md#inputs-inside-a-step) says what is taken and what must hold for it. `mods/lab/src/hooks/PlayerObject.cpp` carries the notice, and [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md) has it too.
 
 ## gd-click-trainer, SYNC and Frameing
 

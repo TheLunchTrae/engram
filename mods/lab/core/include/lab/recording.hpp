@@ -3,6 +3,8 @@
 #include <engram/clicks.hpp>
 
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <span>
 #include <vector>
 
@@ -21,11 +23,57 @@ struct Frame {
     bool operator==(const Frame&) const = default;
 };
 
+// Where in the game's step an input is applied.
+enum class Place : std::uint8_t {
+    // Between two steps, where the game itself applies inputs.
+    OnStep,
+    // Inside a step's update of the players, where Click Between Frames
+    // applies them: the update is split into parts around the input.
+    InStep,
+};
+
+// How the player's inputs reach the game while a run is recorded, which is
+// how playback applies them again.
+enum class Timing : std::uint8_t {
+    OnSteps,    // every input between two steps
+    InSteps,    // inputs inside steps, as Click Between Frames in its normal mode applies them
+};
+
+// The game runs this many steps a second.
+inline constexpr double kStepsPerSecond = 240.0;
+
+// A shift is counted in units. A recording with every input on a step has
+// one unit to a step; one with inputs inside steps has this many.
+inline constexpr int kUnitsInStep = 8;
+
+// The least share of a step that Click Between Frames gives a part.
+inline constexpr double kLeastShare = std::numeric_limits<float>::min();
+
+// The share of a step's update that one part of it is, and the part that a
+// share of the update is. A part is a float, and the share is kept so that
+// the same update gives back the same part to the last bit.
+inline double shareOf(float part, float whole) {
+    return whole != 0 ? static_cast<double>(part) / static_cast<double>(whole) : 0;
+}
+inline float partOf(float whole, double share) {
+    return static_cast<float>(static_cast<double>(whole) * share);
+}
+
 // One input and the step it belongs to: how many steps the attempt had
 // completed when the game applied it.
 struct Input {
     ClickKind kind;
     int step = 0;
+    Place place = Place::OnStep;
+    // For an input inside a step. The players were updated in parts around
+    // it: `before` is the share of the step between the input before it in
+    // the same step, or the step's start, and this input. `after` is the
+    // share that followed the step's last input, and 0 on every other. A
+    // player that buffers the input is not updated in parts, and then the
+    // input's place inside the step is not known and `split` is false.
+    bool split = false;
+    double before = 0;
+    double after = 0;
 
     bool operator==(const Input&) const = default;
 };
@@ -37,13 +85,24 @@ inline constexpr std::size_t kMaxInputs = 4'096;
 // A run of the player's own, from a respawn to the moment it was captured,
 // which playback can repeat.
 struct Recording {
+    Timing timing = Timing::OnSteps;
     std::vector<Input> inputs;      // in the order the game applied them
     // Engram's record of the same inputs, index for index: where each was.
     std::vector<Click> clicks;
     // frames[0] is the respawn and frames[n] the players after n steps.
     std::vector<Frame> frames;
+    // How many steps the attempt had completed when the game first updated
+    // the players: no input is inside a step before that one.
+    int firstUpdate = 0;
 
     int steps() const { return static_cast<int>(frames.size()) - 1; }
+    int unitsInStep() const { return timing == Timing::InSteps ? kUnitsInStep : 1; }
+    // Whether the lab moves this input by units finer than a step: one whose
+    // place inside its step is known.
+    bool fine(int input) const {
+        const Input& at = inputs[static_cast<std::size_t>(input)];
+        return timing == Timing::InSteps && at.place == Place::InStep && at.split;
+    }
 };
 
 // Why the lab does not start.
@@ -54,26 +113,63 @@ enum class Refusal {
     HeldAtStart,        // a button was already down when the run began
     TrackMismatch,      // Engram's click track is not this run's inputs
     NothingFlagged,     // Engram flags no click that the run contains
+    PhysicsBypass,      // Click Between Frames' physics bypass is on
+    ClickBetweenSteps,  // the game's own Click Between Steps is on
+    NoStepHooks,        // the lab's hooks for inputs inside steps are not in place
+    TimingChanged,      // an input is inside a step, and inputs are on steps now
 };
+
+// What the game and Click Between Frames do with the player's inputs, as the
+// mod layer reads it.
+struct InputSetup {
+    // The game's own Click Between Steps, as the level being played has it.
+    bool clickBetweenSteps = false;
+    // Click Between Frames is loaded, and what its settings say.
+    bool cbfLoaded = false;
+    bool cbfDisabled = false;       // "Disable CBF"
+    bool cbfClickOnSteps = false;   // "Click on Steps"
+    bool cbfPhysicsBypass = false;  // "Enable Physics Bypass"
+    // The lab's hooks that record and replay inputs inside steps are on.
+    bool stepHooks = false;
+};
+
+// How inputs reach the game with this setup, or why the lab cannot repeat a
+// run made with it.
+Refusal timingOf(const InputSetup& setup, Timing& out);
 
 // The recording of a run with these inputs and frames, whose click track
 // Engram logged as `track`. Playback starts with every button up, so a run
 // whose first input on a button is a release cannot be repeated.
 Refusal makeRecording(
-    std::vector<Input> inputs, std::vector<Frame> frames, const ClickTrack& track, Recording& out
+    Timing timing, std::vector<Input> inputs, std::vector<Frame> frames, int firstUpdate, const ClickTrack& track,
+    Recording& out
 );
 
-// The inputs of one playback run.
-struct Schedule {
-    std::vector<Input> inputs;      // in the order playback applies them
-    // position[i] is where the recording's input i is in `inputs`.
-    std::vector<int> position;
+// One input of a playback run.
+struct Planned {
+    ClickKind kind;
+    int step = 0;
+    int source = 0;     // the recording's input it is
+    // For an input inside a step: the shares of the step to update the
+    // players by before it, and after it when it is the step's last.
+    double before = 0;
+    double after = 0;
 };
 
-// The recording's inputs with input clicks[i] moved by shifts[i] steps, later
-// when positive. False when the move is not a run: an input would land
-// outside the recording, or pass another input of its own button, which
-// would swap a press with its release.
+// The inputs of one playback run, each list in the order playback applies
+// it.
+struct Schedule {
+    std::vector<Planned> onStep;
+    std::vector<Planned> inStep;
+};
+
+// The recording's inputs with input clicks[i] moved by shifts[i] units,
+// later when positive. An input on a step moves by whole steps and stays on
+// a step. An input inside a step moves to the place inside a step that is
+// that much later. False when the move is not a run: an input would land
+// outside the recording, an input on a step would move by part of one, or an
+// input would pass another of its own button, which would swap a press with
+// its release.
 bool plan(
     const Recording& recording, std::span<const int> clicks, std::span<const int> shifts, Schedule& out
 );

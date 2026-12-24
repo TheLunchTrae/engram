@@ -47,13 +47,16 @@ The words this repository uses, in the code, the files the mods write and the do
 ## The lab
 
 - **Armed**: the lab is watching the player's runs and may play inputs back. It is disarmed until the player arms it, and armed only in practice mode.
-- **Step**: one pass of the game's simulation. The lab counts steps from the respawn, records the step of every input, and moves clicks by whole steps.
-- **Recording**: a run of the player's own, from a respawn to the moment it was captured: its inputs with their steps, and where the players were after every step.
+- **Step**: one pass of the game's simulation. The lab counts steps from the respawn and records the step of every input.
+- **Place**: where in a step an input is applied: between two steps, where the game applies inputs, or inside a step, where Click Between Frames does.
+- **Part**: one of the pieces that a step's update of the players is split into around the inputs inside the step. Its **share** is the part divided by the whole update.
+- **Recording**: a run of the player's own, from a respawn to the moment it was captured: its inputs with their steps and places, and where the players were after every step.
 - **Replay**: one attempt in which the lab plays a recording back, unchanged or with clicks moved.
 - **Verification**: the unchanged replays before any sweep. The recording must take the same course twice, step for step.
-- **Shift**: how many steps a click is moved in a replay: negative is earlier.
+- **Shift**: how far a click is moved in a replay: negative is earlier. It is counted in **units**: whole steps, or eighths of a step in a recording with inputs inside steps.
 - **Sweep**: the replays that find which shifts of one click, or of the clicks of a chain together, still pass.
-- **Window**: the shifts a click passes with. An end is closed where the next shift dies or the recording leaves no room for it, and **open** otherwise.
+- **Window**: the shifts a click passes with. An end is closed where the next shift dies or the recording leaves no room for it, and **open** otherwise. A window is **fine** when its ends were found inside steps, at places where the click was not buffered.
+- **Grain**: the share of a step that a lab timing's window is known to: 1, or an eighth for a fine window.
 - **Margin**: in a joint sweep, how many steps every click can be off its recommended shift at once.
 - **Untrusted**: a replay that left the recording's course before a moved click could have had an effect. A sweep with such a replay gives an untrusted result, which Engram is not given.
 - **Room**: the length of x, or the time, in which a click passes: a sweep's window, or the surviving range where a death marks an end of it.
@@ -69,7 +72,7 @@ The words this repository uses, in the code, the files the mods write and the do
 ## The workspace and the installer
 
 - **Mod**: one Geode mod of this repository, in its own directory under `mods/`. Each has a core and a mod layer.
-- **Package**: a mod's `.geode` file, named after the mod's ID. It is what a build makes, a release holds and Geode loads.
+- **Package**: a mod's `.geode` file, named after the mod's ID. It is what a build makes, a release holds and Geode loads. A published package holds the mod's binaries for Windows and for macOS.
 - **Release**: one published version of one mod: a GitHub release with the tag `<mod's directory>-<version>` and the mod's package. Its version has no suffix.
 - **Beta**: a build of a mod from the main branch, with a version such as `v0.2.1-beta.57`. It is never a release.
 - **Beta set**: the betas of every mod from one commit, published together on the **beta site**. The site holds one set at a time.

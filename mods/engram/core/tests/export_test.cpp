@@ -112,6 +112,7 @@ TEST_CASE("a level export carries click statistics, cues, lab timings, cue tags 
     timing.x = 105.5;
     timing.lowX = 103;
     timing.highX = 108;
+    timing.grain = 0.125;
     const std::vector<LabTiming> timings = {timing};
     const std::vector<CueTag> tags = {{{true, 1, 1}, 3, 100, 108, 40, 48, CueSense::Audio}};
     Config config;
@@ -143,6 +144,7 @@ TEST_CASE("a level export carries click statistics, cues, lab timings, cue tags 
     CHECK(json["cues"][0]["from_lab"] == true);
     REQUIRE(json["lab_timings"].size() == 1);
     CHECK(json["lab_timings"][0]["baseline_x"] == 104);
+    CHECK(json["lab_timings"][0]["grain"] == 0.125);
     REQUIRE(json["cue_tags"].size() == 1);
     CHECK(json["cue_tags"][0]["place"] == 3);
     CHECK(json["cue_tags"][0]["first_low_x"] == 40);

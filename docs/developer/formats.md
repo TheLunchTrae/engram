@@ -148,7 +148,8 @@ A click track whose attempt is not in the attempt log is ignored. The attempt re
   "v": 1,
   "timings": [
     { "push": true, "button": 1, "player": 1, "baseline_x": 12045.5, "x": 12043.2,
-      "low_x": 12039.3, "high_x": 12047.1, "clicks": 2, "time_ms": 1766473300000 }
+      "low_x": 12039.3, "high_x": 12047.1, "grain": 0.125, "clicks": 2,
+      "time_ms": 1766473300000 }
   ],
   "cue_tags": [
     { "push": true, "button": 1, "player": 1, "place": 2, "low_x": 12039.3, "high_x": 12047.1,
@@ -162,13 +163,14 @@ A click track whose attempt is not in the attempt log is ignored. The attempt re
 | `push`, `button`, `player` | The input, as in the click log. |
 | `baseline_x` | Where the click was in the run the lab replayed. It says which click of the level the timing is for. |
 | `x` | Where the lab recommends the click. |
-| `low_x`, `high_x` | The window: the replayed run still passed with the click a whole number of steps earlier or later, down to `low_x` and up to `high_x`. |
+| `low_x`, `high_x` | The window: the replayed run still passed with the click earlier or later, down to `low_x` and up to `high_x`. |
+| `grain` | The share of a step that the window's ends are known to: `1` for a window found in whole steps, and `0.125` for one whose ends the lab found inside steps ([The lab](lab.md#inside-a-step)). The click passes for that much of a step beyond the width from `low_x` to `high_x`. |
 | `clicks` | How many clicks the lab moved together to find the timing: 1 for a click on its own. |
 | `time_ms` | When the lab found it, milliseconds since the Unix epoch. |
 
 `cue_tags` is there once the player has tagged a click. A tag has the input as `push`, `button` and `player`, the click's place among the clicks of its pattern as `place`, counted from 0, the click's surviving range when it was tagged as `low_x` and `high_x`, the surviving range of the pattern's first click then as `first_low_x` and `first_high_x`, and `cue`: `visual`, `audio` or `none`, what the player times the click by. The place and the two ranges together say which click of the level the tag is for ([Architecture](architecture.md#the-interface-for-other-mods)). A new tag replaces every tag that is for the click, and a click whose tag the player takes away has no entry. A tag whose click has left its place, because its section starts at another anchor, stays in the file. Architecture says which click it is for then, if any. An entry is left out when it lacks a field, holds a value of the wrong type or a number that is not finite, names a button other than 1 to 3 or a player other than 1 or 2, has a `place` outside 0 to 100,000, has `low_x` above `high_x` or `first_low_x` above `first_high_x`, or has a `cue` that is not one of the three.
 
-A new timing replaces an earlier one of the same input whose `baseline_x` is within 10 units. The timings can be found again by running the lab, so a file that cannot be read, or is not an object with `v` equal to `1` and an array `timings`, is read as empty and replaced by the next save. An entry is left out when it lacks a field, holds a value of the wrong type or a number that is not finite, names a button other than 1 to 3 or a player other than 1 or 2, has `low_x` above `high_x`, or has `clicks` outside 1 to 1,000. Engram refuses to store a timing it would leave out when reading.
+A new timing replaces an earlier one of the same input whose `baseline_x` is within 10 units. The timings can be found again by running the lab, so a file that cannot be read, or is not an object with `v` equal to `1` and an array `timings`, is read as empty and replaced by the next save. An entry is left out when it lacks a field, holds a value of the wrong type or a number that is not finite, names a button other than 1 to 3 or a player other than 1 or 2, has `low_x` above `high_x`, has a `grain` that is not above 0 and at most 1, or has `clicks` outside 1 to 1,000. Engram refuses to store a timing it would leave out when reading.
 
 ## The opt-in file
 

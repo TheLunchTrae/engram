@@ -37,6 +37,24 @@ Weights readWeights() {
 constexpr const char* kVersionsDiffer =
     "Engram and Engram Lab are not from the same release. Update both with the installer.";
 
+constexpr const char* kClickBetweenFrames = "syzzi.click_between_frames";
+
+// What the game and Click Between Frames do with the player's inputs now.
+// The settings are read by the keys Click Between Frames 1.5.2 gives them in
+// its mod.json, and it applies a change to any of them at once.
+InputSetup readSetup(PlayLayer* layer) {
+    InputSetup setup;
+    setup.clickBetweenSteps = layer->m_clickBetweenSteps;
+    if (Mod* cbf = Loader::get()->getLoadedMod(kClickBetweenFrames)) {
+        setup.cbfLoaded = true;
+        setup.cbfDisabled = cbf->getSettingValue<bool>("soft-toggle");
+        setup.cbfClickOnSteps = cbf->getSettingValue<bool>("click-on-steps");
+        setup.cbfPhysicsBypass = cbf->getSettingValue<bool>("physics-bypass");
+    }
+    setup.stepHooks = stepHooksOn();
+    return setup;
+}
+
 // Compares the patterns of the board's analysis with these cue tags. The
 // comparison is the core's, and nothing of it may throw into the game.
 void compareBoard(PatternBoard& board, const std::vector<CueTag>& tags) {
@@ -120,8 +138,8 @@ void Lab::inject(const ClickKind& kind) {
     m_injecting = false;
 }
 
-void Lab::apply(std::span<const Input> inputs) {
-    for (const Input& input : inputs) this->inject(input.kind);
+void Lab::apply(std::span<const Planned> inputs) {
+    for (const Planned& input : inputs) this->inject(input.kind);
 }
 
 void Lab::letGo() {
@@ -129,21 +147,32 @@ void Lab::letGo() {
     for (std::size_t i = 0; i < releases.count; ++i) this->inject(releases.kinds[i]);
 }
 
-void Lab::toggle() {
+std::string Lab::toggle() {
     // The key is answered in practice mode only.
-    if (!this->inPractice()) return;
+    if (!this->inPractice()) return "";
     if (m_session.armed()) {
         this->disarm();
-        return;
+        return "";
     }
-    if (!this->available()) return;
+    if (!this->available()) return "";
     const auto version = engram::api::version();
     if (version.isErr() || version.unwrap() != engram::api::kVersion) {
         Notification::create(kVersionsDiffer, NotificationIcon::Error)->show();
-        return;
+        return kVersionsDiffer;
     }
+    // A run made with a setting the lab cannot repeat is not worth
+    // recording: the player hears of the setting before playing it.
+    Timing timing = Timing::OnSteps;
+    if (const Refusal refusal = timingOf(readSetup(m_layer), timing); refusal != Refusal::None) {
+        Notification::create(std::string(settingText(refusal)), NotificationIcon::Error)->show();
+        return std::string(refusalText(refusal));
+    }
+    // Room for the inputs of one step, so that the hook that splits a step
+    // allocates nothing.
+    m_stepInputs.reserve(kMaxInputs);
     m_session.arm();
     this->refresh();
+    return "";
 }
 
 void Lab::disarm() {
@@ -179,7 +208,14 @@ std::string Lab::start(Scope scope) {
         analysis = std::move(clicks).unwrap();
     }
 
-    const Refusal refusal = m_session.start(std::move(track).unwrap(), analysis, scope, readLimits());
+    // How inputs reach the game is read when the replays begin: a setting can
+    // have changed since the lab was armed.
+    Timing timing = Timing::OnSteps;
+    if (const Refusal refusal = timingOf(readSetup(m_layer), timing); refusal != Refusal::None) {
+        return std::string(refusalText(refusal));
+    }
+
+    const Refusal refusal = m_session.start(std::move(track).unwrap(), analysis, scope, readLimits(), timing);
     this->refresh();
     return std::string(refusalText(refusal));
 }
@@ -232,11 +268,17 @@ void Lab::beforeReset() {
     // seen after it.
     if (m_destroying > 0) this->noteDeath();
     m_resetting = true;
+    // A replay starts from the respawn alone, whatever the attempt before
+    // it ended in.
+    m_split.active = false;
+    m_split.first = false;
+    m_split.second = false;
 }
 
 void Lab::spawned() {
     m_resetting = false;
     m_deathSeen = false;
+    ++m_spawns;
     if (!m_session.armed()) return;
     if (!this->inPractice()) {
         this->disarm();
@@ -288,20 +330,75 @@ void Lab::beforeStep() {
     }
     // Engram opens the attempt in its own hook on resetLevel, which may run
     // after the lab's, so the attempt is marked here, before its first step.
-    if (m_session.takeMark()) {
-        if (const auto marked = engram::api::markPlayback(); marked.isErr()) {
-            // An attempt that Engram would count must not be played in.
-            log::error("Engram did not mark the playback attempt: {}", marked.unwrapErr());
-            m_session.stop(Notice::NotFlagged);
-            this->letGo();
-            return;
-        }
-    }
+    if (!this->mark()) return;
     // A replay is judged at the start of the step after its last: a death
     // the game has not reported by now is still that replay's.
     if (this->dead()) this->noteDeath();
     this->apply(m_session.beforeStep());
     this->settle();
+}
+
+bool Lab::mark() {
+    if (!m_session.takeMark()) return true;
+    const auto marked = engram::api::markPlayback();
+    if (marked.isOk()) return true;
+    // An attempt that Engram would count must not be played in.
+    log::error("Engram did not mark the playback attempt: {}", marked.unwrapErr());
+    m_session.stop(Notice::NotFlagged);
+    this->letGo();
+    return false;
+}
+
+int Lab::playerOf(const PlayerObject* player) const {
+    if (player == m_layer->m_player1) return 1;
+    if (player == m_layer->m_player2) return 2;
+    return 0;
+}
+
+void Lab::updateBegan(float dt) {
+    // Whatever the lab kept of the last step it split ends here, armed or
+    // not, as it does for Click Between Frames.
+    m_split.active = false;
+    m_split.first = false;
+    m_split.second = false;
+    if (m_session.armed()) m_session.updateBegan(dt);
+}
+
+void Lab::updateEnded() {
+    if (m_session.armed()) m_session.updateEnded();
+}
+
+std::span<const Planned> Lab::updating(int player, float dt) {
+    if (!m_session.armed()) return {};
+    if (m_session.replaying()) {
+        // An input may be applied inside this update, so the mode is checked
+        // here as it is on every step.
+        if (!this->inPractice()) {
+            this->disarm();
+            return {};
+        }
+        // Where the game updates the players before a step's commands, the
+        // attempt's first update comes before the step that marks it. The
+        // attempt is marked before the session counts an input as applied.
+        if (!this->mark()) return {};
+    }
+    const std::span<const Planned> inputs = m_session.updating(player, dt);
+    if (inputs.empty()) return {};
+    m_stepInputs.assign(inputs.begin(), inputs.end());
+    m_stepSpawn = m_spawns;
+    return m_stepInputs;
+}
+
+void Lab::splitting(bool first, bool second) {
+    m_session.splitting(first, second);
+}
+
+void Lab::applyInStep(const Planned& input) {
+    // A death in an earlier part of the update ends the replay and lets go
+    // of its buttons, and a respawn from inside the update begins another.
+    // What is left of the update's inputs belongs to neither.
+    if (!m_session.replaying() || m_stepSpawn != m_spawns) return;
+    this->inject(input.kind);
 }
 
 void Lab::afterStep() {

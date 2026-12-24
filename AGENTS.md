@@ -12,9 +12,9 @@ Read `CONTEXT.md` first. Then read the docs that own the change before changing 
 - [`docs/developer/README.md`](docs/developer/README.md): repository layout, adding a mod, building, testing and releasing.
 - [`docs/developer/architecture.md`](docs/developer/architecture.md): the core and mod layers, the hooks, and how anchors, statistics and schedules are computed.
 - [`docs/developer/formats.md`](docs/developer/formats.md): the files Engram writes and the history formats it reads.
-- [`docs/developer/lab.md`](docs/developer/lab.md): the lab's recording, replays and sweeps, when it may play an input back, and how it compares click patterns.
+- [`docs/developer/lab.md`](docs/developer/lab.md): the lab's recording, replays and sweeps, when it may play an input back, how it replays an input inside a step with Click Between Frames, and how it compares click patterns.
 - [`docs/developer/installer.md`](docs/developer/installer.md): the installer's catalog, why Engram requires it, the releases and betas it reads, how it works out a set of versions, and how it checks and installs one.
-- [`docs/developer/in-game-checks.md`](docs/developer/in-game-checks.md): what a person checks in the game on Windows.
+- [`docs/developer/in-game-checks.md`](docs/developer/in-game-checks.md): what a person checks in the game, on Windows and on a Mac.
 - [`docs/developer/prior-art.md`](docs/developer/prior-art.md): related mods, their licenses, and what may be reused.
 - [`docs/developer/checkpoint-mod-api.md`](docs/developer/checkpoint-mod-api.md): the upstream API that automatic anchor switching needs.
 
@@ -22,8 +22,9 @@ Read `CONTEXT.md` first. Then read the docs that own the change before changing 
 
 These hold for every change.
 
-- No mod here changes the player's own inputs, physics, speed or hitboxes. A hook calls the original with the arguments it received and returns what the original returned.
+- No mod here changes the player's own inputs, physics, speed or hitboxes. A hook calls the original with the arguments it received and returns what the original returned. The one exception is the lab's playback of an input inside a step: to apply it, the lab updates the players in the parts of that step, as Click Between Frames does for an input of the player's.
 - The only inputs a mod here makes are the lab's playback. The lab plays inputs back only while it is armed in practice mode, it checks practice mode on every step at the point where it applies an input, and it never holds back or changes an input of the player's. It is disarmed until the player arms it, and again on leaving the level or practice mode. Engram and the installer contain no input playback.
+- Click Between Frames is optional. The lab's hooks for it are on only while it is loaded, and no mod here requires it. The lab splits no step that Click Between Frames is splitting.
 - While it plays back, the lab restarts the level between replays and pauses it when it is done or stops, and starting a sweep from its panel resumes the game. No other mod here restarts, pauses or resumes a level.
 - Every attempt in which the lab played an input back is a playback attempt. Engram counts it towards no anchor and no statistic.
 - Outside practice mode, which includes normal mode and a start position without practice mode, no mod here draws anything during play or on the end screen, plays a sound, or answers a key. Engram logs, and only on a tracked level; its cue helper and the lab do not exist there. The pause menu has Engram's button, which opens its panel, and nothing of the lab.
@@ -32,7 +33,7 @@ These hold for every change.
 - Each mod has a `core/` with no Geode or Cocos types and a `src/` that holds hooks and UI and stays thin: logic that can be tested goes in the core. Engram's anchor clustering, statistics, mastery, scheduling, click statistics, cue planning, importers and export live in `mods/engram/core/`. The lab's recording, replay planning, sweeps, session and pattern comparison live in `mods/lab/core/`. The installer's versions, requirements, catalog, reading of releases and betas, planning of sets and decisions live in `mods/installer/core/`.
 - The lab reaches Engram only through `mods/engram/api/`. The two pass core types by value, so a change to that interface or to a type it passes raises `engram::api::kVersion`.
 - Nothing throws into the game's call stack. The core returns results instead of throwing on bad input, and the mod layer catches at the boundary.
-- Practice Checkpoint Permanence is GPL-3.0, and Death Tracker, gd-click-trainer, SYNC and Frameing have no license: read them, copy nothing. Blitzkrieg, blitztrainer and Click Between Frames are MIT: keep `THIRD_PARTY_NOTICES.md` current when reusing from them.
+- Practice Checkpoint Permanence is GPL-3.0, and Death Tracker, gd-click-trainer, SYNC and Frameing have no license: read them, copy nothing. Blitzkrieg, blitztrainer and Click Between Frames are MIT: keep `THIRD_PARTY_NOTICES.md` current when reusing from them. Code derived from Click Between Frames is in `mods/lab/src/hooks/PlayerObject.cpp`, under its notice.
 - The attempt log and the click log are append-only and versioned. A format change updates `docs/developer/formats.md` in the same change.
 - Engram requires the installer as a Geode dependency, and the lab requires Engram. Geode keeps a mod from loading without what it requires: no mod here has code that looks for another mod and does nothing without it.
 - The installer goes online to GitHub, and only for this repository's releases and its build records. While betas are on, and only then, it also goes to the beta site, `https://engram.traejks.dev`, for the beta set. That address is in the code once, as `kBetaSite`. It asks GitHub for a build record only for a beta that it is installing. Betas are off until the player turns them on.
@@ -40,6 +41,7 @@ These hold for every change.
 - The installer installs a set whole or not at all, and only a set in which every requirement between the mods is met by the packages' own `mod.json`. It shows everything a set changes before it installs more than the one package the player pointed at, or any earlier version.
 - Geode disables and uninstalls mods, and the installer follows it: it never enables a mod, and never brings up by itself a mod that the player uninstalled.
 - The lab is not installed by default: the installer installs it only when the player asks for it in the list.
+- A mod is published as one package for Windows and macOS. The `Build` workflow merges the platforms' builds, and a beta set or a release never holds the package of one platform.
 - Every mod in `mods/` is in the installer's catalog and in the `mod` options of the `Build` workflow. A release of a mod has the tag `<directory>-<version>` and a version without a suffix. A `mod.json` never holds a beta version: the `Build` workflow stamps betas and commits nothing.
 - Only a push to `main` attests packages and publishes the beta set. Only the `Build` workflow's `Build records` job has permission to attest, and only its publishing job has permission to write to GitHub Pages.
 
@@ -50,12 +52,13 @@ A change is done when the core tests pass and the mods cross-compile to `.geode`
 - `cmake --preset core && cmake --build --preset core && ctest --preset core` builds and runs the core tests on the host. No Geode SDK is needed.
 - The `core-sanitize` preset does the same with AddressSanitizer and UndefinedBehaviorSanitizer on Linux. CI runs this one.
 - `geode build` in the repository root builds every mod on Windows. `geode build -p windows` cross-compiles them from Linux. Both need the Geode SDK and CLI, and both write each mod's package into `mods/<mod>/` under the build directory.
+- The macOS binaries are built in CI: the `Build` workflow builds every mod for Windows, for Apple Silicon and for Intel, and merges each mod's builds into one package.
 
-The game does not run in CI or in a Linux container. A change to hooks or UI adds what a person must verify to `docs/developer/in-game-checks.md`, and the handoff lists those checks.
+The game does not run in CI or in a Linux container. A change to hooks or UI adds what a person must verify to `docs/developer/in-game-checks.md`, and the handoff lists those checks. A check made on one platform does not confirm a fact about the game for the other.
 
 ## Platform
 
-The mods target Windows. The cores and their tests run on any host with a C++20 compiler. The mods themselves need C++23 and build with MSVC or clang on Windows, or with clang and the Geode cross toolchain on Linux.
+The mods target Windows and macOS, on Apple Silicon and on Intel, from the same code. The cores and their tests run on any host with a C++20 compiler. The mods themselves need C++23 and build with MSVC or clang on Windows, or with clang and Geode's cross toolchains on Linux. The standard library of the oldest macOS the mods run on lacks parts of C++ that Windows and Linux have, and only a build for macOS shows it.
 
 ## Leave It Current
 

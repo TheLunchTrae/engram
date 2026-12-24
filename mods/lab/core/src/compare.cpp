@@ -1,5 +1,7 @@
 #include "lab/compare.hpp"
 
+#include "lab/recording.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -9,10 +11,6 @@
 namespace engram::lab {
 
 namespace {
-
-// The game applies inputs at steps, this many a second, so a click's room is
-// a whole number of steps.
-constexpr double kStepsPerSecond = 240.0;
 
 // A click this long after the input before it, or longer, or with no input
 // before it, is a slow one.
@@ -103,8 +101,11 @@ ClickRating rateClick(const ClickPattern& pattern, std::size_t i, const Evidence
     rating.click = static_cast<int>(i);
     rating.cue = cueSenseOf(pattern.clicks, i, evidence.tags);
 
-    // A range of x that survived holds one step more of room than its
-    // width: the step its last x belongs to.
+    // The game applies inputs at steps unless a mod splits them, so a range
+    // of x that survived holds one step more of room than its width: the
+    // step its last x belongs to. A sweep's window holds as much more as its
+    // shifts were apart, which is less than a step for a click the lab moves
+    // inside steps.
     const double step = click.speed > 0 ? click.speed / kStepsPerSecond : 0;
     const bool chained = i > 0 && i - 1 < pattern.links.size() && pattern.links[i - 1].dependent;
     const bool leadsChain = i < pattern.links.size() && pattern.links[i].dependent;
@@ -114,6 +115,7 @@ ClickRating rateClick(const ClickPattern& pattern, std::size_t i, const Evidence
     const bool sweepCounts = chained || !leadsChain;
     const LabTiming* timing = sweepCounts ? timingFor(click, evidence.timings) : nullptr;
     rating.awaitsSweep = sweepCounts && !timing;
+    const double sweepRoom = timing ? timing->highX - timing->lowX + step * timing->grain : 0;
 
     double measured = click.spreadX;
     rating.samples = click.samples;
@@ -130,14 +132,14 @@ ClickRating rateClick(const ClickPattern& pattern, std::size_t i, const Evidence
         rating.samples = link.gapSamples;
         rating.chained = true;
         rating.room = timing ? Room::Sweep : Room::Deaths;
-        rating.roomX = (timing ? timing->highX - timing->lowX : link.highGap - link.lowGap) + step;
+        rating.roomX = timing ? sweepRoom : link.highGap - link.lowGap + step;
         ends = 2;
         // A distance that no pass has is the room's own account of a death.
         unexplained = link.inRangeDeaths - link.offGapDeaths;
         outside += link.offGapDeaths;
     } else if (timing) {
         rating.room = Room::Sweep;
-        rating.roomX = timing->highX - timing->lowX + step;
+        rating.roomX = sweepRoom;
         ends = 2;
     } else if (click.deaths.early + click.deaths.late > 0) {
         rating.room = Room::Deaths;

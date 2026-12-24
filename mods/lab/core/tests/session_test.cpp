@@ -16,7 +16,7 @@ namespace {
 // wants the press between steps `earliest` and `latest`.
 Bench holdLevel(int earliest = 6, int latest = 14) {
     Bench bench;
-    bench.gates.push_back({30, 30 - latest, 30 - earliest});
+    bench.gates.push_back({30, 30.0 - latest, 30.0 - earliest});
     return bench;
 }
 
@@ -28,7 +28,7 @@ constexpr int kLength = 40;
 Refusal recordAndStart(Bench& bench, Scope scope = Scope::Every, const ClickAnalysis& analysis = {}) {
     bench.session.arm();
     bench.play(kHold, kLength);
-    return bench.session.start(bench.track, analysis, scope, {});
+    return bench.session.start(bench.track, analysis, scope, {}, bench.timing);
 }
 
 // The hold's press swept one step early and one step late, with `spoil`
@@ -44,7 +44,7 @@ int untrustedOf(bool late, int count, const std::function<void(Bench&)>& spoil) 
     bench.play(kHold, kLength);
     Limits limits;
     limits.radius = 1;
-    REQUIRE(bench.session.start(bench.track, {}, Scope::Every, limits) == Refusal::None);
+    REQUIRE(bench.session.start(bench.track, {}, Scope::Every, limits, bench.timing) == Refusal::None);
     bench.replay();
     REQUIRE(bench.session.findings().size() == 1);
     return bench.session.findings()[0].result.untrustedRuns;
@@ -232,7 +232,7 @@ TEST_CASE("an input of the player's own ends playback, which lets go of its butt
     REQUIRE(bench.track.clicks.size() == 1);
 
     // The player presses the button playback is holding.
-    bench.step({press()});
+    bench.step({{press(), 0}});
     CHECK(bench.session.progress().state == State::Armed);
     CHECK(bench.session.progress().notice == Notice::Interrupted);
     CHECK_FALSE(bench.session.takeReset());
@@ -290,7 +290,7 @@ TEST_CASE("the lab starts only from a run recorded since its respawn") {
     mid.play(kHold, 20);
     mid.session.arm();
     for (int i = 0; i < 20; ++i) mid.step();
-    CHECK(mid.session.start(mid.track, {}, Scope::Every, {}) == Refusal::NotRecording);
+    CHECK(mid.session.start(mid.track, {}, Scope::Every, {}, mid.timing) == Refusal::NotRecording);
     CHECK(mid.session.progress().state == State::Armed);
 
     // A run that died is not one to repeat.
@@ -298,7 +298,7 @@ TEST_CASE("the lab starts only from a run recorded since its respawn") {
     died.session.arm();
     died.play(kHold, kLength);
     REQUIRE(died.dead);
-    CHECK(died.session.start(died.track, {}, Scope::Every, {}) == Refusal::NotRecording);
+    CHECK(died.session.start(died.track, {}, Scope::Every, {}, died.timing) == Refusal::NotRecording);
 
     Bench whole = holdLevel();
     CHECK(recordAndStart(whole) == Refusal::None);
@@ -308,12 +308,12 @@ TEST_CASE("a run longer than a recording holds is not recorded") {
     Bench fits;
     fits.session.arm();
     fits.play(kHold, kMaxSteps);
-    CHECK(fits.session.start(fits.track, {}, Scope::Every, {}) == Refusal::None);
+    CHECK(fits.session.start(fits.track, {}, Scope::Every, {}, fits.timing) == Refusal::None);
 
     Bench longer;
     longer.session.arm();
     longer.play(kHold, kMaxSteps + 1);
-    CHECK(longer.session.start(longer.track, {}, Scope::Every, {}) == Refusal::NotRecording);
+    CHECK(longer.session.start(longer.track, {}, Scope::Every, {}, longer.timing) == Refusal::NotRecording);
 }
 
 TEST_CASE("without a flagged click in the run the lab does not start") {
@@ -335,7 +335,7 @@ TEST_CASE("a flagged chain is swept jointly and gives a timing for each of its c
     bench.session.arm();
     bench.play({{press(), 10}, {release(), 20}}, kLength);
     const ClickAnalysis analysis = analysisOf({stat(press(), 8, 12), stat(release(), 18, 22)}, {{0, 1}});
-    REQUIRE(bench.session.start(bench.track, analysis, Scope::Flagged, {}) == Refusal::None);
+    REQUIRE(bench.session.start(bench.track, analysis, Scope::Flagged, {}, bench.timing) == Refusal::None);
     bench.replay();
 
     REQUIRE(bench.session.progress().notice == Notice::Done);
@@ -381,7 +381,7 @@ TEST_CASE("the progress names the sweep and the replay in hand") {
     bench.play(kHold, kLength);
     CHECK(bench.session.progress().recording);
 
-    REQUIRE(bench.session.start(bench.track, {}, Scope::Every, {}) == Refusal::None);
+    REQUIRE(bench.session.start(bench.track, {}, Scope::Every, {}, bench.timing) == Refusal::None);
     CHECK(bench.session.progress().state == State::Verifying);
     // Two unchanged replays, then one replay of the sweep.
     for (int run = 0; run < 3; ++run) {
@@ -542,7 +542,7 @@ TEST_CASE("an input made after the recording's last step is replayed after it") 
     bench.play({{press(), 10}, {release(), 20}}, kLength);
     // Pressed between the last step and the pause.
     bench.own(press());
-    REQUIRE(bench.session.start(bench.track, {}, Scope::Every, {}) == Refusal::None);
+    REQUIRE(bench.session.start(bench.track, {}, Scope::Every, {}, bench.timing) == Refusal::None);
     REQUIRE(bench.session.takeReset());
     bench.respawn();
     for (int i = 0; i <= kLength; ++i) bench.step();
@@ -561,7 +561,7 @@ TEST_CASE("a moved click's position is read where the replay made it, also when 
     Bench bench = holdLevel();
     bench.session.arm();
     bench.play({{press(), 10}, {press(2), 12}}, kLength);
-    REQUIRE(bench.session.start(bench.track, {}, Scope::Every, {}) == Refusal::None);
+    REQUIRE(bench.session.start(bench.track, {}, Scope::Every, {}, bench.timing) == Refusal::None);
     bench.replay();
 
     REQUIRE(bench.session.findings().size() == 2);
@@ -652,7 +652,7 @@ TEST_CASE("a click on its own is moved as far as the single limit, and a chain a
     Bench single;
     single.session.arm();
     single.play(tap, kLength);
-    REQUIRE(single.session.start(single.track, {}, Scope::Every, limits) == Refusal::None);
+    REQUIRE(single.session.start(single.track, {}, Scope::Every, limits, single.timing) == Refusal::None);
     single.replay();
     REQUIRE(single.session.findings().size() == 2);
     CHECK(single.session.findings()[0].result.clicks[0].high == 3);
@@ -662,7 +662,7 @@ TEST_CASE("a click on its own is moved as far as the single limit, and a chain a
     chain.session.arm();
     chain.play(tap, kLength);
     const ClickAnalysis analysis = analysisOf({stat(press(), 8, 12), stat(release(), 18, 22)}, {{0, 1}});
-    REQUIRE(chain.session.start(chain.track, analysis, Scope::Flagged, limits) == Refusal::None);
+    REQUIRE(chain.session.start(chain.track, analysis, Scope::Flagged, limits, chain.timing) == Refusal::None);
     chain.replay();
     REQUIRE(chain.session.findings().size() == 1);
     CHECK(chain.session.findings()[0].result.clicks[0].high == 1);
@@ -676,7 +676,7 @@ TEST_CASE("a run with more inputs than a recording holds is not recorded") {
         bench.respawn();
         for (int i = 0; i < inputs; ++i) bench.own(i % 2 == 0 ? press() : release());
         for (int i = 0; i < 10; ++i) bench.step();
-        return bench.session.start(bench.track, {}, Scope::Every, {});
+        return bench.session.start(bench.track, {}, Scope::Every, {}, bench.timing);
     };
 
     CHECK(tapped(static_cast<int>(kMaxInputs)) == Refusal::None);

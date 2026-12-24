@@ -6,12 +6,12 @@ Engram Lab is a separate add-on that replays your own practice runs to measure h
 
 ## Install
 
-Engram needs Geometry Dash 2.2091 and Geode 6 on Windows.
+Engram needs Geometry Dash 2.2091 and Geode 6, on Windows or on a Mac.
 
 Engram is not on the Geode index, so Geode neither installs nor updates it for you. The Engram Installer, a small mod of its own, does both, and Engram needs it: without the installer, Engram and Engram Lab do not load.
 
 1. Download `thelunchtrae.engram-installer.geode` from the [latest release](https://github.com/TheLunchTrae/engram/releases/latest).
-2. Put it in the `geode/mods` folder inside your Geometry Dash folder, and start the game.
+2. Put it in the `geode/mods` folder inside your Geometry Dash folder, and start the game. On a Mac the folder is inside the application: in Finder, Control-click Geometry Dash, select **Show Package Contents**, and open `Contents/geode/mods`.
 3. The installer and Engram need the Node IDs mod. If Geode reports it as missing, install it from Geode's mod list and restart the game.
 4. On the main menu, the installer asks whether to install Engram. Select **Install**.
 5. When the download is done, select **Restart**. Engram appears in Geode's mod list.
@@ -63,7 +63,7 @@ Geode's mod list says why a mod did not load. For Engram it is nearly always the
 - **The installer is missing.** Geode says that Engram needs another mod, and shows an error where that mod would be, because Geode cannot fetch the installer. Install it by hand, as in [Install](#install), and restart the game.
 - **The installer is disabled.** Open the installer's page in Geode's mod list, select **Enable**, and restart the game.
 - **The installer is too old for your Engram.** The installer still runs. Open it with the **E** button, update it, and restart the game.
-- **The game does not start any more.** Start it in Geode's safe mode: hold Shift while the game starts, or select **Restart in safe mode** in Geode's crash window. Safe mode loads no mods. In Geode's mod list, uninstall the mod that causes it, or replace `thelunchtrae.engram-installer.geode` in `geode/mods` with the one from the [latest release](https://github.com/TheLunchTrae/engram/releases/latest). Then start the game again. Your Engram data stays where it is through all of this.
+- **The game does not start any more.** Start it in Geode's safe mode: hold Shift while the game starts, or on Windows select **Restart in safe mode** in Geode's crash window. Safe mode loads no mods. In Geode's mod list, uninstall the mod that causes it, or replace `thelunchtrae.engram-installer.geode` in `geode/mods` with the one from the [latest release](https://github.com/TheLunchTrae/engram/releases/latest). Then start the game again. Your Engram data stays where it is through all of this.
 
 ## Turn a mod off or remove it
 
@@ -73,7 +73,7 @@ Geode disables and uninstalls mods, and the installer goes along with what you c
 - A mod you disable stays disabled. The installer still offers its updates, installs them when you say so, and does not turn the mod back on.
 - A mod you uninstall stays uninstalled. The installer does not ask about it again by itself. The list keeps an **Install** button for it. The same goes for a mod whose file you delete from the `geode/mods` folder.
 - Engram needs the installer, and Engram Lab needs Engram. When you disable the installer, Geode tells you first that Engram will not load, and the lab does not load without Engram. Without the installer, disabled or uninstalled, they stay off until it is back. Your Engram data is not touched.
-- If the game does not start, or crashes, with a mod installed, start it in Geode's safe mode: hold Shift while the game starts, or select **Restart in safe mode** in Geode's crash window. Safe mode loads no mods, the installer included, and Geode's mod list still works there. Disable or uninstall the mod in it, then start the game again.
+- If the game does not start, or crashes, with a mod installed, start it in Geode's safe mode: hold Shift while the game starts, or on Windows select **Restart in safe mode** in Geode's crash window. Safe mode loads no mods, the installer included, and Geode's mod list still works there. Disable or uninstall the mod in it, then start the game again.
 
 ## Turn tracking on for a level
 
@@ -265,18 +265,40 @@ The lab is not installed with Engram. Open the installer with the **E** button o
 
 ### Measure a click
 
-1. Turn off **Click Between Steps** in the game's options, and mods that change when inputs are applied, such as Click Between Frames. The lab plays inputs back on the game's own steps and refuses a run it cannot repeat exactly.
+1. Turn off **Click Between Steps** in the game's options. The lab refuses a run it cannot repeat exactly, and it does not arm while that option is on. Click Between Frames can stay on: see [With Click Between Frames](#with-click-between-frames).
 2. In practice mode, pause and select the pink **L** button, then **Arm**. You can also set a key for this in the lab's settings. While the lab is armed, **Lab armed** shows at the top of the screen.
 3. Respawn at your checkpoint and play the part you want to test without dying. Do not place checkpoints on the way, and stop before the end of the level.
 4. A little after the part, pause, open the lab again and choose what to measure:
    - **Sweep flagged clicks** takes the chains and killer clicks that Engram has found in the part you played.
    - **Sweep every click** takes each press and release of your run in turn.
 5. The game resumes and plays your run back by itself. First it repeats the run unchanged, twice, to check that the level replays the same way. Then it tries the clicks at other timings. The label at the top says how far it is.
-6. When it is done, the game pauses. Select **L** again: the lab's panel lists each click with its **window**: how many steps early and late the click still works, and the timing with the most room on both sides.
+6. When it is done, the game pauses. Select **L** again: the lab's panel lists each click with its **window**: how far early and late the click still works, and the timing with the most room on both sides.
 
 Replays run at the game's normal speed, so a long part or a wide window takes a while. To stop early, pause and select **Stop**, or just click while a replay is running: the lab hands the level back to you.
 
-A **step** is the game's own time unit, 240 to the second at normal speed. Clicks of a chain are moved together, and the lab reports the timings that leave every click of the chain the most room at once.
+A **step** is the game's own time unit, 240 to the second at normal speed, a little over 4 milliseconds. Without Click Between Frames the game applies every click on a step, so the lab moves clicks by whole steps and shows windows in steps. Clicks of a chain are moved together, and the lab reports the timings that leave every click of the chain the most room at once.
+
+### With Click Between Frames
+
+Click Between Frames lets a click land anywhere inside a step, and the lab works with it. It records where inside its step each of your clicks landed and plays it back at exactly that point. A sweep first moves a click by whole steps. Then it moves the click by parts of a step around each end of its window, to find where the window ends to about half a millisecond. Such a window is shown in milliseconds, as in **3.1 ms early to 1.0 ms late**, and takes a few replays more.
+
+The lab follows Click Between Frames' own settings:
+
+| Setting of Click Between Frames | The lab |
+| --- | --- |
+| Its normal mode | Measures windows finer than a step. |
+| **Click on Steps** | Works as without the mod, in whole steps. |
+| **Disable CBF** | Works as without the mod, in whole steps. |
+| **Enable Physics Bypass** | Does not arm, and tells you to turn the setting off. With it a run does not repeat. |
+
+Some things stay in whole steps with Click Between Frames on:
+
+- A click in the first frame after a respawn or after you resume from a pause. Click Between Frames itself applies those on a step.
+- A click that the game buffers, such as a cube's jump that you press in the air before the landing. Where inside its step such a click lands makes no difference to the game. A window that ends on such a click stays in whole steps too.
+- An end of a window that no death marks, because the window reaches as far as the lab looked.
+- What Engram's own click statistics know about a click. Only the lab's sweep measures finer.
+
+If the lab says that your run did not replay the same way twice, record it again. If that keeps happening, turn on **Click on Steps** in Click Between Frames' settings, and the lab measures in whole steps.
 
 Engram's cue helper uses the lab's timings from then on: its line and tick move to the timing the lab recommends.
 
