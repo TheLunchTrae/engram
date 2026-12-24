@@ -103,12 +103,13 @@ std::optional<std::string> unmetNeed(
 // new version next to another at its old one. A package comes before another
 // when the other way round would leave a package that needs more of the
 // other mod than it finds: the new one next to the old version, or the
-// installed one next to the new version. So a package comes after a package
-// of the set that it needs, or before it when that one goes back, and the
-// folder holds a set that Geode loads after each package, whatever stops the
-// rest. Needs that run in a circle have no such order, as when a needed mod
-// moves to another major number and the mods that need it follow: the first
-// change left is taken.
+// installed one next to the new version. So a package that needs the new
+// version of another comes after it, and a package whose installed version
+// needs the old version of another comes before it. The folder then holds a
+// set that Geode loads after each package, whatever stops the rest. Needs
+// that run in a circle have no such order, as when a needed mod moves to
+// another major number and the mods that need it follow: the first change
+// left is taken.
 std::vector<Change> placingOrder(const Plan& plan, std::span<const std::optional<Installed>> installed);
 
 } // namespace installer

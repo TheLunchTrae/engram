@@ -618,6 +618,24 @@ TEST_CASE("a version that does not fit is not brought up, next to the one the pl
     }
 }
 
+// The newest declined version is the one remembered. When it is not
+// published any more, what is offered in its place was not asked for either.
+TEST_CASE("a version earlier than the declined one is not brought up") {
+    Session session(kMods);
+    session.setInstalled(kMain, has("v1.0.0"));
+    session.setDeclined(kMain, version("v1.2.0"));
+
+    SUBCASE("earlier") {
+        check(session, {release(kMain, "v1.1.0")});
+        CHECK(session.startupOffers().empty());
+        CHECK(offered(session, kMain) == version("v1.1.0"));
+    }
+    SUBCASE("later") {
+        check(session, {release(kMain, "v1.3.0")});
+        CHECK(session.startupOffers() == Mods{kMain});
+    }
+}
+
 // A version the player turned down or went back from does not come up by
 // itself again, also not as what another mod's new version needs.
 TEST_CASE("an offer is not brought up when its set needs a version that was declined") {
@@ -1180,34 +1198,38 @@ TEST_CASE("going back again does not bring up a newer version that was left or d
     CHECK(session.startupOffers().empty());
 }
 
-// A beta that was declined is not what is offered while betas are off: the
-// release that was left is.
-TEST_CASE("going back from a release declines it, whatever beta was declined before") {
+// Which of the two is offered changes with the betas setting, and with
+// whether the beta list could be read. Both stay declined.
+TEST_CASE("a release and a beta that were declined are remembered apart") {
     Session session(kMods);
     session.setInstalled(kMain, has("v1.2.0"));
     session.setDeclined(kMain, version("v1.2.1-beta.57"));
     const std::vector<Package> releases = {release(kMain, "v1.1.0"), release(kMain, "v1.2.0")};
-    const std::vector<Package> betas = {beta(kMain, "v1.2.1-beta.57")};
-    const auto goBack = [&] {
-        const Planned planned = session.planFor(releases[0]);
-        REQUIRE(planned.ok());
-        REQUIRE(session.request(planned.plan));
-        return install(session);
-    };
+    check(session, releases, std::vector<Package>{beta(kMain, "v1.2.1-beta.57")});
+    const Planned back = session.planFor(releases[0]);
+    REQUIRE(back.ok());
+    REQUIRE(session.request(back.plan));
 
-    SUBCASE("betas are off") {
-        check(session, releases, betas);
-        CHECK(goBack() == Versions{{kMain, version("v1.2.0")}});
-        CHECK(offered(session, kMain) == version("v1.2.0"));
-    }
-    SUBCASE("betas are on, and the beta is the one offered") {
-        session.setBetas(true);
-        check(session, releases, betas);
-        CHECK(goBack() == Versions{{kMain, version("v1.2.1-beta.57")}});
-        CHECK(offered(session, kMain) == version("v1.2.1-beta.57"));
-    }
-
+    // Betas are off: the release that is left is the one offered.
+    CHECK(install(session) == Versions{{kMain, version("v1.2.0")}});
+    CHECK(offered(session, kMain) == version("v1.2.0"));
     CHECK(session.startupOffers().empty());
+
+    session.setBetas(true);
+    CHECK(offered(session, kMain) == version("v1.2.1-beta.57"));
+    CHECK(session.startupOffers().empty());
+
+    SUBCASE("a newer beta is brought up") {
+        check(session, releases, std::vector<Package>{beta(kMain, "v1.2.1-beta.58")});
+        CHECK(session.startupOffers() == Mods{kMain});
+    }
+    SUBCASE("a beta that is turned down leaves the release declined") {
+        check(session, releases, std::vector<Package>{beta(kMain, "v1.2.1-beta.58")});
+        CHECK(session.decline(session.startupPlan().plan) == Versions{{kMain, version("v1.2.1-beta.58")}});
+        session.setBetas(false);
+        CHECK(offered(session, kMain) == version("v1.2.0"));
+        CHECK(session.startupOffers().empty());
+    }
 }
 
 TEST_CASE("an update leaves nothing to remember as declined") {

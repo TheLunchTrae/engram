@@ -38,8 +38,9 @@ std::string userAgent() {
 // The saved values. docs/developer/installer.md describes them.
 constexpr const char* kUnfitOnKey = "unfit-on";
 
-std::string declinedKey(const ManagedMod& mod) {
-    return fmt::format("declined-{}", mod.slug);
+// A release and a beta that were declined are saved apart.
+std::string declinedKey(const ManagedMod& mod, bool beta) {
+    return fmt::format(beta ? "declined-beta-{}" : "declined-{}", mod.slug);
 }
 
 std::string unfitKey(const ManagedMod& mod) {
@@ -65,7 +66,9 @@ void save(const std::string& key, const std::string& value) {
 }
 
 void rememberDeclined(const std::vector<std::pair<std::size_t, Version>>& declined) {
-    for (const auto& [mod, version] : declined) save(declinedKey(catalog()[mod]), version.toString());
+    for (const auto& [mod, version] : declined) {
+        save(declinedKey(catalog()[mod], !version.isFinal()), version.toString());
+    }
 }
 
 // The Geode and the game that a version is found to fit or not to fit.
@@ -130,7 +133,11 @@ Installer::Installer() : m_session(catalog()) {
     save(kUnfitOnKey, platform());
     for (std::size_t mod = 0; mod < mods.size(); ++mod) {
         if (!samePlatform) save(unfitKey(mods[mod]), "");
-        m_session.setDeclined(mod, Version::parse(saved(declinedKey(mods[mod]))));
+        for (const bool beta : {false, true}) {
+            if (const auto declined = Version::parse(saved(declinedKey(mods[mod], beta)))) {
+                m_session.setDeclined(mod, *declined);
+            }
+        }
         m_session.setUnfit(mod, Version::parse(saved(unfitKey(mods[mod]))));
         m_session.setPresence(mod, parsePresence(saved(presenceKey(mods[mod]))));
         // What a set left behind when the game ended in the middle of it.
@@ -513,7 +520,7 @@ std::optional<std::string> Installer::placeSet() {
             log::error("Putting {} back failed: {}", staged.package, thrown.what());
         }
         if (!undone) {
-            *error += " Part of the set stays in place: restart the game to see what is installed.";
+            error = "Part of the set is in place. Restart the game to see what is installed.";
             break;
         }
     }

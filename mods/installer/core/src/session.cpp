@@ -109,9 +109,9 @@ void Session::setUnfit(std::size_t mod, std::optional<Version> version) {
     ++m_revision;
 }
 
-void Session::setDeclined(std::size_t mod, std::optional<Version> version) {
+void Session::setDeclined(std::size_t mod, const Version& version) {
     if (mod >= m_declined.size()) return;
-    m_declined[mod] = version;
+    this->markDeclined(mod, version);
     ++m_revision;
 }
 
@@ -192,7 +192,7 @@ std::vector<std::size_t> Session::startupOffers() const {
         const bool wanted = together.ok() && std::ranges::all_of(together.plan.changes, [&](const Change& change) {
             const std::size_t changed = change.package.mod;
             const Version& version = change.package.version;
-            return bringsUp(changed) && m_declined[changed] != version && m_unfit[changed] != version;
+            return bringsUp(changed) && !this->isDeclined(changed, version) && m_unfit[changed] != version;
         });
         if (wanted) {
             mods.push_back(mod);
@@ -220,16 +220,14 @@ std::vector<std::pair<std::size_t, Version>> Session::decline(const Plan& plan) 
 }
 
 Version Session::markDeclined(std::size_t mod, const Version& version) {
-    // One version is remembered for a mod. A newer one that was declined
-    // before stays while it may be installed: it is the one that is offered.
-    // A beta is not while betas are off, and a release is offered then.
-    std::optional<Version>& declined = m_declined[mod];
-    const std::vector<Package> allowed = this->allowed();
-    const bool stays = declined && version < *declined && std::ranges::any_of(allowed, [&](const Package& package) {
-        return package.mod == mod && package.version == *declined;
-    });
-    if (!stays) declined = version;
+    std::optional<Version>& declined = version.isFinal() ? m_declined[mod].release : m_declined[mod].beta;
+    if (!declined || *declined < version) declined = version;
     return *declined;
+}
+
+bool Session::isDeclined(std::size_t mod, const Version& version) const {
+    const std::optional<Version>& declined = version.isFinal() ? m_declined[mod].release : m_declined[mod].beta;
+    return declined && version <= *declined;
 }
 
 void Session::expectStartupQuestion() {

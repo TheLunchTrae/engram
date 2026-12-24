@@ -62,12 +62,13 @@ public:
 
     // What the main menu does about the startup offers.
     enum class StartupQuestion {
-        // The check made for it is still running.
+        // No check has ended yet, or one is running.
         Waiting,
         // There are startup offers to ask about.
         Due,
-        // Nothing to ask: no check was made for it, the check failed or found
-        // nothing to bring up, or the player has seen the offers.
+        // Nothing to ask: no check was made for it, that check failed or
+        // found nothing to bring up, a later one left no startup offers, or
+        // the player has seen the offers.
         None,
     };
 
@@ -120,10 +121,15 @@ public:
     // not installed, so that installing it replaces the package, and not as
     // removed by the player.
     void setUnreadable(std::size_t mod);
-    // The version of the mod that the player turned down or went back from:
-    // the game does not bring it up by itself again, alone or in the set of
-    // another mod's offer.
-    void setDeclined(std::size_t mod, std::optional<Version> version);
+    // The player turned down or went back from this version of the mod, at
+    // an earlier run of the game. The game does not bring it up by itself
+    // again, alone or in the set of another mod's offer.
+    //
+    // Of the releases and of the betas of a mod, the newest declined one is
+    // remembered, and only a newer one of its kind is brought up. The two
+    // are remembered apart, because which of them is offered changes with
+    // the betas setting and with whether the beta list could be read.
+    void setDeclined(std::size_t mod, const Version& version);
     // The version of the mod that does not fit this game. It is not brought
     // up either.
     void setUnfit(std::size_t mod, std::optional<Version> version);
@@ -166,8 +172,8 @@ public:
     Planned startupPlan() const;
     // Declines the version of every change of `plan`, which for the startup
     // plan are the versions the question listed. Returns what to remember as
-    // declined for each of those mods: that version, or a newer one that was
-    // declined before and may still be installed.
+    // declined for each of those mods: that version, or a newer one of its
+    // kind that was declined before.
     std::vector<std::pair<std::size_t, Version>> decline(const Plan& plan);
 
     // The next check is the one the main menu asks about its startup offers
@@ -208,8 +214,7 @@ public:
     // Ends the running set: installed when `error` is nothing, failed with
     // that reason otherwise. Returns what to remember as declined, in the
     // order of the list of mods: each mod that went back, and the version it
-    // went back from, or a newer one that was declined before and may still
-    // be installed.
+    // went back from, or a newer one of its kind that was declined before.
     std::vector<std::pair<std::size_t, Version>> finishSet(std::optional<std::string> error);
 
     // A set is running.
@@ -231,9 +236,10 @@ private:
     // betas are on.
     std::vector<Package> allowed() const;
     Planned planOf(std::span<const Package> asked) const;
-    // Declines `version` of the mod, and returns the version that is
-    // remembered as declined for it.
+    // Declines `version` of the mod, and returns the version of its kind
+    // that is remembered as declined for it.
     Version markDeclined(std::size_t mod, const Version& version);
+    bool isDeclined(std::size_t mod, const Version& version) const;
     // Fails the running set. `culprit` is the mod whose package failed, with
     // `error` as the reason; the other mods of the set say `others`. Without
     // a culprit, every mod of the set says `error`.
@@ -247,7 +253,13 @@ private:
     std::vector<Entry> m_entries;
     // What each installed package needs of the other mods.
     std::vector<std::vector<Need>> m_needs;
-    std::vector<std::optional<Version>> m_declined;
+    // The newest release and the newest beta of a mod that the player
+    // turned down or went back from.
+    struct Declined {
+        std::optional<Version> release;
+        std::optional<Version> beta;
+    };
+    std::vector<Declined> m_declined;
     std::vector<std::optional<Version>> m_unfit;
     std::vector<Presence> m_presence;
     // Whether Geode had a package of the mod, readable or not, at its last

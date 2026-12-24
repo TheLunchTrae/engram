@@ -269,7 +269,7 @@ Use a mod with two or more releases.
 - **Go back** asks first. The question names the mod, the version it goes back from and to, and warns that an earlier version may not read everything a newer one saved. After **Install**, the list of versions closes and the list shows the download.
 - After a restart, Geode's mod list shows the earlier version. The main menu does not ask about the version that was left, also after another restart. The installer's list still offers it with **Update**.
 - **Go back** once more, to a version before that one: after a restart, the main menu still does not ask about the newest version.
-- With **Install betas** off and a mod on a beta: **Go back** to its latest release, restart, and **Go back** to the release before it. After a restart, the main menu does not ask about the latest release.
+- With **Install betas** off and a mod on a beta: **Go back** to its latest release, restart, and **Go back** to the release before it. After a restart, the main menu does not ask about the latest release. After turning **Install betas** on and another restart, it does not ask about the beta that was left either, and asks once the next beta set is published.
 - After a newer release than the one that was left is published, the main menu asks again.
 - With a lab installed that requires the newer Engram: **Go back** on an earlier Engram lists both mods in its question, and after a restart both are at the earlier versions and load.
 - With a lab installed that requires the newer Engram and has no earlier release: **Go back** on an earlier Engram shows a message that the lab has no earlier version that works and says to uninstall the lab first. Nothing is downloaded.
@@ -328,6 +328,7 @@ These need a beta set on the beta site, which a push to `main` publishes.
 
 - **Not now** closes the question. After a restart of the game, the same version is not asked about again, and the list still offers it with an **Install** or **Update** button.
 - After a newer release is published, the main menu asks again.
+- With an update available, open Geode's mod list right after the game starts, before the question appears. Disconnect from the network, change **Install betas** in the installer's settings, and go back to the main menu: it asks about the update that the check at startup found.
 
 ### Without a connection
 
