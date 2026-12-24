@@ -280,6 +280,8 @@ What makes a click easy is often its cue: an object that lines up, or a beat in 
 
 You can tell the lab what you time a click by. Select **Cue tags** in the Patterns view, move to a click with the arrows, and select **Cue** to change its tag: **visual** for something you see, **audio** for something you hear, **none** when you time it by feel. A tag changes what the lab assumes about a click while it has few of your timings: a click with a cue is assumed to be easier to place, one without a cue harder. Once the lab has around 20 of your own timings for the click, they count and the tag hardly matters.
 
+A tag belongs to a click by its position in the pattern. When the part itself changes, because a checkpoint or start position that you practise from comes into it or goes out of use, the clicks after that point lose their tags. Set them again.
+
 When a click falls on the beat that your own clicks keep through the level, the list says so and suggests an audio cue. This is the rhythm of your clicks, not the song itself: the lab cannot hear the song, but in a level built on its music the two are the same. The suggestion changes nothing until you tag the click.
 
 #### What the comparison does not know

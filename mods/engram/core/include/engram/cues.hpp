@@ -47,10 +47,14 @@ std::optional<CueSense> cueSenseFromString(std::string_view text);
 // The player's note on one click of the level.
 struct CueTag {
     ClickKind kind;
-    // The click's surviving range when it was tagged. It says which click
-    // of the level the tag is for: in each pattern, the click of the tag's
-    // kind whose surviving range meets this one, and of several the one
-    // whose range is most like it.
+    // The click's place among the clicks of its pattern, counted from 0,
+    // and its surviving range when it was tagged. Together they say which
+    // click of the level the tag is for: the click of the tag's kind at
+    // that place of a pattern, where its surviving range meets this one. A
+    // range alone does not say it: where the player's clicks are not tied
+    // to places, as in a ship part, the ranges of neighbouring clicks come
+    // to overlap as passes come in.
+    int place = 0;
     double lowX = 0;
     double highX = 0;
     CueSense sense = CueSense::Unset;
@@ -74,12 +78,13 @@ public:
     // number, a window the wrong way round, a button, player or number of
     // clicks that cannot be.
     bool add(const LabTiming& timing);
-    // Tags click number `click` of a pattern's `clicks`, with its surviving
-    // range, in place of every tag that is for it: afterwards the click has
-    // exactly this tag, and the pattern's other clicks have the tags they
-    // had. Unset only takes its tags away. False for no such click, and for
-    // one whose tag a reload would not keep: a range that is not finite or
-    // the wrong way round, or an input the game does not have.
+    // Tags click number `click` of a pattern's `clicks`, with its place and
+    // its surviving range, in place of every tag that is for it: afterwards
+    // the click has exactly this tag, and the pattern's other clicks have
+    // the tags they had. Unset only takes its tags away. False for no such
+    // click, and for one whose tag a reload would not keep: a range that is
+    // not finite or the wrong way round, or an input the game does not
+    // have.
     bool tag(std::span<const ClickStat> clicks, std::size_t click, CueSense sense);
     bool save() const;
 
@@ -94,13 +99,12 @@ private:
 const LabTiming* timingFor(const ClickStat& click, std::span<const LabTiming> timings);
 
 // What the player tagged the cue of click number `click` of a pattern's
-// `clicks` as: the tag that is for it, and of several the one whose range
-// is most like the click's. Two patterns have a click in common when the
-// ranges meet, so they have its tag in common, and a range only widens as
-// passes come in, so a tag stays its click's. A tag is for one click of a
-// pattern only: the ranges of two clicks of one kind overlap where the
-// player's clicks are not tied to places, and each keeps its own tag. Unset
-// when the player has not tagged the click, and for no such click.
+// `clicks` as: the tag that is for it, and of several the one set last. Two
+// patterns have a click in common where it is at the same place in both and
+// its ranges meet, so they have its tag in common. A range only widens as
+// passes come in, so a tag stays its click's for as long as the click keeps
+// its place: a section that starts at another anchor has other places.
+// Unset when the player has not tagged the click, and for no such click.
 CueSense cueSenseOf(std::span<const ClickStat> clicks, std::size_t click, std::span<const CueTag> tags);
 
 // Where the cue helper marks a click: `click` is the click's place in the

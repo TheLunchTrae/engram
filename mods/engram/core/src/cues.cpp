@@ -36,31 +36,21 @@ bool usable(const LabTiming& timing) {
         && timing.clicks <= kMaxTimingClicks && usable(timing.kind);
 }
 
+// More clicks than a section's pattern has.
+constexpr int kMaxPlace = 100'000;
+
 bool usable(const CueTag& tag) {
-    return std::isfinite(tag.lowX) && std::isfinite(tag.highX) && tag.lowX <= tag.highX && usable(tag.kind);
+    return std::isfinite(tag.lowX) && std::isfinite(tag.highX) && tag.lowX <= tag.highX && tag.place >= 0
+        && tag.place <= kMaxPlace && usable(tag.kind);
 }
 
-// How unlike a tag's range and a click's surviving range are: how far
-// their ends lie apart. It is 0 for the click a tag was made from, and for
-// no other click of the pattern: two clicks of one kind in one pattern
-// never have the same range, because the later one comes later in every
-// pass.
-double apart(const CueTag& tag, const ClickStat& click) {
-    return std::abs(tag.lowX - click.lowX) + std::abs(tag.highX - click.highX);
-}
-
-// The click of a pattern that the tag is for: the click of its kind whose
-// surviving range meets the tag's range, which are the terms on which two
-// patterns have a click in common, and of several the one whose range is
-// most like the tag's. `clicks.size()` when it is for none.
-std::size_t clickOf(const CueTag& tag, std::span<const ClickStat> clicks) {
-    std::size_t nearest = clicks.size();
-    for (std::size_t i = 0; i < clicks.size(); ++i) {
-        const ClickStat& click = clicks[i];
-        if (tag.kind != click.kind || tag.lowX > click.highX || tag.highX < click.lowX) continue;
-        if (nearest == clicks.size() || apart(tag, click) < apart(tag, clicks[nearest])) nearest = i;
-    }
-    return nearest;
+// Whether the tag is for click number `click` of a pattern's `clicks`: at
+// the tag's place, of its kind, with a surviving range that meets the
+// tag's. Those are the terms on which two patterns have a click in common.
+bool isTagOf(const CueTag& tag, std::span<const ClickStat> clicks, std::size_t click) {
+    const ClickStat& tagged = clicks[click];
+    return static_cast<std::size_t>(tag.place) == click && tag.kind == tagged.kind && tag.lowX <= tagged.highX
+        && tag.highX >= tagged.lowX;
 }
 
 // The input a JSON object names with `push`, `button` and `player`.
@@ -110,13 +100,18 @@ bool readTiming(const Json& json, LabTiming& out) {
 
 bool readCueTag(const Json& json, CueTag& out) {
     if (!json.is_object() || !readKind(json, out.kind)) return false;
+    const auto place = json.find("place");
     const auto low = json.find("low_x");
     const auto high = json.find("high_x");
     const auto cue = json.find("cue");
-    if (low == json.end() || !low->is_number() || high == json.end() || !high->is_number() || cue == json.end()
-        || !cue->is_string()) {
+    if (place == json.end() || !place->is_number_integer() || low == json.end() || !low->is_number()
+        || high == json.end() || !high->is_number() || cue == json.end() || !cue->is_string()) {
         return false;
     }
+    // Compared as a JSON number, so that a value no int holds is refused
+    // rather than narrowed.
+    if (*place < 0 || *place > kMaxPlace) return false;
+    out.place = place->get<int>();
     out.lowX = low->get<double>();
     out.highX = high->get<double>();
     const auto sense = cueSenseFromString(cue->get_ref<const std::string&>());
@@ -166,6 +161,7 @@ Json toJson(const LabTiming& timing) {
 
 Json toJson(const CueTag& tag) {
     Json json = kindJson(tag.kind);
+    json["place"] = tag.place;
     json["low_x"] = tag.lowX;
     json["high_x"] = tag.highX;
     json["cue"] = nameOf(tag.sense);
@@ -211,11 +207,11 @@ bool LabNotes::add(const LabTiming& timing) {
 }
 
 bool LabNotes::tag(std::span<const ClickStat> clicks, std::size_t click, CueSense sense) {
-    if (click >= clicks.size()) return false;
-    const CueTag tag{clicks[click].kind, clicks[click].lowX, clicks[click].highX, sense};
+    if (click >= clicks.size() || click > static_cast<std::size_t>(kMaxPlace)) return false;
+    const CueTag tag{clicks[click].kind, static_cast<int>(click), clicks[click].lowX, clicks[click].highX, sense};
     const bool known = sense == CueSense::Unset || cueSenseFromString(nameOf(sense)) == sense;
     if (!usable(tag) || !known) return false;
-    std::erase_if(m_cueTags, [&](const CueTag& old) { return clickOf(old, clicks) == click; });
+    std::erase_if(m_cueTags, [&](const CueTag& old) { return isTagOf(old, clicks, click); });
     if (sense != CueSense::Unset) m_cueTags.push_back(tag);
     return true;
 }
@@ -249,12 +245,12 @@ const LabTiming* timingFor(const ClickStat& click, std::span<const LabTiming> ti
 
 CueSense cueSenseOf(std::span<const ClickStat> clicks, std::size_t click, std::span<const CueTag> tags) {
     if (click >= clicks.size()) return CueSense::Unset;
-    const CueTag* nearest = nullptr;
+    // A new tag is added at the end.
+    CueSense sense = CueSense::Unset;
     for (const CueTag& tag : tags) {
-        if (clickOf(tag, clicks) != click) continue;
-        if (!nearest || apart(tag, clicks[click]) < apart(*nearest, clicks[click])) nearest = &tag;
+        if (isTagOf(tag, clicks, click)) sense = tag.sense;
     }
-    return nearest ? nearest->sense : CueSense::Unset;
+    return sense;
 }
 
 std::vector<Cue> planCues(const ClickAnalysis& clicks, const std::vector<LabTiming>& timings) {

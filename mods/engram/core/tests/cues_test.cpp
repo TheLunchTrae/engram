@@ -320,8 +320,9 @@ TEST_CASE("cue tags survive a save and a reload beside the timings") {
     {
         LabNotes store = LabNotes::load(path);
         REQUIRE(store.add(timing(true, 105, 101, 1)));
-        REQUIRE(tagAlone(store, tagged({true, 1, 1}, 100, 110), CueSense::Visual));
-        REQUIRE(tagAlone(store, tagged({false, 2, 2}, 295, 305), CueSense::None));
+        const std::vector<ClickStat> clicks = {tagged({true, 1, 1}, 100, 110), tagged({false, 2, 2}, 295, 305)};
+        REQUIRE(store.tag(clicks, 0, CueSense::Visual));
+        REQUIRE(store.tag(clicks, 1, CueSense::None));
         REQUIRE(store.save());
     }
 
@@ -330,10 +331,12 @@ TEST_CASE("cue tags survive a save and a reload beside the timings") {
     CHECK(store.timings().size() == 1);
     REQUIRE(store.cueTags().size() == 2);
     CHECK(store.cueTags()[0].kind == ClickKind{true, 1, 1});
+    CHECK(store.cueTags()[0].place == 0);
     CHECK(store.cueTags()[0].lowX == 100);
     CHECK(store.cueTags()[0].highX == 110);
     CHECK(store.cueTags()[0].sense == CueSense::Visual);
     CHECK(store.cueTags()[1].kind == ClickKind{false, 2, 2});
+    CHECK(store.cueTags()[1].place == 1);
     CHECK(store.cueTags()[1].sense == CueSense::None);
 }
 
@@ -387,6 +390,33 @@ TEST_CASE("two clicks of a pattern whose surviving ranges overlap have a cue tag
     CHECK(sense(2) == CueSense::Unset);
 }
 
+TEST_CASE("a click keeps its cue tag when more passes make its range overlap its neighbour's") {
+    LabNotes store = LabNotes::load(scratchFile("overlap-later"));
+    // After three passes the two presses are apart, and the second is
+    // tagged.
+    const std::vector<ClickStat> first = {
+        tagged({true, 1, 1}, 110, 125),
+        tagged({false, 1, 1}, 118, 135),
+        tagged({true, 1, 1}, 130, 150),
+    };
+    REQUIRE(store.tag(first, 2, CueSense::Audio));
+
+    // More passes widen every range. The first press now reaches all of
+    // the range the tag was set with.
+    const std::vector<ClickStat> later = {
+        tagged({true, 1, 1}, 95, 150),
+        tagged({false, 1, 1}, 105, 170),
+        tagged({true, 1, 1}, 120, 185),
+    };
+    CHECK(cueSenseOf(later, 0, store.cueTags()) == CueSense::Unset);
+    CHECK(cueSenseOf(later, 2, store.cueTags()) == CueSense::Audio);
+    // No click number 3.
+    CHECK(cueSenseOf(later, 3, store.cueTags()) == CueSense::Unset);
+
+    REQUIRE(store.tag(later, 2, CueSense::Unset));
+    CHECK(store.cueTags().empty());
+}
+
 TEST_CASE("a click keeps its cue tag as its surviving range widens, and loses every tag when it is untagged") {
     LabNotes store = LabNotes::load(scratchFile("widened"));
     REQUIRE(tagAlone(store, tagged({true, 1, 1}, 98, 102), CueSense::Visual));
@@ -417,16 +447,28 @@ TEST_CASE("patterns that have a click in common have its cue tag in common") {
     CHECK(store.cueTags().size() == 1);
     CHECK(senseAlone(one, store) == CueSense::Visual);
     CHECK(senseAlone(other, store) == CueSense::Visual);
+
+    // A press over the same range that is a pattern's second click is not
+    // the click that begins the two, and neither is a release that begins a
+    // pattern there.
+    const std::vector<ClickStat> entered = {tagged({false, 1, 1}, 60, 70), other};
+    CHECK(cueSenseOf(entered, 1, store.cueTags()) == CueSense::Unset);
+    CHECK(senseAlone(tagged({false, 1, 1}, 101, 115), store) == CueSense::Unset);
 }
 
-TEST_CASE("of two cue tags that are for a click, the one whose range is most like the click's is its tag") {
-    LabNotes store = LabNotes::load(scratchFile("nearest"));
-    REQUIRE(tagAlone(store, tagged({true, 1, 1}, 90, 96), CueSense::Visual));
-    REQUIRE(tagAlone(store, tagged({true, 1, 1}, 120, 126), CueSense::Audio));
+TEST_CASE("of two cue tags that are for a click, the one set last is its tag") {
+    LabNotes store = LabNotes::load(scratchFile("last"));
+    const ClickStat early = tagged({true, 1, 1}, 90, 96);
+    const ClickStat late = tagged({true, 1, 1}, 120, 126);
+    // A third pattern's click reaches both.
+    const ClickStat wide = tagged({true, 1, 1}, 94, 122);
+    REQUIRE(tagAlone(store, early, CueSense::Visual));
+    REQUIRE(tagAlone(store, late, CueSense::Audio));
+    CHECK(senseAlone(wide, store) == CueSense::Audio);
 
-    // Two ranges that reach both tags, each more like one of them.
-    CHECK(senseAlone(tagged({true, 1, 1}, 88, 122), store) == CueSense::Visual);
-    CHECK(senseAlone(tagged({true, 1, 1}, 94, 128), store) == CueSense::Audio);
+    REQUIRE(tagAlone(store, early, CueSense::None));
+    CHECK(store.cueTags().size() == 2);
+    CHECK(senseAlone(wide, store) == CueSense::None);
 }
 
 TEST_CASE("a cue tag whose range a click's surviving range does not meet is not the click's") {
@@ -461,16 +503,21 @@ TEST_CASE("a cue tag is kept only when a reload would keep it") {
     const auto path = scratchFile("read-tags");
     std::filesystem::create_directories(path.parent_path());
     std::ofstream(path) << R"({"v":1,"timings":[],"cue_tags":[)"
-        R"({"push":true,"button":1,"player":1,"low_x":100,"high_x":110,"cue":"audio"},)"
-        R"({"push":true,"button":1,"player":1,"low_x":200,"high_x":210,"cue":"smell"},)"
-        R"({"push":true,"button":1,"player":3,"low_x":300,"high_x":310,"cue":"audio"},)"
-        R"({"push":true,"button":1,"player":1,"low_x":400,"high_x":410,"cue":"unset"},)"
-        R"({"push":true,"button":1,"player":1,"low_x":510,"high_x":500,"cue":"audio"},)"
-        R"({"push":true,"button":1,"player":1,"low_x":600,"cue":"audio"}, 7]})";
+        R"({"push":true,"button":1,"player":1,"place":4,"low_x":100,"high_x":110,"cue":"audio"},)"
+        R"({"push":true,"button":1,"player":1,"place":4,"low_x":200,"high_x":210,"cue":"smell"},)"
+        R"({"push":true,"button":1,"player":3,"place":4,"low_x":300,"high_x":310,"cue":"audio"},)"
+        R"({"push":true,"button":1,"player":1,"place":4,"low_x":400,"high_x":410,"cue":"unset"},)"
+        R"({"push":true,"button":1,"player":1,"place":4,"low_x":510,"high_x":500,"cue":"audio"},)"
+        R"({"push":true,"button":1,"player":1,"place":4,"low_x":600,"cue":"audio"},)"
+        R"({"push":true,"button":1,"player":1,"low_x":700,"high_x":710,"cue":"audio"},)"
+        R"({"push":true,"button":1,"player":1,"place":-1,"low_x":800,"high_x":810,"cue":"audio"},)"
+        R"({"push":true,"button":1,"player":1,"place":1.5,"low_x":900,"high_x":910,"cue":"audio"},)"
+        R"({"push":true,"button":1,"player":1,"place":4294967296,"low_x":950,"high_x":960,"cue":"audio"}, 7]})";
 
     const LabNotes read = LabNotes::load(path);
 
     REQUIRE(read.cueTags().size() == 1);
+    CHECK(read.cueTags()[0].place == 4);
     CHECK(read.cueTags()[0].lowX == 100);
     CHECK(read.cueTags()[0].sense == CueSense::Audio);
 }
