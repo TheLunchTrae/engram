@@ -48,9 +48,11 @@ nav = [
 # System fonts, and no repo_url: with one, the theme asks GitHub's API for the
 # repository's stars and latest release on every visit. The footer links to
 # the repository instead. A page then asks no other site for anything, as
-# long as it has no Mermaid diagram, which the theme draws with a script from
-# another site. .github/scripts/guide-pages.py fails on a built page that has
-# one, that has the repository's box, or that loads a file from another site.
+# long as it has none of what the theme's script loads from another site: a
+# Mermaid diagram, an image that opens in a lightbox, or a code block that
+# runs in the page. .github/scripts/guide-pages.py fails on a built page that
+# has one, that has the repository's box, or that names a file on another
+# site to load.
 font = false
 features = [
   # Each group of the navigation is a heading in the sidebar with its pages

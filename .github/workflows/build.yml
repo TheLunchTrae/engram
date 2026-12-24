@@ -105,9 +105,9 @@ jobs:
   # The user guide, built from docs/user/. A pull request builds it too:
   # --strict fails the build on a link to a page or a heading that is not
   # there, and guide-pages.py checks the built site for what the build does
-  # not: the navigation, every other link, and that no page loads anything
-  # from another site. What pip installs runs in this job only, which has no
-  # part in the packages.
+  # not: the navigation, every other link, and that no built page names a
+  # file on another site to load. What pip installs runs in this job only,
+  # which has no part in the packages.
   guide:
     name: User guide
     if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.release) }}

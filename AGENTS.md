@@ -54,7 +54,7 @@ A change is done when the core tests pass and the mods cross-compile to `.geode`
 - The `core-sanitize` preset does the same with AddressSanitizer and UndefinedBehaviorSanitizer on Linux. CI runs this one.
 - `geode build` in the repository root builds every mod on Windows. `geode build -p windows` cross-compiles them from Linux. Both need the Geode SDK and CLI, and both write each mod's package into `mods/<mod>/` under the build directory.
 - The macOS binaries are built in CI: the `Build` workflow builds every mod for Windows, for Apple Silicon and for Intel, and merges each mod's builds into one package.
-- `zensical build --config-file docs/zensical.toml --clean --strict` builds the user guide into `docs/site/`, with Zensical installed from `docs/requirements.txt`, and `python3 .github/scripts/guide-pages.py` then checks the built site for what the build does not: the navigation, every other link, and that no page loads anything from another site. A change to `docs/user/` or to the site's configuration is done when both pass.
+- `zensical build --config-file docs/zensical.toml --clean --strict` builds the user guide into `docs/site/`, with Zensical installed from `docs/requirements.txt`, and `python3 .github/scripts/guide-pages.py` then checks the built site for what the build does not: the navigation, every other link, and that no built page names a file on another site for the browser to load. A change to `docs/user/` or to the site's configuration is done when both pass.
 
 The game does not run in CI or in a Linux container. A change to hooks or UI adds what a person must verify to `docs/developer/in-game-checks.md`, and the handoff lists those checks. A check made on one platform does not confirm a fact about the game for the other.
 
