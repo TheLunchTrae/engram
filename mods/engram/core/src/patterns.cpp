@@ -421,14 +421,17 @@ SectionClicks analyzeSection(const std::vector<Entry>& entries, const Config& co
         const Verdict& verdict = verdicts[chosen];
         // The patterns the death does not tell the chosen one from: it ended
         // among the clicks the two have in common, or the other explains it
-        // as well. No death is read against an other pattern, so only the
-        // first holds for one.
+        // as well. No death is read against an other pattern. One explains
+        // the death as well when the run made no input after the clicks the
+        // two have in common.
         std::uint32_t sharedWith = 0;
         for (std::size_t i = 0; i < places && i < 32; ++i) {
             if (i == chosen) continue;
-            if (verdict.followed < shared[chosen][i] || (i < count && compare(i, chosen) == 0)) {
-                sharedWith |= std::uint32_t{1} << i;
-            }
+            const bool among = verdict.followed < shared[chosen][i];
+            const bool asWell = i < count
+                ? compare(i, chosen) == 0
+                : death->inputs.size() == static_cast<std::size_t>(shared[chosen][i]);
+            if (among || asWell) sharedWith |= std::uint32_t{1} << i;
         }
 
         ClickPattern& pattern = result.patterns[chosen];

@@ -757,7 +757,7 @@ TEST_CASE("passes that too few others share are kept as other patterns with no d
     CHECK(section.patterns[0].deaths == 3);
 }
 
-TEST_CASE("a death among the clicks a pattern shares with an other pattern does not tell the two apart") {
+TEST_CASE("a death with no input past the clicks a pattern shares with an other pattern tells the two apart no more") {
     // The other pattern has the reference's press and release, and nothing
     // after them. Its place comes after the section's one pattern.
     const auto scene = [] {
@@ -768,20 +768,26 @@ TEST_CASE("a death among the clicks a pattern shares with an other pattern does 
         result.pass({press(102), release(132)});
         return result;
     };
-    // The two deaths differ only in how far the run got: before the
-    // release, or to a third press that is late.
+    // The deaths differ only in how far the run got: before the release,
+    // to the release and no further, or to a third press that is late.
     ClickScene among = scene();
     among.death(120, {press(102)});
+    ClickScene after = scene();
+    after.death(250, {press(102), release(132)});
     ClickScene past = scene();
     past.death(250, {press(102), release(132), press(215)});
 
     const SectionClicks shared = analyzeScene(among).sections[0];
+    const SectionClicks either = analyzeScene(after).sections[0];
     const SectionClicks own = analyzeScene(past).sections[0];
 
     REQUIRE(shared.patterns.size() == 1);
     REQUIRE(shared.otherPatterns.size() == 1);
     CHECK(outcomesOf(shared.patterns[0], 1) == "PPPPs");
     CHECK(shared.patterns[0].sharedDeaths == 1);
+    // The run that made the two clicks and nothing more is the other
+    // pattern as much as the reference with its last press left out.
+    CHECK(outcomesOf(either.patterns[0], 1) == "PPPPs");
     CHECK(outcomesOf(own.patterns[0], 1) == "PPPPD");
     CHECK(own.patterns[0].sharedDeaths == 0);
 }
