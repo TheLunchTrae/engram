@@ -222,6 +222,23 @@ TEST_CASE("the older maps skip keys and counts that are not real numbers") {
     CHECK(result.skippedInvalid == 4);
 }
 
+// A key is read the same on every platform: as far as its text is a decimal
+// number, and only when that number can be a percent.
+TEST_CASE("an older key is read as far as it is a number") {
+    const char* file = R"({"deaths": {"5e1": 1, "5e": 2, "1e-400": 4, "e1": 8}})";
+
+    const ImportResult result = importDeathTracker(file, 77, 0);
+
+    // An exponent belongs to the number, and an "e" without digits does not.
+    REQUIRE(find(result, 0, 50));
+    CHECK(find(result, 0, 50)->count == 1);
+    REQUIRE(find(result, 0, 5));
+    CHECK(find(result, 0, 5)->count == 2);
+    // Too small for a double, and no digits at all.
+    CHECK(result.aggregates.size() == 2);
+    CHECK(result.skippedInvalid == 2);
+}
+
 TEST_CASE("the cutoff is the first attempt the mod recorded itself") {
     LevelLog log;
     CHECK_FALSE(log.firstLiveMs());

@@ -48,6 +48,8 @@ While the lab is disarmed, each hook on `GJBaseGameLayer` compares one pointer a
 
 The lab applies an input by calling `GJBaseGameLayer::handleButton` on the play layer, the function the game itself applies inputs through. Every hook on it runs, so Engram logs a played-back input like any other.
 
+The hooks are the same on Windows and on macOS. [Architecture](architecture.md#windows-and-macos) says what was read about the game for each.
+
 ## Steps
 
 The lab counts steps from the respawn: a step is one call of `GJBaseGameLayer::processCommands`, which the game makes once for each step of its simulation ([In-game checks](in-game-checks.md) confirms it). An input of the player's belongs to the number of steps completed when `handleButton` receives it.

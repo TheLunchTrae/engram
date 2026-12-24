@@ -14,7 +14,7 @@ Read `CONTEXT.md` first. Then read the docs that own the change before changing 
 - [`docs/developer/formats.md`](docs/developer/formats.md): the files Engram writes and the history formats it reads.
 - [`docs/developer/lab.md`](docs/developer/lab.md): the lab's recording, replays and sweeps, when it may play an input back, how it replays an input inside a step with Click Between Frames, and how it compares click patterns.
 - [`docs/developer/installer.md`](docs/developer/installer.md): the installer's catalog, why Engram requires it, the releases and betas it reads, how it works out a set of versions, and how it checks and installs one.
-- [`docs/developer/in-game-checks.md`](docs/developer/in-game-checks.md): what a person checks in the game on Windows.
+- [`docs/developer/in-game-checks.md`](docs/developer/in-game-checks.md): what a person checks in the game, on Windows and on a Mac.
 - [`docs/developer/prior-art.md`](docs/developer/prior-art.md): related mods, their licenses, and what may be reused.
 - [`docs/developer/checkpoint-mod-api.md`](docs/developer/checkpoint-mod-api.md): the upstream API that automatic anchor switching needs.
 
@@ -41,6 +41,7 @@ These hold for every change.
 - The installer installs a set whole or not at all, and only a set in which every requirement between the mods is met by the packages' own `mod.json`. It shows everything a set changes before it installs more than the one package the player pointed at, or any earlier version.
 - Geode disables and uninstalls mods, and the installer follows it: it never enables a mod, and never brings up by itself a mod that the player uninstalled.
 - The lab is not installed by default: the installer installs it only when the player asks for it in the list.
+- A mod is published as one package for Windows and macOS. The `Build` workflow merges the platforms' builds, and a beta set or a release never holds the package of one platform.
 - Every mod in `mods/` is in the installer's catalog and in the `mod` options of the `Build` workflow. A release of a mod has the tag `<directory>-<version>` and a version without a suffix. A `mod.json` never holds a beta version: the `Build` workflow stamps betas and commits nothing.
 - Only a push to `main` publishes the beta set, and only the `Build` workflow's publishing job has permission to write to GitHub Pages.
 
@@ -51,12 +52,13 @@ A change is done when the core tests pass and the mods cross-compile to `.geode`
 - `cmake --preset core && cmake --build --preset core && ctest --preset core` builds and runs the core tests on the host. No Geode SDK is needed.
 - The `core-sanitize` preset does the same with AddressSanitizer and UndefinedBehaviorSanitizer on Linux. CI runs this one.
 - `geode build` in the repository root builds every mod on Windows. `geode build -p windows` cross-compiles them from Linux. Both need the Geode SDK and CLI, and both write each mod's package into `mods/<mod>/` under the build directory.
+- The macOS binaries are built in CI: the `Build` workflow builds every mod for Windows, for Apple Silicon and for Intel, and merges each mod's builds into one package.
 
-The game does not run in CI or in a Linux container. A change to hooks or UI adds what a person must verify to `docs/developer/in-game-checks.md`, and the handoff lists those checks.
+The game does not run in CI or in a Linux container. A change to hooks or UI adds what a person must verify to `docs/developer/in-game-checks.md`, and the handoff lists those checks. A check made on one platform does not confirm a fact about the game for the other.
 
 ## Platform
 
-The mods target Windows. The cores and their tests run on any host with a C++20 compiler. The mods themselves need C++23 and build with MSVC or clang on Windows, or with clang and the Geode cross toolchain on Linux.
+The mods target Windows and macOS, on Apple Silicon and on Intel, from the same code. The cores and their tests run on any host with a C++20 compiler. The mods themselves need C++23 and build with MSVC or clang on Windows, or with clang and Geode's cross toolchains on Linux. The standard library of the oldest macOS the mods run on lacks parts of C++ that Windows and Linux have, and only a build for macOS shows it.
 
 ## Leave It Current
 

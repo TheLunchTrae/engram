@@ -7,11 +7,19 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 
+# The oldest macOS the mods run on, which is Geode's own. The cores and their
+# tests are compiled for it too, so that the standard library refuses in a
+# test build on any Mac what it refuses in a mod. CMake reads this before the
+# project is declared, and only for an Apple target.
+set(CMAKE_OSX_DEPLOYMENT_TARGET 11.0 CACHE STRING "The oldest macOS the build runs on")
+
 project(EngramWorkspace LANGUAGES CXX)
 
-# The mods need the Geode SDK and a Windows toolchain. The cores and their
-# tests need neither, so a plain native configure builds just those.
-if(DEFINED ENV{GEODE_SDK} AND WIN32)
+# The mods need the Geode SDK and a Windows or macOS target. The cores and
+# their tests need neither, so a plain native configure builds just those.
+# No macOS architecture is set here: CI builds each architecture by itself
+# and names it when it configures, and a value set here would replace it.
+if(DEFINED ENV{GEODE_SDK} AND (WIN32 OR APPLE))
     set(ENGRAM_MODS_DEFAULT ON)
 else()
     set(ENGRAM_MODS_DEFAULT OFF)

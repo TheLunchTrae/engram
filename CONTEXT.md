@@ -72,7 +72,7 @@ The words this repository uses, in the code, the files the mods write and the do
 ## The workspace and the installer
 
 - **Mod**: one Geode mod of this repository, in its own directory under `mods/`. Each has a core and a mod layer.
-- **Package**: a mod's `.geode` file, named after the mod's ID. It is what a build makes, a release holds and Geode loads.
+- **Package**: a mod's `.geode` file, named after the mod's ID. It is what a build makes, a release holds and Geode loads. A published package holds the mod's binaries for Windows and for macOS.
 - **Release**: one published version of one mod: a GitHub release with the tag `<mod's directory>-<version>` and the mod's package. Its version has no suffix.
 - **Beta**: a build of a mod from the main branch, with a version such as `v0.2.1-beta.57`. It is never a release.
 - **Beta set**: the betas of every mod from one commit, published together on the **beta site**. The site holds one set at a time.

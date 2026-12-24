@@ -26,3 +26,20 @@ jobs:
         run: cmake --build --preset core-sanitize --parallel
       - name: Test
         run: ctest --preset core-sanitize
+
+  # The cores are also the mods' logic on a Mac, where the compiler and the
+  # standard library are Apple's. No sanitizers here: the Linux job has them.
+  # The cores do not depend on the architecture, so the job runs where a runner
+  # is free: GitHub cancels a job that none of its Apple Silicon runners takes.
+  core-macos:
+    name: Core tests on macOS
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Configure
+        run: cmake --preset core
+      - name: Build
+        run: cmake --build --preset core --parallel
+      - name: Test
+        run: ctest --preset core
