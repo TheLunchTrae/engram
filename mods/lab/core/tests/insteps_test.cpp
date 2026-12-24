@@ -193,11 +193,64 @@ TEST_CASE("a buffered input is replayed before one whole update") {
 
     CHECK(bench.session.progress().notice == Notice::Done);
     CHECK(repeats(bench.allParts.at(1), recorded));
-    // Anywhere inside the step does as well as its start, where the press
-    // counts as having been.
-    const ClickWindow& window = bench.session.findings().at(0).result.clicks[0];
-    CHECK(window.low == 0);
-    CHECK(window.high == 7);
+    // Where inside its step the press landed is not known, so it moves by
+    // whole steps only, and its window is known to a step: two replays to
+    // verify and one for each neighbouring step.
+    const SweepResult& result = bench.session.findings().at(0).result;
+    CHECK_FALSE(result.clicks[0].fine);
+    CHECK(result.clicks[0].low == 0);
+    CHECK(result.clicks[0].high == 0);
+    CHECK(bench.playbackAttempts == 4);
+    CHECK(toTimings(bench.session.recording(), result, 0).at(0).grain == 1.0);
+}
+
+TEST_CASE("a click that passes up to the end of a step the player buffers in has a window in whole steps") {
+    // The press is half a step into the update that starts at x 9, and the
+    // gate lets it be half a step earlier and up to the end of the next
+    // step.
+    const auto sweepWith = [](bool buffersNext) {
+        Bench bench;
+        bench.timing = Timing::InSteps;
+        bench.gates.push_back({30, 19.05, 21.05});
+        if (buffersNext) bench.bufferingFrom = 10;
+        REQUIRE(recordAndStart(bench) == Refusal::None);
+        bench.replay();
+        REQUIRE(bench.session.progress().notice == Notice::Done);
+        const SweepResult result = bench.session.findings().at(0).result;
+        return std::pair{result, toTimings(bench.session.recording(), result, 0).at(0)};
+    };
+
+    const auto [placed, placedTiming] = sweepWith(false);
+    CHECK(placed.clicks[0].fine);
+    CHECK(placed.clicks[0].low == -4);
+    CHECK(placed.clicks[0].high == 11);
+    CHECK(placedTiming.grain == 0.125);
+
+    // Every press in the next step lands where that step began, so the last
+    // x that passes says no more than the step.
+    const auto [buffered, bufferedTiming] = sweepWith(true);
+    CHECK(buffered.trusted());
+    CHECK_FALSE(buffered.clicks[0].fine);
+    CHECK(buffered.clicks[0].low == 0);
+    CHECK(buffered.clicks[0].high == 8);
+    CHECK(bufferedTiming.highX == 10.0);
+    CHECK(bufferedTiming.grain == 1.0);
+}
+
+TEST_CASE("the second player's parts place an input when only the second is moved in parts") {
+    Bench bench = splitLevel();
+    bench.secondInParts = true;
+    const std::vector<Input> script = {inside(press(), 10, 0.30000001192092896, 0.7)};
+    REQUIRE(recordAndStart(bench, script) == Refusal::None);
+    const Input& input = bench.session.recording().inputs.at(0);
+    CHECK(input.split);
+    CHECK(partOf(kWholeUpdate, input.before) == partOf(kWholeUpdate, script[0].before));
+    CHECK(partOf(kWholeUpdate, input.after) == partOf(kWholeUpdate, script[0].after));
+
+    const std::vector<float> recorded = bench.parts;
+    bench.replay();
+    CHECK(bench.session.progress().notice == Notice::Done);
+    CHECK(repeats(bench.allParts.at(1), recorded));
 }
 
 TEST_CASE("inputs between steps and inside steps are replayed together") {
@@ -301,15 +354,78 @@ TEST_CASE("an input of the player's inside a step ends the replay") {
     bench.respawn();
     for (int i = 0; i < 15; ++i) bench.step();
     REQUIRE(bench.down);
-    const std::size_t parts = bench.parts.size();
 
-    // Click Between Frames splits the update for the player's release, and
-    // the lab adds nothing to it.
     bench.step({inside(release(), 0, 0.25, 0.75)});
     CHECK(bench.session.progress().state == State::Armed);
     CHECK(bench.session.progress().notice == Notice::Interrupted);
-    CHECK(bench.parts.size() == parts + 2);
     CHECK_FALSE(bench.down);
+}
+
+TEST_CASE("the lab does not split a step that Click Between Frames is splitting") {
+    Bench bench = splitLevel();
+    REQUIRE(recordAndStart(bench) == Refusal::None);
+    REQUIRE(bench.session.takeReset());
+    bench.respawn();
+    for (int i = 0; i < 9; ++i) bench.step();
+    const std::size_t parts = bench.parts.size();
+    REQUIRE(bench.track.clicks.empty());
+
+    // The replay's press is for inside this update, and the second player
+    // presses in it too: Click Between Frames splits the update for that
+    // press, so its parts are the only ones and the replay's press stays
+    // out.
+    bench.step({inside(press(2), 0, 0.25, 0.75)});
+    CHECK(bench.session.progress().notice == Notice::Interrupted);
+    CHECK(bench.parts.size() == parts + 2);
+    REQUIRE(bench.track.clicks.size() == 1);
+    CHECK(bench.track.clicks[0].kind == press(2));
+    CHECK_FALSE(bench.down);
+}
+
+TEST_CASE("a replay that left out an input inside a step is not trusted, whatever came of it") {
+    // The release is what keeps the player under the gate.
+    const std::vector<Input> script = {inside(press(), 10, 0.5, 0.5), inside(release(), 20, 0.5, 0.5)};
+    const auto untrusted = [&](bool stalls) {
+        Bench bench;
+        bench.timing = Timing::InSteps;
+        bench.gates.push_back({38, 0, 5});
+        // The game leaves out the update the release is for, in the replays
+        // of the sweep.
+        bench.duringReplay = [stalls](Bench& game, int) {
+            game.stallAt = stalls && game.session.progress().state == State::Sweeping ? 19 : -1;
+        };
+        Limits limits;
+        limits.radius = 1;
+        limits.maxRuns = 2;
+        REQUIRE(recordAndStart(bench, script, limits) == Refusal::None);
+        bench.replay();
+        REQUIRE_FALSE(bench.session.findings().empty());
+        return bench.session.findings()[0].result.untrustedRuns;
+    };
+    CHECK(untrusted(false) == 0);
+    // Without the release the player dies at the gate, which says nothing
+    // about the moved press.
+    CHECK(untrusted(true) == 2);
+}
+
+TEST_CASE("a respawn ends the update it comes from inside of") {
+    Session session;
+    session.arm();
+    session.spawned({});
+    session.updateBegan(kWholeUpdate);
+    // Another mod restarts the level from inside the update. What reaches
+    // the lab until that update returns is not inside an update of the new
+    // attempt's.
+    session.spawned({});
+    session.updating(1, kWholeUpdate);
+    session.ownInput(press());
+    session.updateEnded();
+    session.afterStep({1, 0, 0, 0});
+
+    ClickTrack track;
+    track.clicks.push_back({press()});
+    REQUIRE(session.start(track, {}, Scope::Every, {}, Timing::InSteps) == Refusal::None);
+    CHECK(session.recording().inputs.at(0) == Input{press(), 0});
 }
 
 TEST_CASE("an input inside a step cannot be replayed where inputs land on steps") {

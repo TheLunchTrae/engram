@@ -223,6 +223,7 @@ class $modify(LabStepPlayer, PlayerObject) {
         // inside the update clears what the lab keeps of the step.
         const bool first = updatesInParts(this, second, dual, press, release);
         const bool both = dual && updatesInParts(second, this, dual, press, release);
+        lab->splitting(first, both);
         split.firstFrom = this->getPosition();
         split.secondFrom = second->getPosition();
         split.first = first;

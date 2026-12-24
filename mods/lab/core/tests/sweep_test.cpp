@@ -124,11 +124,11 @@ TEST_CASE("a replay that was not trusted marks the result and ends the window") 
     const Recording recording = recordingOf({{press(), 20}}, 60);
     Sweep sweep(recording, {{0}}, 12, 300);
     while (const auto shifts = sweep.next(recording)) {
-        const std::vector<double> xs = {20.0 + (*shifts)[0]};
+        const std::vector<Landing> landings = {{20.0 + (*shifts)[0]}};
         if ((*shifts)[0] == 2) {
             sweep.report(RunOutcome::Untrusted, {});
         } else {
-            sweep.report(std::abs((*shifts)[0]) <= 3 ? RunOutcome::Passed : RunOutcome::Died, xs);
+            sweep.report(std::abs((*shifts)[0]) <= 3 ? RunOutcome::Passed : RunOutcome::Died, landings);
         }
     }
 
@@ -446,16 +446,68 @@ TEST_CASE("a sweep that stops at its replay limit among the eighths keeps whole 
     CHECK(result.clicks[0].best == 0);
 }
 
+TEST_CASE("the replay limit holds for the middle of the window too") {
+    const Recording recording = pressInsideStep();
+    const auto passes = [](const Shifts& shifts) { return shifts[0] >= -13 && shifts[0] <= 21; };
+
+    // The whole steps and both ends take eleven replays, and the middle is
+    // the twelfth.
+    Sweep limited(recording, {{0}}, 12, 11);
+    runSweep(limited, recording, passes);
+    CHECK(limited.runs() == 11);
+    CHECK_FALSE(limited.result().complete);
+    CHECK(limited.result().clicks[0].best == 0);
+
+    Sweep whole(recording, {{0}}, 12, 12);
+    runSweep(whole, recording, passes);
+    CHECK(whole.runs() == 12);
+    CHECK(whole.result().complete);
+    CHECK(whole.result().clicks[0].best == 4);
+}
+
+TEST_CASE("a window that ends where the click was buffered stays in whole steps") {
+    const Recording recording = pressInsideStep();
+    // The click passes up to the end of the step after its own. `buffered`
+    // says whether the player buffers clicks in that step: every click in
+    // it then lands where the step began.
+    const auto windowWith = [&](bool buffered) {
+        Sweep sweep(recording, {{0}}, 12, 300);
+        while (const auto shifts = sweep.next(recording)) {
+            const int shift = (*shifts)[0];
+            const double at = 20.25 + shift / 8.0;
+            const bool inLast = at >= 21 && at < 22;
+            const std::vector<Landing> landings = {{buffered && inLast ? 21.0 : at, buffered && inLast}};
+            sweep.report(shift >= -13 && at < 22 ? RunOutcome::Passed : RunOutcome::Died, landings);
+        }
+        return sweep.result();
+    };
+
+    const SweepResult placed = windowWith(false);
+    CHECK(placed.clicks[0].fine);
+    CHECK(placed.clicks[0].low == -13);
+    CHECK(placed.clicks[0].high == 13);
+    CHECK(toTimings(recording, placed, 0).at(0).grain == 0.125);
+
+    // The last x the click passed at is the step's start, and the room goes
+    // on to the step's end: a whole step, as for a click between steps.
+    const SweepResult buffered = windowWith(true);
+    CHECK_FALSE(buffered.clicks[0].fine);
+    CHECK(buffered.clicks[0].low == -8);
+    CHECK(buffered.clicks[0].high == 8);
+    CHECK(buffered.clicks[0].highX == 21.0);
+    CHECK(toTimings(recording, buffered, 0).at(0).grain == 1.0);
+}
+
 TEST_CASE("a replay among the eighths that was not trusted leaves the window in whole steps") {
     const Recording recording = pressInsideStep();
     Sweep sweep(recording, {{0}}, 12, 300);
     while (const auto shifts = sweep.next(recording)) {
         const int shift = (*shifts)[0];
-        const std::vector<double> xs = {20.25 + shift / 8.0};
+        const std::vector<Landing> landings = {{20.25 + shift / 8.0}};
         if (shift == -12) {
             sweep.report(RunOutcome::Untrusted, {});
         } else {
-            sweep.report(shift >= -13 && shift <= 21 ? RunOutcome::Passed : RunOutcome::Died, xs);
+            sweep.report(shift >= -13 && shift <= 21 ? RunOutcome::Passed : RunOutcome::Died, landings);
         }
     }
 

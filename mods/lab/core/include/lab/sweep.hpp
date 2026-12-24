@@ -40,6 +40,15 @@ enum class Scope {
 // neighbouring clicks with the most deaths.
 std::vector<Target> planTargets(const Recording& recording, const ClickAnalysis& analysis, Scope scope);
 
+// Where one of a sweep's clicks was in a run that passed.
+struct Landing {
+    double x = 0;   // as Engram measures clicks
+    // The click's player buffered it: the click went in before one whole
+    // update, so x is where the step began, wherever inside the step the
+    // click was.
+    bool buffered = false;
+};
+
 enum class RunOutcome {
     Passed,     // alive at the recording's end
     Died,
@@ -64,7 +73,9 @@ struct ClickWindow {
     bool lowOpen = false;
     bool highOpen = false;
     // The window's marked ends are known to a unit that is finer than a
-    // step. Otherwise they are known to a whole step.
+    // step. Otherwise they are known to a whole step: an end was not found
+    // to a unit, or the click was buffered there, and then x says no more
+    // than the step.
     bool fine = false;
     // Where the click was, as Engram measures clicks, at the three shifts.
     double x = 0;
@@ -112,8 +123,8 @@ public:
     // when the sweep is over.
     std::optional<Shifts> next(const Recording& recording);
     // What the run with the shifts `next` gave did. For a run that passed,
-    // `xs` holds where each of the sweep's clicks was.
-    void report(RunOutcome outcome, std::span<const double> xs);
+    // `landings` holds where each of the sweep's clicks was.
+    void report(RunOutcome outcome, std::span<const Landing> landings);
 
     // The shifts with the largest margin, and each click's window through
     // them. Of several with the same margin, the one that moves the clicks
@@ -129,7 +140,7 @@ private:
         std::size_t click = 0;
         int pass = 0;       // the furthest shift known to pass, in units
         int fail = 0;       // the nearest one known not to
-        double x = 0;       // where the click was at `pass`
+        Landing at;         // where the click was at `pass`
         bool given = false; // a run in between was not trusted
     };
 
@@ -154,7 +165,8 @@ private:
 
     // Sets of shifts in whole steps.
     std::vector<Cell> m_cells;
-    std::vector<std::array<double, kMaxSweepClicks>> m_xs;
+    // Where the clicks were at each set that passed.
+    std::vector<std::array<Landing, kMaxSweepClicks>> m_landings;
     std::deque<Shifts> m_queue;
 
     Stage m_stage = Stage::Steps;

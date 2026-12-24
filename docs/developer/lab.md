@@ -42,7 +42,7 @@ Every hook calls the original with the arguments it received and returns what th
 | `PlayerObject::update`, after Click Between Frames' hook | around the original | On the level's players: tells the session of each part a player is updated by. During a replay, updates the players in parts around the replay's inputs for this step. |
 | `PlayerObject::updateRotation`, `PlayerObject::updateShipRotation`, and the game's function at `0x84c80` | around the original | In a step that the lab split: what Click Between Frames does in a step that it split. |
 
-The hooks on `PlayerObject` and the one at `0x84c80` are for Click Between Frames. Geode does not turn them on with the mod: the lab turns them on when Click Between Frames is loaded, at once or when Geode loads it later. Without Click Between Frames they stay off, and the one at `0x84c80` is not made.
+The hooks on `PlayerObject` and the one at `0x84c80` are for Click Between Frames. Geode does not turn them on with the mod: the lab turns them on when Click Between Frames is loaded, at once or when Geode loads it later. While Click Between Frames is not loaded they stay off, and where it is not installed the one at `0x84c80` is not made.
 
 While the lab is disarmed, each hook on `GJBaseGameLayer` compares one pointer and one flag and goes on, and each hook on `PlayerObject` a few more. While it is armed, a step reads four positions and appends to a buffer that was reserved when the lab was armed.
 
@@ -72,13 +72,13 @@ A player that would buffer the input, such as a cube in the air, is not updated 
 
 Every input has a **place**: between two steps, or inside a step. The lab's first hook on `PlayerObject::update` runs before Click Between Frames' and brackets the game's own update of the first player. An input that `handleButton` receives inside that bracket is inside the step. The lab's second hook runs after Click Between Frames' and sees each part that a player is updated by, so for each input inside a step the lab has the part before it, and for the step's last input the part after it.
 
-A part is a `float` that Click Between Frames works out as the step's update times a factor. The lab keeps each part as its **share** of the update, in double precision: the part divided by the whole. The whole times the share, rounded to `float`, is the same part to the last bit, which a core test proves over many values. An input that a player buffered has no parts, so where inside its step it landed is not known. The lab takes it as at the step's start.
+A part is a `float` that Click Between Frames works out as the step's update times a factor. The lab keeps each part as its **share** of the update, in double precision: the part divided by the whole. The whole times the share, rounded to `float`, is the same part to the last bit, which a core test proves over many values. An input that a player buffered has no parts, so where inside its step it landed is not known. The lab takes it as at the step's start, and a sweep moves it by whole steps only.
 
 The recording also keeps how many steps were complete at the attempt's first update of the players, because no input can be inside a step before that update.
 
 ### How it is replayed
 
-A replay's inputs do not pass through the game's queue, so Click Between Frames has nothing to apply during a replay and every hook of it passes its call on. When the game's update of the first player arrives whole at the lab's second hook, and the replay has inputs for inside this step, the hook updates the players itself in the recording's parts and applies each input between two parts. An update that arrives in parts is one that Click Between Frames is splitting for an input the player has just made. The lab leaves that one alone, and the player's input ends the replay as it does anywhere else. The two therefore never split the same step, with one exception that cannot be seen from the lab: a first part of Click Between Frames' that equals the whole update to the last bit, which takes an input in about the last thirty-millionth of a step. The player's input ends that replay all the same.
+A replay's inputs do not pass through the game's queue, so Click Between Frames has nothing to apply during a replay and every hook of it passes its call on. When the game's update of the first player arrives whole at the lab's second hook, and the replay has inputs for inside this step, the hook updates the players itself in the recording's parts and applies each input between two parts. It tells the session which players it moves in parts, so that the session knows which of the replay's clicks were buffered. An update that arrives in parts is one that Click Between Frames is splitting for an input the player has just made. The lab leaves that one alone, and the player's input ends the replay as it does anywhere else. The two therefore never split the same step, with one exception that cannot be seen from the lab: a first part of Click Between Frames' that equals the whole update to the last bit, which takes an input in about the last thirty-millionth of a step. The player's input ends that replay all the same.
 
 The split in `mods/lab/src/hooks/PlayerObject.cpp` is derived from Click Between Frames' source under its MIT license, and does what Click Between Frames does in a step with inputs, in the same order:
 
@@ -123,7 +123,9 @@ While armed, the lab records every attempt from its respawn: each input of the p
 - a button was already down when the run began, because a replay starts with every button up;
 - Engram's click track is not the run's inputs, which is the case on a level that is not tracked;
 - Engram flags no click that the run contains, for **Sweep flagged clicks**;
-- a setting is on that the lab cannot repeat a run with: the game's **Click Between Steps**, or Click Between Frames' **Enable Physics Bypass**. The lab does not arm with either on.
+- a setting is on that the lab cannot repeat a run with: the game's **Click Between Steps**, or Click Between Frames' **Enable Physics Bypass**. The lab does not arm with either on;
+- Click Between Frames applies inputs inside steps and one of the lab's hooks for it could not be turned on. The lab does not arm then either, and Geode's log says which hook;
+- an input of the run is inside a step, and inputs land between steps by now, because **Click on Steps** or **Disable CBF** was turned on after the run.
 
 ## Verification
 
@@ -161,7 +163,9 @@ In a recording with inputs inside steps, a shift is counted in **units** of an e
 1. **Ends.** At each end of the click's window that a death marks, the lab halves the step between the last shift that passed and the first that died, three replays for an end. A shift that is no run takes no replay. The other clicks of a chain stand at their recommended shifts.
 2. **Middle.** A sweep of one click then recommends the middle of the window it found, and replays it once when it is not a whole step. When that replay does not pass, the recommendation stays on its whole step.
 
-A window whose ends were found this way is **fine**: it is known to an eighth of a step, and the panel shows it in milliseconds to a tenth. An end that reaches the radius or the edge of the recording stays on its whole step, and so does every end of a click that was recorded between steps, which the lab moves by whole steps only. When a replay of these stages is not trusted or the replay limit ends them, the window stays in whole steps and the result says so as it does for any sweep.
+A window whose ends were found this way is **fine**: it is known to an eighth of a step, and the panel shows it in milliseconds to a tenth. An end that reaches the radius or the edge of the recording stays on its whole step. So does every end of a click that was recorded between steps or that its player buffered, which the lab moves by whole steps only. When a replay of these stages is not trusted or the replay limit ends them, the window stays in whole steps and the result says so as it does for any sweep.
+
+A click can also be buffered where a replay moves it to. Its player then gets it before one whole update, so every place inside that step does the same, and Engram logs the click at the x where the step began. When the last shift that passes at an end of a window is such a click, the x of that end says no more than its step, and the window stays in whole steps: its grain is 1, as for a click between steps.
 
 One click with both ends marked takes up to seven replays more than its whole steps, and each click of a chain up to six.
 

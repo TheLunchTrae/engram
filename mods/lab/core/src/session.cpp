@@ -25,6 +25,7 @@ void Session::arm() {
     m_liveInputs.reserve(kMaxInputs);
     m_liveFrames.reserve(static_cast<std::size_t>(kMaxSteps) + 1);
     m_order.reserve(kMaxInputs);
+    m_buffered.reserve(kMaxInputs);
     m_state = State::Armed;
     m_notice = Notice::None;
     // The attempt in progress was not watched from its respawn.
@@ -154,6 +155,8 @@ void Session::beginRun() {
 
     m_next = 0;
     m_nextInStep = 0;
+    m_handed = 0;
+    m_buffered.assign(m_recording.inputs.size(), 0);
     m_order.clear();
     m_step = 0;
     m_updated = false;
@@ -184,7 +187,6 @@ std::span<const Planned> Session::due(int step) {
 void Session::updateBegan(float whole) {
     m_inUpdate = true;
     m_whole = whole;
-    m_parted = false;
     m_part1 = 0;
     m_part2 = 0;
     m_seen1 = false;
@@ -199,16 +201,24 @@ void Session::updateBegan(float whole) {
 
 std::span<const Planned> Session::updating(int player, float by) {
     if (!m_inUpdate) return {};
-    const bool whole = !m_parted && by == m_whole;
-    m_parted = true;
     (player == 1 ? m_part1 : m_part2) += by;
     (player == 1 ? m_seen1 : m_seen2) = true;
-    if (!m_running || player != 1 || !whole) return {};
+    // The first player's update arrives whole unless Click Between Frames is
+    // splitting it, and then the lab does not split it as well.
+    if (!m_running || player != 1 || by != m_whole) return {};
 
     const std::vector<Planned>& inputs = m_schedule.inStep;
-    const std::size_t from = m_nextInStep;
+    m_handed = m_nextInStep;
     while (m_nextInStep < inputs.size() && inputs[m_nextInStep].step == m_step) this->applied(inputs[m_nextInStep++]);
-    return {inputs.data() + from, m_nextInStep - from};
+    return {inputs.data() + m_handed, m_nextInStep - m_handed};
+}
+
+void Session::splitting(bool first, bool second) {
+    if (!m_running) return;
+    for (std::size_t i = m_handed; i < m_nextInStep; ++i) {
+        const Planned& input = m_schedule.inStep[i];
+        m_buffered[static_cast<std::size_t>(input.source)] = !(input.kind.player == 1 ? first : second);
+    }
 }
 
 void Session::updateEnded() {
@@ -217,9 +227,7 @@ void Session::updateEnded() {
     if (m_state != State::Armed || !m_live || m_updateInputs == 0) return;
     // The update's last input is the run's last so far.
     Input& last = m_liveInputs.back();
-    if (last.split && (m_reference == 1 ? m_seen1 : m_seen2)) {
-        last.after = shareOf(m_reference == 1 ? m_part1 : m_part2, m_whole);
-    }
+    if (last.split) last.after = shareOf(m_reference == 1 ? m_part1 : m_part2, m_whole);
 }
 
 std::span<const Planned> Session::beforeStep() {
@@ -429,12 +437,14 @@ void Session::runTrack(const ClickTrack* track) {
         m_sweep->report(RunOutcome::Untrusted, {});
         return;
     }
-    std::array<double, kMaxSweepClicks> xs{};
+    std::array<Landing, kMaxSweepClicks> landings{};
     for (std::size_t i = 0; i < clicks.size(); ++i) {
         const auto at = std::find(m_order.begin(), m_order.end(), clicks[i]) - m_order.begin();
-        xs[i] = track->clicks[static_cast<std::size_t>(at)].x;
+        landings[i] = {
+            track->clicks[static_cast<std::size_t>(at)].x, m_buffered[static_cast<std::size_t>(clicks[i])] != 0
+        };
     }
-    m_sweep->report(RunOutcome::Passed, std::span<const double>(xs.data(), clicks.size()));
+    m_sweep->report(RunOutcome::Passed, std::span<const Landing>(landings.data(), clicks.size()));
 }
 
 bool Session::takeMark() {

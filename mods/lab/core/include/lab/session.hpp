@@ -127,6 +127,11 @@ public:
     // its `after` share. An update that arrives in parts is being split for
     // an input of the player's, and the lab leaves it alone.
     std::span<const Planned> updating(int player, float by);
+    // Which players the caller moves in parts around the inputs `updating`
+    // just returned. A player that buffers inputs gets them before one
+    // whole update, and where inside the step such an input is makes no
+    // difference to that player.
+    void splitting(bool first, bool second);
 
     // A player died.
     void died();
@@ -203,8 +208,6 @@ private:
     // The update of the players in progress.
     bool m_inUpdate = false;
     float m_whole = 0;
-    // A player has been moved in it.
-    bool m_parted = false;
     // What each player was moved by since the update's last input, or since
     // it began.
     float m_part1 = 0;
@@ -234,6 +237,11 @@ private:
     Schedule m_schedule;
     std::size_t m_next = 0;         // into the schedule's inputs on steps
     std::size_t m_nextInStep = 0;   // into its inputs inside steps
+    // The first of the inputs inside a step that were last handed out.
+    std::size_t m_handed = 0;
+    // For each input of the recording, whether its player buffered it in
+    // this replay.
+    std::vector<std::uint8_t> m_buffered;
     // The recording's inputs in the order the replay has applied them.
     std::vector<int> m_order;
     int m_step = 0;

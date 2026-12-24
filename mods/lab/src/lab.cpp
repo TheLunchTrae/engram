@@ -370,20 +370,27 @@ void Lab::updateEnded() {
 
 std::span<const Planned> Lab::updating(int player, float dt) {
     if (!m_session.armed()) return {};
+    if (m_session.replaying()) {
+        // An input may be applied inside this update, so the mode is checked
+        // here as it is on every step.
+        if (!this->inPractice()) {
+            this->disarm();
+            return {};
+        }
+        // Where the game updates the players before a step's commands, the
+        // attempt's first update comes before the step that marks it. The
+        // attempt is marked before the session counts an input as applied.
+        if (!this->mark()) return {};
+    }
     const std::span<const Planned> inputs = m_session.updating(player, dt);
     if (inputs.empty()) return {};
-    // Inputs are about to be applied, so the mode is checked here as it is
-    // on every step.
-    if (!this->inPractice()) {
-        this->disarm();
-        return {};
-    }
-    // Where the game updates the players before a step's commands, an input
-    // inside the first update comes before the step that marks the attempt.
-    if (!this->mark()) return {};
     m_stepInputs.assign(inputs.begin(), inputs.end());
     m_stepSpawn = m_spawns;
     return m_stepInputs;
+}
+
+void Lab::splitting(bool first, bool second) {
+    m_session.splitting(first, second);
 }
 
 void Lab::applyInStep(const Planned& input) {

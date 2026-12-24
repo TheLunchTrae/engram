@@ -156,7 +156,8 @@ bool plan(
         while (to < out.inStep.size() && out.inStep[to].step == out.inStep[from].step) ++to;
 
         const int step = out.inStep[from].step;
-        bool recorded = std::find(changed.begin(), changed.begin() + changes, step) == changed.begin() + changes;
+        const std::span<const int> touched(changed.data(), changes);
+        bool recorded = std::find(touched.begin(), touched.end(), step) == touched.end();
         for (std::size_t i = from; recorded && i < to; ++i) {
             recorded = recording.inputs[static_cast<std::size_t>(out.inStep[i].source)].split;
         }

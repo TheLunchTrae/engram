@@ -97,9 +97,11 @@ struct Recording {
 
     int steps() const { return static_cast<int>(frames.size()) - 1; }
     int unitsInStep() const { return timing == Timing::InSteps ? kUnitsInStep : 1; }
-    // Whether the lab moves this input by units finer than a step.
+    // Whether the lab moves this input by units finer than a step: one whose
+    // place inside its step is known.
     bool fine(int input) const {
-        return timing == Timing::InSteps && inputs[static_cast<std::size_t>(input)].place == Place::InStep;
+        const Input& at = inputs[static_cast<std::size_t>(input)];
+        return timing == Timing::InSteps && at.place == Place::InStep && at.split;
     }
 };
 

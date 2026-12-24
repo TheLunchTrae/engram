@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <functional>
+#include <limits>
 #include <span>
 #include <utility>
 #include <vector>
@@ -57,12 +58,14 @@ inline Recording recordingOf(std::vector<Input> inputs, int steps) {
 // its shift.
 inline void runSweep(Sweep& sweep, const Recording& recording, const std::function<bool(const Shifts&)>& passes) {
     while (const auto shifts = sweep.next(recording)) {
-        std::vector<double> xs;
+        std::vector<Landing> landings;
         for (std::size_t i = 0; i < sweep.target().clicks.size(); ++i) {
             const auto input = static_cast<std::size_t>(sweep.target().clicks[i]);
-            xs.push_back(recording.clicks[input].x + static_cast<double>((*shifts)[i]) / recording.unitsInStep());
+            landings.push_back(
+                {recording.clicks[input].x + static_cast<double>((*shifts)[i]) / recording.unitsInStep()}
+            );
         }
-        sweep.report(passes(*shifts) ? RunOutcome::Passed : RunOutcome::Died, xs);
+        sweep.report(passes(*shifts) ? RunOutcome::Passed : RunOutcome::Died, landings);
     }
 }
 
@@ -106,8 +109,13 @@ struct Bench {
     // it.
     bool updateFirst = false;
     // The player buffers inputs: Click Between Frames applies an input
-    // inside a step before one whole update instead of splitting it.
+    // inside a step before one whole update instead of splitting it. Always,
+    // or from this x on.
     bool buffering = false;
+    int bufferingFrom = std::numeric_limits<int>::max();
+    // Dual mode in which the first player buffers and only the second is
+    // moved in parts. The second is then the player this level moves.
+    bool secondInParts = false;
     // The game leaves out the player's update in this step of a replay.
     int stallAt = -1;
 
@@ -213,6 +221,32 @@ struct Bench {
         y = down ? y + by / kWholeUpdate : std::max(0.0f, y - by / kWholeUpdate);
     }
 
+    bool buffers() const { return buffering || x >= bufferingFrom; }
+
+    // What the lab's hook does with an update of the first player by `by`
+    // that reaches it: it moves the players in parts around the replay's
+    // inputs for this update, or gives a player that buffers them the
+    // inputs first.
+    void arrive(float by) {
+        const std::span<const Planned> mine = session.updating(1, by);
+        if (mine.empty()) {
+            this->move(by);
+            return;
+        }
+        const bool inParts = !this->buffers();
+        session.splitting(inParts && !secondInParts, inParts && secondInParts);
+        if (!inParts) {
+            for (const Planned& input : mine) this->inject(input.kind);
+            this->move(by);
+            return;
+        }
+        for (const Planned& input : mine) {
+            this->move(partOf(by, input.before));
+            this->inject(input.kind);
+        }
+        this->move(partOf(by, mine.back().after));
+    }
+
     // The game's update of the player in one step, with the inputs the
     // player makes inside it. It does what the game, Click Between Frames
     // and the lab's hooks around the update do between them.
@@ -220,33 +254,34 @@ struct Bench {
         if (session.takeMark()) marked = true;
         session.updateBegan(kWholeUpdate);
         passed = 0;
-        if (!own.empty() && !buffering) {
-            // Click Between Frames splits the update around the inputs.
+        if (own.empty() || this->buffers()) {
+            // The update arrives whole, after the inputs of a player that
+            // buffers them.
+            for (const Input& input : own) this->own(input.kind);
+            this->arrive(kWholeUpdate);
+        } else if (secondInParts) {
+            // Click Between Frames moves the second player in parts around
+            // the inputs, and the first by the whole update before the
+            // second's last part.
             const auto part = [&](double share) {
                 const float by = partOf(kWholeUpdate, share);
-                session.updating(1, by);
+                session.updating(2, by);
                 this->move(by);
             };
             for (const Input& input : own) {
                 part(input.before);
                 this->own(input.kind);
             }
+            session.updating(1, kWholeUpdate);
             part(own.back().after);
         } else {
-            for (const Input& input : own) this->own(input.kind);
-            // The update arrives whole, and the lab splits it for a replay's
-            // inputs unless the player buffers them.
-            const std::span<const Planned> mine = session.updating(1, kWholeUpdate);
-            if (mine.empty() || buffering) {
-                for (const Planned& input : mine) this->inject(input.kind);
-                this->move(kWholeUpdate);
-            } else {
-                for (const Planned& input : mine) {
-                    this->move(partOf(kWholeUpdate, input.before));
-                    this->inject(input.kind);
-                }
-                this->move(partOf(kWholeUpdate, mine.back().after));
+            // Click Between Frames splits the update around the inputs, and
+            // each part reaches the lab's hook.
+            for (const Input& input : own) {
+                this->arrive(partOf(kWholeUpdate, input.before));
+                this->own(input.kind);
             }
+            this->arrive(partOf(kWholeUpdate, own.back().after));
         }
         session.updateEnded();
         passed = 0;

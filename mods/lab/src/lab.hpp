@@ -121,6 +121,8 @@ public:
     // Between Frames. Returns the inputs of a replay to apply inside this
     // update, which the caller then splits around them.
     std::span<const Planned> updating(int player, float dt);
+    // Which players the caller moves in parts around those inputs.
+    void splitting(bool first, bool second);
     // Applies one of those inputs, unless the replay it belongs to is over.
     void applyInStep(const Planned& input);
 

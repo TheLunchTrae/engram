@@ -333,6 +333,21 @@ TEST_CASE("an input between steps moves by whole steps in a recording with input
     CHECK_FALSE(planned(recording, 1, -28, schedule));
 }
 
+TEST_CASE("a step that an input leaves is split around the inputs that stay") {
+    const Recording recording = insideSteps({inside(press(), 4, 0.25, 0), inside(release(), 4, 0.5, 0.25)}, 10);
+    Schedule schedule;
+
+    // The release moves a whole step later, and the press has its step to
+    // itself: what followed the release there now follows the press.
+    REQUIRE(planned(recording, 1, 8, schedule));
+    REQUIRE(schedule.inStep.size() == 2);
+    CHECK(placesOf(schedule.inStep) == Places{{0, 4}, {1, 5}});
+    CHECK(schedule.inStep[0].before == 0.25);
+    CHECK(schedule.inStep[0].after == 0.75);
+    CHECK(schedule.inStep[1].before == 0.75);
+    CHECK(schedule.inStep[1].after == 0.25);
+}
+
 TEST_CASE("an input that was buffered counts as at its step's start") {
     // The update was not split around it, so where it landed is not known.
     Input buffered{press(), 5, Place::InStep};

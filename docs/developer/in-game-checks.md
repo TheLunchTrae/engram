@@ -174,7 +174,7 @@ Verification is the instrument. It compares where both players are after every s
 - **Wave**: the same with a run through a wave part with ten or more presses and releases.
 - **Dual**: the same with a run through a dual part, cube and ship, with clicks while both players are on screen.
 - **Other game modes**: the same in ball, UFO, robot, spider and swing, one run each, and a run with a click on an orb and one on a dash orb.
-- **A buffered click**: the same with a cube run in which you press in the air before a landing and keep holding, so that the jump is buffered.
+- **A buffered click**: the same with a cube run in which you press in the air before a landing and keep holding, so that the jump is buffered. The run repeats, and that click's window is a whole number of steps wide, a multiple of 4.2 ms.
 - **Slopes and moving platforms**: the same with clicks made while the cube is on a slope, and on a platform that a move trigger moves.
 - **Frame rates**: record at 60 FPS and sweep at 60, then do the same at 144, at 240 and at 360 or the highest your monitor has. Then record at one frame rate, change it in the pause menu before you start the sweep, and sweep at another. Each run repeats: a replay does not depend on the frame rate.
 - **Speed and time warp**: the same with a run through a speed portal, and through a time warp trigger.
