@@ -52,13 +52,13 @@ When one download of a set fails, nothing of the set is installed. The row says 
 | GitHub has no record of this build. | The installer installs a beta only when GitHub has a record of its build. Select **Check again**, and [report it](#report-a-problem) if it stays. |
 | Part of the set is in place. Restart the game to see what is installed. | An install failed, and the installer could not put everything back as it was. Restart the game, open the installer, and install what it offers. |
 
-A notification that says "Nothing was installed. Look at the list and try again." means that what is installed or published changed between your looking and your selecting. The list is up to date: select the button again.
+A notification that says "Nothing was installed. Look at the list and try again." means that what is installed or published changed between your looking and your selecting, or that a check was still running. Select the button again once the list has settled.
 
 ### My tracked levels are gone after going back a version
 
 An earlier version of Engram that cannot read the newer file of tracked levels sets it aside as `levels.json.corrupt` in Engram's [data folder](../engram/history.md#where-your-data-is) and starts with no level tracked. Your attempts and clicks are still there. Turn tracking on again for each level.
 
-Updating Engram again does not bring the earlier choices back by itself. To get them back, update Engram, close the game, and rename `levels.json.corrupt` to `levels.json` in the data folder, in place of the file that is there.
+Updating Engram again does not bring the earlier choices back by itself. To get them back, update Engram, close the game, and rename `levels.json.corrupt` to `levels.json` in the data folder, in place of the file that is there. If the folder has more than one such file, as in `levels.json.corrupt.2`, take the newest.
 
 ## Buttons and the panel
 

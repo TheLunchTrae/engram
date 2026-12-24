@@ -41,7 +41,7 @@ A **step** is the game's own time unit: 240 to the second at normal speed, a lit
 1. **It records your run.** While the lab is armed, it notes every press and release of each attempt with the step it landed on, and where the players were after every step.
 2. **It checks that the run repeats.** Before it changes anything, the lab replays the run unchanged. The replay must put the players in exactly the same place after every step, twice in a row. If it does not, the lab stops and sweeps nothing: on a level that does not repeat, a replay that dies says nothing about the click.
 3. **It moves one click.** The lab replays the run with the click one step earlier, then one step later, then two, and so on outwards. A replay passes when the players are alive at the end of the recorded run.
-4. **It stops where the click stops working.** On each side, the window ends at the last timing that passes before one that dies, or at the last timing the click can be moved to: a press cannot move past its own release, a release cannot move before its press, and neither can leave the recorded run. The lab looks 12 steps each way for one click. A window that reaches that far is shown as "or more".
+4. **It stops where the click stops working.** On each side, the window ends at the last timing that passes before one that dies, or at the last timing the click can be moved to: a click cannot pass the click before or after it on the same button, and cannot leave the recorded run. The lab looks 12 steps each way for one click. A window that reaches that far is shown as "or more".
 5. **It recommends the middle.** The timing with the most room on both sides is the one to aim for.
 
 The clicks of a [chain](../engram/killer-clicks.md#chains) depend on each other, so the lab moves them together, 4 steps each way. It reports the timings that leave every click of the chain the most room at once. A chain of more than three clicks is swept as its three neighbouring clicks with the most deaths.
@@ -56,7 +56,7 @@ A recorded run can be up to a minute long. The lab keeps no run that is longer.
 
 ## When the lab refuses or stops
 
-When the lab does not arm, it names the setting to change: see [Before you arm it](index.md#before-you-arm-it).
+When the lab does not arm, it names the setting to change: see [Before you arm it](index.md#before-you-arm-it). The lab checks the same things again when a sweep starts, so a sweep can be refused with those messages too.
 
 When a sweep does not start, or stops, the lab's panel says why. A sweep uses up the recorded run, also when it stops, so each new sweep starts with a new recording: respawn and play the part again. These are the messages about a sweep and what to do about each:
 
@@ -66,7 +66,7 @@ When a sweep does not start, or stops, the lab's panel says why. A sweep uses up
 | The recorded run has no input to move | Record a run with at least one click in it. |
 | A button was already down when the run began | Respawn with every button up and record again. |
 | An input of this run landed inside a step | A setting of Click Between Frames changed after the recording. Respawn and record again. |
-| Engram's click log does not match the recorded run | Turn tracking on for the level in Engram. |
+| Engram's click log does not match the recorded run | Turn tracking on for the level in Engram, then respawn and record again. |
 | Engram flags no click in the recorded run | Select **Sweep every click**, or record a run through a section with killer clicks. |
 | The run did not replay the same way twice | The level has something random in it, or an option or a mod changes physics or when inputs are applied. The lab measures nothing on a run it cannot repeat. |
 | A replay did not respawn where the recording began | A checkpoint changed during the sweep. Keep the same checkpoint while the lab plays, and turn off automatic checkpoints. |
