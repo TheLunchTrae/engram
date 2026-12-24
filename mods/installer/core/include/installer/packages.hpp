@@ -89,7 +89,8 @@ std::optional<std::vector<Package>> parseBetas(std::string_view json, std::span<
 std::optional<std::string> buildRecordUrl(const Package& package);
 
 // Why `json`, GitHub's answer to "list attestations", is no build record, or
-// nothing when it lists an attestation.
+// nothing when it lists an attestation. The answer is an object whose
+// `attestations` is a list of objects, under both versions of GitHub's API.
 std::optional<std::string> buildRecordProblem(std::string_view json);
 
 // Why a download is not `package`, or nothing when it has the published size

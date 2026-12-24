@@ -259,12 +259,11 @@ std::optional<std::string> buildRecordUrl(const Package& package) {
 
 std::optional<std::string> buildRecordProblem(std::string_view json) {
     const Json root = Json::parse(json, nullptr, false);
-    const auto attestations = root.is_object() ? root.find("attestations") : root.end();
-    if (attestations == root.end() || !attestations->is_array()) return "GitHub's answer could not be read.";
-    const bool recorded = std::any_of(attestations->begin(), attestations->end(), [](const Json& attestation) {
-        return attestation.is_object();
-    });
-    if (!recorded) return "GitHub has no record of this build.";
+    const auto attestations = root.find("attestations");
+    const bool readable = attestations != root.end() && attestations->is_array()
+        && std::all_of(attestations->begin(), attestations->end(), [](const Json& item) { return item.is_object(); });
+    if (!readable) return "GitHub's answer could not be read.";
+    if (attestations->empty()) return "GitHub has no record of this build.";
     return std::nullopt;
 }
 

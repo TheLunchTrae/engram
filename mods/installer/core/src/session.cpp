@@ -280,28 +280,44 @@ std::optional<Session::Download> Session::startNext() {
     const Package& package = m_set->changes[m_downloaded].package;
     m_entries[package.mod].activity = Activity::Downloading;
     m_downloading = package.mod;
+    m_buildRecord = false;
     ++m_revision;
     return Download{package.mod, package};
 }
 
+void Session::finishBuildRecord(std::optional<std::string> error) {
+    if (!m_set || !m_downloading) return;
+    if (m_withdrawn) {
+        this->failWithdrawn();
+        return;
+    }
+    if (error) {
+        this->failDownload(*error);
+        return;
+    }
+    m_buildRecord = true;
+}
+
 void Session::finishDownload(std::optional<std::string> error, std::vector<Need> needs) {
     if (!m_set || !m_downloading) return;
-    const std::size_t mod = *m_downloading;
-    const Version version = m_set->changes[m_downloaded].package.version;
-    m_downloading.reset();
+    const Package& package = m_set->changes[m_downloaded].package;
+    const std::size_t mod = package.mod;
 
     if (m_withdrawn) {
         this->failWithdrawn();
         return;
     }
+    // The record is the one thing that says where a beta was built, so no
+    // download stands in for it.
+    if (!error && buildRecordUrl(package) && !m_buildRecord) error = "GitHub has no record of this build.";
     // The package's own requirements are the ones Geode goes by, whatever
     // was published next to it.
-    if (!error) error = unmetNeed(m_mods, this->holdings(), *m_set, mod, version, needs);
+    if (!error) error = unmetNeed(m_mods, this->holdings(), *m_set, mod, package.version, needs);
     if (error) {
-        const std::string others = std::string(m_mods[mod].name) + " " + version.toString() + " could not be installed, so nothing was.";
-        this->failSet(mod, *error, others);
+        this->failDownload(*error);
         return;
     }
+    m_downloading.reset();
     m_downloadedNeeds[mod] = std::move(needs);
     m_entries[mod].activity = Activity::Ready;
     ++m_downloaded;
@@ -379,6 +395,13 @@ void Session::failWithdrawn() {
     const std::size_t mod = m_withdrawnMod.value_or(0);
     const std::string others = std::string(m_mods[mod].name) + " was uninstalled, so nothing was installed.";
     this->failSet(mod, "It was uninstalled while it downloaded.", others);
+}
+
+void Session::failDownload(const std::string& error) {
+    const Package& package = m_set->changes[m_downloaded].package;
+    const std::string others =
+        std::string(m_mods[package.mod].name) + " " + package.version.toString() + " could not be installed, so nothing was.";
+    this->failSet(package.mod, error, others);
 }
 
 void Session::failSet(std::optional<std::size_t> culprit, const std::string& error, const std::string& others) {

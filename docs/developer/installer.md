@@ -155,15 +155,19 @@ An attestation is public. It names the repository, the workflow, the commit, and
 
 | Answer | Meaning |
 | --- | --- |
-| Status 200, and an object whose `attestations` is a list with an item | GitHub has a build record, and the package is downloaded. |
-| Status 200 and an empty `attestations` list, or status 404 | GitHub has no record. |
+| A status from 200 to 299, and an object whose `attestations` is a list of objects with at least one | GitHub has a build record, and the package is downloaded. |
+| A status from 200 to 299 and an empty `attestations` list, or status 404 | GitHub has no record. |
 | Anything else | The request failed, or the answer is not in the form expected. |
 
-`buildRecordProblem` reads an answer with status 200, and `buildRecordErrorText` gives the reason for any other status. Without a record the set fails as it does when a download fails: nothing of it is installed, and the mod's row says why. A release has no build record to ask for, because GitHub itself reports its SHA-256.
+`buildRecordProblem` reads a successful answer, and `buildRecordErrorText` gives the reason for any other status. `Session::finishBuildRecord` takes the outcome. Without a record the set fails as it does when a download fails: nothing of it is installed, and the mod's row says why. A release has no build record to ask for, because GitHub itself reports its SHA-256.
 
-The installer reads whether GitHub lists an attestation, and nothing of the attestation itself. Each one comes with a signed bundle, or with the address of one on another host, that says which run, commit and branch made the file. Checking that signature takes Sigstore's certificates and its log, which the installer does not take on. [What the installer trusts](#what-the-installer-trusts) says what follows from that.
+The installer reads whether GitHub lists an attestation, and nothing of the attestation itself. Each one comes with the address of a signed bundle on another host, which says which run, commit and branch made the file. Checking that signature takes Sigstore's certificates and its log, which the installer does not take on. GitHub's description of the request says that an attestation gives meaningful security only when its signature and its signer are verified, and names its CLI for that. [What the installer trusts](#what-the-installer-trusts) says what the installer relies on instead, and what that leaves open.
 
-The answers are the ones GitHub gives a request without a sign-in from a GitHub Actions runner. For a file that a public repository attested, the status is 200 and the answer is `{"attestations": [...]}`, where each item has `bundle`, `bundle_url`, `initiator` and `repository_id`. For a file that repository did not attest, the status is 200 and the list is empty. This repository answers with status 404 and GitHub's `Not Found` object while it holds no attestation at all, so the installer takes both answers as no record. The address is the one in GitHub's REST reference for [attestations](https://docs.github.com/en/rest/repos/attestations#list-attestations). The permissions and inputs of `actions/attest` are the ones in its `README.md` and `action.yml` at the version the workflow pins.
+The answers are the ones GitHub gives a request without a sign-in from a GitHub Actions runner. For a file that a public repository attested, the status is 200 and the answer is `{"attestations": [...]}`, where each item has `bundle`, which is null, `bundle_url`, `initiator` and `repository_id`. For a file that repository did not attest, the status is 200 and the list is empty. This repository answers with status 404 and GitHub's `Not Found` object while it holds no attestation at all, so the installer takes both answers as no record. The address is the one in GitHub's REST reference for [attestations](https://docs.github.com/en/rest/repos/attestations#list-attestations), and the request and its answer are in GitHub's [description of its API](https://github.com/github/rest-api-description), which also says who may store an attestation: a user or token with permission to write to the repository.
+
+GitHub's API has two versions, `2022-11-28` and `2026-03-10`, and the installer names `2026-03-10` in its requests. GitHub answers a request without a sign-in in `2022-11-28` whichever of the two the request names, and marks the attestation request in that version as deprecated, with 10 March 2028 as the day it can stop answering it. The installer reads what both versions give: GitHub's description of the release list is the same in both, and in `2026-03-10` an item of the attestation list has no `bundle`, which the installer does not read.
+
+`actions/attest` takes its inputs as its `action.yml` at the pinned version describes them. Its `README.md` names a third permission, `artifact-metadata: write`, which the action uses only to record where a container image is stored (`src/attest.ts`), and the job does not give it.
 
 ### What the installer does with them
 
@@ -235,12 +239,13 @@ The beta site holds one set. An earlier beta cannot be gone back to: from a beta
 - **Disabled**: Geode reports the mod as disabled. Its updates are offered like any other, and installing one leaves it disabled.
 - **Check**: not run, running, done or failed. A failed check keeps what the check before it found.
 - **The running set**: one set at a time. Its packages are downloaded one after the other, and each mod of it is queued, downloading or downloaded. When one package fails, the set fails: every mod of it shows why, and the set can be asked for again as a whole. A new check forgets a failure once it finds other packages.
+- **Build record**: a beta of the running set counts as downloaded only after `finishBuildRecord` took GitHub's answer for that package. Without it, `finishDownload` fails the set, so no caller installs a beta that has no build record.
 - **Checks and sets do not overlap**: a check does not start while a set is running, and a set is not started while a check is running.
 - **Restart**: an installed set makes its mods count as installed at the new versions, with the requirements of the new packages, and marks them as waiting for a restart. Geode keeps reporting what it loaded when the game started, so for such a mod the session takes only whether it is disabled from what Geode reports.
 
 ## Installing a set
 
-A beta package is downloaded only once GitHub has answered with a [build record](#build-records) of it (`Installer::onBuildRecordRead`). A beta without one fails the set before its download starts.
+A beta package is downloaded only once GitHub has answered with a [build record](#build-records) of it (`Installer::onBuildRecordRead`). A beta without one fails the set before its download starts, and so does a set that was withdrawn by then.
 
 `Installer::stage` has a whole package in memory when it starts. Before it, the installer reads Geode's state again, and a withdrawn set ends there. Each package takes these steps in order as it arrives. A package that fails one is deleted, and the set fails with it:
 
@@ -297,7 +302,7 @@ The installer keeps these in its saved values, each a text. It writes them to di
 
 For a release, the installer trusts GitHub's answers over HTTPS, and the releases of this repository. The SHA-256 comes from GitHub's API and the package from GitHub's download servers, so it protects against a download that is damaged or replaced on the way. It does not protect against a release published by someone who controls the repository. A player who downloads a package from the releases page by hand trusts the same things.
 
-For a beta, the installer trusts the beta site over HTTPS for the list and the packages, and GitHub's answers over HTTPS for the [build record](#build-records). The list and the packages come from the same site, so the SHA-256 in the list catches a damaged or incomplete download and a package of another build, and does not catch a site that serves a list and a package made to match. The build record does: GitHub lists one only for a file that was attested in this repository, which takes permission to write to the repository. Someone who controls the site, the domain or its DNS, and not the repository, cannot make the installer install a file of their own.
+For a beta, the installer trusts the beta site over HTTPS for the list and the packages, and GitHub's answers over HTTPS for the [build record](#build-records). The list and the packages come from the same site, so the SHA-256 in the list catches a damaged or incomplete download and a package of another build, and does not catch a site that serves a list and a package made to match. The build record does. The installer relies on one rule of GitHub's: it stores an attestation for a repository only from someone with permission to write to that repository. Someone who controls the site, the domain or its DNS, and not the repository, therefore cannot make the installer install a file of their own.
 
 The build record leaves two things open:
 

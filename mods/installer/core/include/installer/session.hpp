@@ -204,9 +204,15 @@ public:
     // for. Nothing of the set is to be installed: finishDownload and
     // finishSet take that as the error.
     bool withdrawn() const { return m_withdrawn; }
+    // Ends the question to GitHub about the build record of the package that
+    // is downloading. With `error`, the whole set fails with that reason.
+    // Otherwise the package has its build record.
+    void finishBuildRecord(std::optional<std::string> error);
     // Ends the running download. With `error`, the whole set fails with that
-    // reason. Otherwise `needs` is what the downloaded package's own mod.json
-    // needs of the other mods, and the set fails when it does not meet them.
+    // reason. So it does for a beta that has no build record, whatever was
+    // downloaded. Otherwise `needs` is what the downloaded package's own
+    // mod.json needs of the other mods, and the set fails when it does not
+    // meet them.
     void finishDownload(std::optional<std::string> error, std::vector<Need> needs = {});
     // Every package of the running set is downloaded and checked, and the
     // set can be put in place.
@@ -246,6 +252,9 @@ private:
     void failSet(std::optional<std::size_t> culprit, const std::string& error, const std::string& others);
     // Fails the running set because a mod of it was uninstalled.
     void failWithdrawn();
+    // Fails the running set because the package that is downloading cannot
+    // be installed, with `error` as the reason.
+    void failDownload(const std::string& error);
     // Forgets the set that failed, and the failure its mods show.
     void clearFailure();
 
@@ -272,6 +281,8 @@ private:
     // What each downloaded package of the running set needs.
     std::vector<std::vector<Need>> m_downloadedNeeds;
     std::optional<std::size_t> m_downloading;
+    // GitHub has a build record of the package that is downloading.
+    bool m_buildRecord = false;
     // The set that failed last, to ask for again.
     std::optional<Plan> m_failed;
     Check m_check = Check::NotRun;

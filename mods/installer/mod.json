@@ -25,7 +25,7 @@
 		"betas": {
 			"type": "bool",
 			"name": "Install betas",
-			"description": "Offers the latest build of the mods' main branch, such as v0.2.1-beta.57, and updates the mods you have to it together, this installer included. Betas come from engram.traejks.dev, and each is installed only when GitHub confirms that the Engram repository built it. They may be less stable than a release. Turn this off to be offered the latest releases again.",
+			"description": "Offers the latest build of the mods' main branch, such as v0.2.1-beta.57, and updates the mods you have to it together, this installer included. Betas come from engram.traejks.dev, and each is installed only when the Engram repository on GitHub has a record of its build. They may be less stable than a release. Turn this off to be offered the latest releases again.",
 			"default": false
 		}
 	}

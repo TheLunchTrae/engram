@@ -35,12 +35,14 @@ std::string userAgent() {
     return fmt::format("engram-installer/{}", Mod::get()->getVersion().toNonVString());
 }
 
-// A request to GitHub's API, for an answer in the form the core reads.
+// A request to GitHub's API, for an answer in the form the core reads: the
+// core reads what both versions of the API give, and GitHub does not refuse
+// the later one when it retires the earlier.
 web::WebRequest githubRequest() {
     auto request = web::WebRequest();
     request.userAgent(userAgent());
     request.header("Accept", "application/vnd.github+json");
-    request.header("X-GitHub-Api-Version", "2022-11-28");
+    request.header("X-GitHub-Api-Version", "2026-03-10");
     request.timeout(asp::Duration::fromSecs(30));
     return request;
 }
@@ -395,17 +397,18 @@ void Installer::onBuildRecordRead(const Session::Download& download, const web::
     } catch (const std::exception& thrown) {
         log::error("Reading the build record failed: {}", thrown.what());
     }
-    if (!error) {
-        this->downloadPackage(download);
+    if (error) {
+        log::warn(
+            "{} {} was not downloaded: {}", catalog()[download.mod].name, download.package.version.toString(), *error
+        );
+    }
+    m_session.finishBuildRecord(std::move(error));
+    if (!m_session.busy()) {
+        // The set failed, and nothing of it is installed.
+        this->endSet();
         return;
     }
-
-    log::warn(
-        "{} {} was not downloaded: {}", catalog()[download.mod].name, download.package.version.toString(), *error
-    );
-    m_session.finishDownload(std::move(error));
-    // The set failed, and nothing of it is installed.
-    this->endSet();
+    this->downloadPackage(download);
 }
 
 void Installer::downloadPackage(const Session::Download& download) {

@@ -438,8 +438,8 @@ TEST_CASE("the build record of a beta is asked of GitHub by the package's SHA-25
 }
 
 TEST_CASE("GitHub's answer is a build record only when it lists an attestation") {
-    // An attestation as GitHub lists it for a public repository.
-    const Json attestation = {{"repository_id", 1}, {"bundle_url", "https://example.com/bundle"}, {"bundle", nullptr}};
+    // An attestation as GitHub lists it.
+    const Json attestation = {{"repository_id", 1}, {"bundle_url", "https://example.com/bundle"}, {"initiator", "user"}};
     const auto answer = [](Json attestations) { return Json{{"attestations", std::move(attestations)}}.dump(); };
 
     CHECK_FALSE(buildRecordProblem(answer(Json::array({attestation}))).has_value());
@@ -451,8 +451,9 @@ TEST_CASE("an answer that is not a list of attestations is not a build record") 
 
     // What GitHub sends when it refuses a request.
     CHECK(buildRecordProblem(R"({"message": "Not Found", "status": "404"})") == unreadable);
-    CHECK(buildRecordProblem(R"({"attestations": {"bundle": {}}})") == unreadable);
-    CHECK(buildRecordProblem(R"([{"bundle": {}}])") == unreadable);
+    CHECK(buildRecordProblem(R"({"attestations": {"bundle_url": ""}})") == unreadable);
+    CHECK(buildRecordProblem(R"({"attestations": [null]})") == unreadable);
+    CHECK(buildRecordProblem(R"([{"bundle_url": ""}])") == unreadable);
     CHECK(buildRecordProblem("") == unreadable);
 }
 

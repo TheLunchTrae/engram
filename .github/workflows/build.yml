@@ -122,11 +122,12 @@ jobs:
         run: |
           listed=$(jq -r '.mods[] | "\(.sha256) \(.id)"' "$RUNNER_TEMP/site/beta.json")
           while read -r sha256 id; do
-            if ! records=$(gh api "repos/$GITHUB_REPOSITORY/attestations/sha256:$sha256" --jq '.attestations | length') \
-              || [ "$records" -eq 0 ]; then
-              echo "::error::GitHub has no build record of $id, so the set is not published."
-              exit 1
+            if records=$(gh api "repos/$GITHUB_REPOSITORY/attestations/sha256:$sha256" --jq '.attestations | length') \
+              && [ "$records" -gt 0 ]; then
+              continue
             fi
+            echo "::error::GitHub has no build record of $id, so the set is not published."
+            exit 1
           done <<<"$listed"
 
   # The only job that may write to GitHub Pages. It replaces the whole site,
@@ -162,46 +163,6 @@ jobs:
       - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         id: deployment
         if: steps.newest.outputs.publish == 'true'
-
-  # A one-off question: what GitHub's API answers under each of its versions,
-  # without a sign-in. It leaves with its answer.
-  probe:
-    name: API version probe
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions: {}
-    steps:
-      - name: Ask under both versions
-        run: |
-          cd "$RUNNER_TEMP"
-          curl -fsSL -o gh.tgz "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_linux_amd64.tar.gz"
-          digest=$(sha256sum gh.tgz | cut -d' ' -f1)
-          for version in 2022-11-28 2026-03-10; do
-            echo "== $version: releases"
-            code=$(curl -sS -o "releases.$version.json" -D headers.txt -w '%{http_code}' \
-              -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: $version" \
-              "https://api.github.com/repos/cli/cli/releases?per_page=5")
-            echo "status $code"
-            grep -i '^deprecation\|^sunset\|^x-github-api-version-selected\|^x-ratelimit-remaining' headers.txt || true
-            jq '[.[] | {tag_name, draft, body: (.body | type), assets: [.assets[] | {name, state, size, digest}]}]' \
-              "releases.$version.json" > "read.$version.json"
-            jq -c '{releases: length, assets: ([.[].assets[]] | length), first: .[0].assets[0]}' "read.$version.json"
-            echo "== $version: attestations"
-            code=$(curl -sS -o "attestations.$version.json" -D headers.txt -w '%{http_code}' \
-              -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: $version" \
-              "https://api.github.com/repos/cli/cli/attestations/sha256:$digest")
-            echo "status $code"
-            grep -i '^deprecation\|^sunset\|^x-github-api-version-selected' headers.txt || true
-            jq -c '{count: (.attestations | length), item: (.attestations[0] | keys), types: (.attestations[0] | map_values(type))}' \
-              "attestations.$version.json"
-          done
-          if cmp -s read.2022-11-28.json read.2026-03-10.json; then
-            echo "The fields the installer reads of a release are the same under both versions."
-          else
-            echo "The fields the installer reads of a release differ:"
-            diff read.2022-11-28.json read.2026-03-10.json | head -40
-          fi
 
   release:
     name: Release
