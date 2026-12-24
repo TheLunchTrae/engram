@@ -47,3 +47,21 @@ Result<> engram::api::submitTimings(std::vector<engram::LabTiming> timings) {
     if (!tracker->addLabTimings(timings)) return Err("The timings could not be saved");
     return Ok();
 }
+
+Result<std::vector<engram::LabTiming>> engram::api::labTimings() {
+    GEODE_UNWRAP_INTO(Tracker* tracker, trackedLevel());
+    return Ok(tracker->records().labTimings);
+}
+
+Result<std::vector<engram::CueTag>> engram::api::cueTags() {
+    GEODE_UNWRAP_INTO(Tracker* tracker, trackedLevel());
+    return Ok(tracker->records().cueTags);
+}
+
+Result<> engram::api::tagCue(std::vector<engram::ClickStat> clicks, int click, engram::CueSense sense) {
+    GEODE_UNWRAP_INTO(Tracker* tracker, trackedLevel());
+    if (click < 0 || !tracker->tagCue(clicks, static_cast<std::size_t>(click), sense)) {
+        return Err("The cue tag could not be saved");
+    }
+    return Ok();
+}

@@ -5,6 +5,7 @@
 #include "engram/config.hpp"
 #include "engram/types.hpp"
 
+#include <cstdint>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -79,6 +80,10 @@ struct ClickLink {
     double highGap = 0;
     // How the two clicks' x move together over the passes, from -1 to 1.
     double correlation = 0;
+    // How much that x varies over every entry that made both clicks on the
+    // pattern, passes and deaths alike, as a click's spread is measured.
+    double spreadGap = 0;
+    int gapSamples = 0;
     // Deaths in which every input was in range and the second click was the
     // last input, and those of them with a gap that no pass has.
     int inRangeDeaths = 0;
@@ -93,6 +98,24 @@ struct ClickChain {
     int last = 0;
 };
 
+// One run on a pattern: a pass, or a death judged against it.
+struct PatternOutcome {
+    bool passed = false;
+    // For a death, the patterns of the section that it does not tell this
+    // one from: it ended among the clicks the two have in common, or the
+    // other explains it as well. A bit for each by its place in the
+    // section's patterns followed by its other patterns, for the first 32.
+    std::uint32_t sharedWith = 0;
+
+    // Whether the run says which of this pattern and the pattern at place
+    // `other` the player was on: the section's patterns have their places
+    // first, and its other patterns come after them.
+    bool tellsFrom(int other) const {
+        return other < 0 || other >= 32 || (sharedWith & (std::uint32_t{1} << other)) == 0;
+    }
+    bool operator==(const PatternOutcome&) const = default;
+};
+
 // Passes of a section with the same inputs in the same order.
 struct ClickPattern {
     std::vector<ClickStat> clicks;
@@ -100,7 +123,16 @@ struct ClickPattern {
     std::vector<ClickChain> chains;
     int passes = 0;
     int deaths = 0;                     // deaths judged against this pattern
+    // Those of the deaths that do not tell this pattern from another one.
+    int sharedDeaths = 0;
+    // The passes and the deaths, in the order they were played.
+    std::vector<PatternOutcome> outcomes;
 };
+
+// How many leading clicks two patterns have in common: the same input, with
+// surviving ranges that meet. Up to there a run on one pattern cannot be
+// told from a run on the other.
+int sharedClicks(const ClickPattern& a, const ClickPattern& b);
 
 enum class ClickState {
     TooFewPasses,   // nothing is shown yet
@@ -124,6 +156,9 @@ struct SectionClicks {
     // Passes whose inputs too few other passes share.
     int otherPasses = 0;
     std::vector<ClickPattern> patterns;     // most passes first; empty unless Ready
+    // What those other passes did, as patterns of their own. No death is
+    // read against them, so they have passes only. Empty unless Ready.
+    std::vector<ClickPattern> otherPatterns;
 };
 
 // A click by where it is in the analysis.

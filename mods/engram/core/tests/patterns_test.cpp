@@ -4,6 +4,9 @@
 
 #include <doctest/doctest.h>
 
+#include <string>
+#include <utility>
+
 using namespace engram;
 using test::ClickScene;
 using test::press;
@@ -21,6 +24,17 @@ Config smallConfig() {
 
 ClickAnalysis analyzeScene(const ClickScene& scene, const Config& config = smallConfig()) {
     return analyzeClicks(scene.log, scene.clicks, analyze(scene.log, config), config);
+}
+
+// A pattern's outcomes as a word: P for a pass, D for a death that is the
+// pattern's alone, and s for a death that does not tell it from pattern
+// `other` of the section.
+std::string outcomesOf(const ClickPattern& pattern, int other) {
+    std::string word;
+    for (const PatternOutcome& outcome : pattern.outcomes) {
+        word += outcome.passed ? 'P' : (outcome.tellsFrom(other) ? 'D' : 's');
+    }
+    return word;
 }
 
 Click pressOf(int button, int player, double x) {
@@ -472,4 +486,308 @@ TEST_CASE("a death that follows two patterns equally far goes to the one it does
     CHECK(left.patterns[1].deaths == 1);
     CHECK(kept.patterns[0].deaths == 1);
     CHECK(kept.patterns[1].deaths == 0);
+}
+
+TEST_CASE("a death that two patterns explain equally well tells neither from the other") {
+    // Both patterns begin with the same press and release. The first goes on
+    // with one press, the second with a tap further on.
+    const auto scene = [] {
+        ClickScene result;
+        for (const double shift : {0.0, 2.0, 4.0, 6.0}) {
+            result.pass({press(100 + shift), release(130 + shift), press(200 + shift)});
+        }
+        for (const double shift : {0.0, 2.0, 4.0}) {
+            result.pass({press(100 + shift), release(130 + shift), press(300 + shift), release(330 + shift)});
+        }
+        return result;
+    };
+    // The two deaths differ only in how far the run got: before the patterns
+    // part, or into the tap that only the second pattern has.
+    ClickScene before = scene();
+    before.death(150, {press(102), release(132)});
+    ClickScene after = scene();
+    after.death(380, {press(102), release(132), press(302), release(350)});
+
+    const SectionClicks shared = analyzeScene(before).sections[0];
+    const SectionClicks own = analyzeScene(after).sections[0];
+
+    REQUIRE(shared.patterns.size() == 2);
+    REQUIRE(own.patterns.size() == 2);
+    // The most used pattern takes the death it cannot be told from.
+    CHECK(shared.patterns[0].deaths == 1);
+    CHECK(shared.patterns[0].sharedDeaths == 1);
+    CHECK(outcomesOf(shared.patterns[0], 1) == "PPPPs");
+    CHECK(outcomesOf(shared.patterns[1], 0) == "PPP");
+
+    CHECK(own.patterns[1].deaths == 1);
+    CHECK(own.patterns[1].sharedDeaths == 0);
+    CHECK(outcomesOf(own.patterns[1], 0) == "PPPD");
+    CHECK(outcomesOf(own.patterns[0], 1) == "PPPP");
+}
+
+TEST_CASE("a mistimed click past the shared part is a death of the pattern whose click it was nearer") {
+    // The less used pattern presses at 200, the more used one at 300.
+    ClickScene scene;
+    for (const double shift : {0.0, 2.0, 4.0, 6.0}) {
+        scene.pass({press(100 + shift), release(130 + shift), press(300 + shift), release(330 + shift)});
+    }
+    for (const double shift : {0.0, 2.0, 4.0}) {
+        scene.pass({press(100 + shift), release(130 + shift), press(200 + shift)});
+    }
+    // A press at 197 is early for both, and three units from the first.
+    scene.death(220, {press(102), release(132), press(197)});
+
+    const SectionClicks section = analyzeScene(scene).sections[0];
+
+    REQUIRE(section.patterns.size() == 2);
+    CHECK(section.patterns[0].deaths == 0);
+    CHECK(section.patterns[1].deaths == 1);
+    CHECK(section.patterns[1].clicks[2].deaths.early == 1);
+    CHECK(outcomesOf(section.patterns[1], 0) == "PPPD");
+}
+
+TEST_CASE("a death among the clicks two patterns share is shared, and one past them is not") {
+    // Both patterns press, then release, and part at a second press.
+    const auto scene = [] {
+        ClickScene result;
+        for (const double shift : {0.0, 2.0, 4.0, 6.0}) {
+            result.pass({press(100 + shift), release(130 + shift), press(200)});
+        }
+        for (const double shift : {0.0, 2.0, 4.0}) {
+            result.pass({press(100 + shift), release(130 + shift), press(300), release(330)});
+        }
+        return result;
+    };
+    // The two deaths differ only in where the release came: late for both
+    // patterns, or in range with the run then going past the first
+    // pattern's second press without one.
+    ClickScene among = scene();
+    among.death(250, {press(102), release(140)});
+    ClickScene past = scene();
+    past.death(250, {press(102), release(132)});
+
+    const SectionClicks shared = analyzeScene(among).sections[0];
+    const SectionClicks own = analyzeScene(past).sections[0];
+
+    REQUIRE(shared.patterns.size() == 2);
+    CHECK(sharedClicks(shared.patterns[0], shared.patterns[1]) == 2);
+    CHECK(shared.patterns[0].sharedDeaths == 1);
+    CHECK(outcomesOf(shared.patterns[0], 1) == "PPPPs");
+
+    // The first pattern's press never came, so the run was on the second.
+    REQUIRE(own.patterns.size() == 2);
+    CHECK(own.patterns[1].sharedDeaths == 0);
+    CHECK(outcomesOf(own.patterns[1], 0) == "PPPD");
+}
+
+TEST_CASE("a click mistimed among the shared clicks is the most used pattern's, however near the other's range") {
+    // Both patterns press and release, and the less used one goes on. Its
+    // release survived from 126 to 132, the more used one's from 130 to 136.
+    ClickScene scene;
+    for (const double shift : {0.0, 2.0, 4.0, 6.0}) scene.pass({press(100 + shift), release(130 + shift)});
+    for (const double shift : {-4.0, 0.0, 2.0}) {
+        scene.pass({press(100 + shift), release(130 + shift), press(300), release(330)});
+    }
+    // A release at 125 is one unit early for the less used pattern and five
+    // for the other. Past the shared clicks the nearer would take it.
+    scene.death(150, {press(102), release(125)});
+
+    const SectionClicks section = analyzeScene(scene).sections[0];
+
+    REQUIRE(section.patterns.size() == 2);
+    REQUIRE(sharedClicks(section.patterns[0], section.patterns[1]) == 2);
+    CHECK(section.patterns[0].deaths == 1);
+    CHECK(section.patterns[1].deaths == 0);
+    CHECK(outcomesOf(section.patterns[0], 1) == "PPPPs");
+}
+
+TEST_CASE("a death among the shared clicks is shared even where only one of the two ranges holds its click") {
+    // The more used pattern's press survived from 100 to 106, the other's
+    // from 96 to 102.
+    ClickScene scene;
+    for (const double shift : {0.0, 2.0, 4.0, 6.0}) scene.pass({press(100 + shift), release(130 + shift)});
+    for (const double shift : {-4.0, 0.0, 2.0}) {
+        scene.pass({press(100 + shift), release(130 + shift), press(300), release(330)});
+    }
+    // A press at 104 is in the first range only, so the death follows the
+    // more used pattern further. It ends before the release that both have.
+    scene.death(115, {press(104)});
+
+    const SectionClicks section = analyzeScene(scene).sections[0];
+
+    REQUIRE(section.patterns.size() == 2);
+    CHECK(section.patterns[0].deaths == 1);
+    CHECK(outcomesOf(section.patterns[0], 1) == "PPPPs");
+}
+
+TEST_CASE("past the shared clicks a death is the pattern's whose own click the stray input was") {
+    // The two patterns part at the third click: the less used one presses
+    // there, the more used one has the second player press.
+    ClickScene scene;
+    scene.pass({press(100), release(130), pressOf(1, 2, 200)}, 4);
+    scene.pass({press(100), release(130), press(200)}, 3);
+    // A press 15 late: the less used pattern's own click at another time,
+    // and an input the more used one does not have.
+    scene.death(250, {press(100), release(130), press(215)});
+
+    const SectionClicks section = analyzeScene(scene).sections[0];
+
+    REQUIRE(section.patterns.size() == 2);
+    CHECK(section.patterns[0].deaths == 0);
+    CHECK(section.patterns[1].deaths == 1);
+    CHECK(section.patterns[1].clicks[2].deaths.late == 1);
+}
+
+TEST_CASE("which pattern a death goes to does not depend on which pattern is the most used") {
+    // Three ways to start: a press from 100 to 110, one from 105 to 120,
+    // and one from 131 to 140. The first two share that press, and the
+    // third shares it with neither.
+    const auto scene = [](int first, int second) {
+        ClickScene result;
+        result.pass({press(100)}, first - 1);
+        result.pass({press(110)});
+        result.pass({press(105), release(150)}, second - 1);
+        result.pass({press(120), release(150)});
+        result.pass({press(131), release(150), press(200)}, 2);
+        result.pass({press(140), release(150), press(200)});
+        // A press at 125 is five late for the second and six early for the
+        // third, which is nearer than the first.
+        result.death(128, {press(125)});
+        return result;
+    };
+
+    for (const auto& [first, second] : {std::pair{5, 4}, std::pair{4, 5}}) {
+        const SectionClicks section = analyzeScene(scene(first, second)).sections[0];
+
+        REQUIRE(section.patterns.size() == 3);
+        // The pattern with the release only, wherever it stands.
+        const std::size_t nearest = section.patterns[0].clicks.size() == 2 ? 0 : 1;
+        CHECK(section.patterns[nearest].deaths == 1);
+        CHECK(section.patterns[2].deaths == 0);
+        // The death says that the run was not on the third pattern, and
+        // not which of the first two it was on.
+        CHECK(section.patterns[nearest].outcomes.back().tellsFrom(2));
+        CHECK_FALSE(section.patterns[nearest].outcomes.back().tellsFrom(nearest == 0 ? 1 : 0));
+    }
+}
+
+TEST_CASE("a death tells a pattern from the patterns it had left, and not from one it was still on") {
+    // Three patterns begin with the same press. The second and the third
+    // also have the same release, and part after it.
+    ClickScene scene;
+    scene.pass({press(100), press(200)}, 5);
+    scene.pass({press(100), release(130), press(300)}, 4);
+    scene.pass({press(100), release(130), release(300), press(330)}, 3);
+    // The release came, and the run ended before the two patterns part.
+    scene.death(250, {press(100), release(130)});
+
+    const SectionClicks section = analyzeScene(scene).sections[0];
+
+    REQUIRE(section.patterns.size() == 3);
+    const ClickPattern& second = section.patterns[1];
+    CHECK(second.deaths == 1);
+    CHECK(second.sharedDeaths == 1);
+    CHECK(outcomesOf(second, 0) == "PPPPD");
+    CHECK(outcomesOf(second, 2) == "PPPPs");
+}
+
+TEST_CASE("a pattern's outcomes are its passes and deaths in the order they were played") {
+    ClickScene scene;
+    scene.pass({press(100)}, 2);
+    scene.death(150, {press(140)});
+    scene.pass({press(104)}, 2);
+    scene.death(150, {press(60)}, 2);
+    scene.pass({press(108)});
+
+    const ClickPattern pattern = analyzeScene(scene).sections[0].patterns[0];
+
+    CHECK(pattern.passes == 5);
+    CHECK(pattern.deaths == 3);
+    CHECK(outcomesOf(pattern, 1) == "PPDPPDDP");
+}
+
+TEST_CASE("the spread of a gap is measured over passes and deaths that made both clicks") {
+    ClickScene scene;
+    // The release follows the press by 30 in every pass, wherever the press is.
+    for (const double x : {100.0, 102.0, 104.0, 106.0, 108.0}) scene.pass({press(x), release(x + 30)});
+
+    const ClickLink steady = analyzeScene(scene).sections[0].patterns[0].links[0];
+    CHECK(steady.gapSamples == 5);
+    CHECK(steady.spreadGap == 0);
+
+    // Four deaths with both clicks in range and a gap of 26, and one that
+    // died before the release.
+    scene.death(160, {press(108), release(134)}, 4);
+    scene.death(120, {press(104)});
+
+    const ClickLink varied = analyzeScene(scene).sections[0].patterns[0].links[0];
+    CHECK(varied.gapSamples == 9);
+    // Five gaps of 30 and four of 26: the middle one is 30, and the median
+    // distance from it is 0.
+    CHECK(varied.spreadGap == 0);
+
+    // Two more of 26 and seven of 22.
+    scene.death(160, {press(108), release(134)}, 2);
+    scene.death(160, {press(108), release(130)}, 7);
+    const ClickLink wide = analyzeScene(scene).sections[0].patterns[0].links[0];
+    CHECK(wide.gapSamples == 18);
+    // Seven of 22, six of 26, five of 30: the middle is 26 and the median
+    // distance from it is 4.
+    CHECK(wide.spreadGap == doctest::Approx(1.4826 * 4));
+}
+
+TEST_CASE("passes that too few others share are kept as other patterns with no deaths") {
+    ClickScene scene;
+    scene.pass({press(100), release(130)}, 4);
+    scene.pass({press(100)}, 2);
+    scene.death(150, {press(100)}, 3);
+
+    const SectionClicks section = analyzeScene(scene).sections[0];
+
+    REQUIRE(section.patterns.size() == 1);
+    CHECK(section.otherPasses == 2);
+    REQUIRE(section.otherPatterns.size() == 1);
+    const ClickPattern& other = section.otherPatterns[0];
+    CHECK(other.passes == 2);
+    REQUIRE(other.clicks.size() == 1);
+    CHECK(other.clicks[0].samples == 2);
+    // No death is read against it: the three go to the reference.
+    CHECK(other.deaths == 0);
+    CHECK(outcomesOf(other, 0) == "PP");
+    CHECK(section.patterns[0].deaths == 3);
+}
+
+TEST_CASE("a death with no input past the clicks a pattern shares with an other pattern tells the two apart no more") {
+    // The other pattern has the reference's press and release, and nothing
+    // after them. Its place comes after the section's one pattern.
+    const auto scene = [] {
+        ClickScene result;
+        for (const double shift : {0.0, 2.0, 4.0, 6.0}) {
+            result.pass({press(100 + shift), release(130 + shift), press(200 + shift)});
+        }
+        result.pass({press(102), release(132)});
+        return result;
+    };
+    // The deaths differ only in how far the run got: before the release,
+    // to the release and no further, or to a third press that is late.
+    ClickScene among = scene();
+    among.death(120, {press(102)});
+    ClickScene after = scene();
+    after.death(250, {press(102), release(132)});
+    ClickScene past = scene();
+    past.death(250, {press(102), release(132), press(215)});
+
+    const SectionClicks shared = analyzeScene(among).sections[0];
+    const SectionClicks either = analyzeScene(after).sections[0];
+    const SectionClicks own = analyzeScene(past).sections[0];
+
+    REQUIRE(shared.patterns.size() == 1);
+    REQUIRE(shared.otherPatterns.size() == 1);
+    CHECK(outcomesOf(shared.patterns[0], 1) == "PPPPs");
+    CHECK(shared.patterns[0].sharedDeaths == 1);
+    // The run that made the two clicks and nothing more is the other
+    // pattern as much as the reference with its last press left out.
+    CHECK(outcomesOf(either.patterns[0], 1) == "PPPPs");
+    CHECK(outcomesOf(own.patterns[0], 1) == "PPPPD");
+    CHECK(own.patterns[0].sharedDeaths == 0);
 }

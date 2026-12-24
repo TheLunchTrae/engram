@@ -1,9 +1,12 @@
 # Lab core: the recording of a run, the plan of a replay, the sweep that
-# finds which shifts still pass, the session that orders it all, and the
+# finds which shifts still pass, the session that orders it all, the
+# comparison of click patterns, the beat the player's clicks keep, and the
 # short English texts. It uses the C++ standard library and Engram's core
 # types only, so it builds and tests natively on any host.
 add_library(lab_core STATIC
+    src/compare.cpp
     src/recording.cpp
+    src/rhythm.cpp
     src/session.cpp
     src/sweep.cpp
     src/text.cpp
@@ -27,8 +30,10 @@ endif()
 
 if(ENGRAM_BUILD_TESTS)
     add_executable(lab_core_tests
+        tests/compare_test.cpp
         tests/main.cpp
         tests/recording_test.cpp
+        tests/rhythm_test.cpp
         tests/session_test.cpp
         tests/sweep_test.cpp
         tests/text_test.cpp

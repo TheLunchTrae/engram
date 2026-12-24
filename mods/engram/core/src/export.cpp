@@ -112,6 +112,7 @@ Json clickPattern(const ClickPattern& pattern) {
     Json json;
     json["passes"] = pattern.passes;
     json["deaths"] = pattern.deaths;
+    json["shared_deaths"] = pattern.sharedDeaths;
 
     Json clicks = Json::array();
     for (std::size_t i = 0; i < pattern.clicks.size(); ++i) clicks.push_back(clickStat(pattern.clicks[i], i));
@@ -126,6 +127,8 @@ Json clickPattern(const ClickPattern& pattern) {
             {"low_gap", link.lowGap},
             {"high_gap", link.highGap},
             {"correlation", link.correlation},
+            {"spread_gap", link.spreadGap},
+            {"gap_samples", link.gapSamples},
             {"in_range_deaths", link.inRangeDeaths},
             {"off_gap_deaths", link.offGapDeaths},
             {"dependent", link.dependent},
@@ -260,6 +263,10 @@ std::string build(
         Json timings = Json::array();
         for (const LabTiming& timing : records.labTimings) timings.push_back(toJson(timing));
         root["lab_timings"] = std::move(timings);
+
+        Json tags = Json::array();
+        for (const CueTag& tag : records.cueTags) tags.push_back(toJson(tag));
+        root["cue_tags"] = std::move(tags);
     }
 
     Json attempts = Json::array();

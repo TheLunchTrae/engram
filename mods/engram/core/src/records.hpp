@@ -15,5 +15,6 @@ Json toJson(const Attempt& attempt);
 Json toJson(const Aggregate& aggregate);
 Json toJson(const ImportMarker& marker);
 Json toJson(const LabTiming& timing);
+Json toJson(const CueTag& tag);
 
 } // namespace engram

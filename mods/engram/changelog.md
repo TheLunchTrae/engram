@@ -4,6 +4,7 @@
 - Click statistics: per section, passes are grouped into click patterns, and each click gets its surviving range, typical timing, spread, bias and share of deaths. The panel ranks killer clicks, and chains of clicks that depend on each other are flagged.
 - Cue helper: in practice mode, a marker line and a tick at killer clicks, fading as the section's pass rate rises.
 - An interface for Engram Lab, and lab timings for the cue helper.
+- For Engram Lab's pattern comparison: a death past the clicks two patterns share goes to the pattern whose click was mistimed, and cue tags are kept with the lab's timings.
 - The export carries click statistics, cues, lab timings and every click with its song time.
 
 # v0.1.0

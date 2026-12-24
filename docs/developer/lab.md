@@ -1,12 +1,12 @@
 # The lab
 
-Engram Lab finds how much room a click has. It records a practice run of the player's, replays it from the same checkpoint with one click a step earlier or later at a time, and notes which replays survive. It is a mod of its own, `thelunchtrae.engram-lab` in `mods/lab/`, and it requires Engram.
+Engram Lab finds how much room a click has. It records a practice run of the player's, replays it from the same checkpoint with one click a step earlier or later at a time, and notes which replays survive. With that and Engram's click statistics it compares the click patterns the player has passed a section with, and recommends the one that is easiest for this player to hit consistently. It is a mod of its own, `thelunchtrae.engram-lab` in `mods/lab/`, and it requires Engram.
 
 All input playback of this repository is in the lab. Engram contains none.
 
 ## Two layers
 
-- **The core** (`mods/lab/core/`) holds the recording, the plan of a replay, the sweep, the session that orders them, and the short English texts. It uses the C++ standard library and Engram's core types, and no Geode or Cocos type. Its tests run natively and drive the session against a small simulated level.
+- **The core** (`mods/lab/core/`) holds the recording, the plan of a replay, the sweep, the session that orders them, the comparison of click patterns, and the short English texts. It uses the C++ standard library and Engram's core types, and no Geode or Cocos type. Its tests run natively and drive the session against a small simulated level.
 - **The mod layer** (`mods/lab/src/`) tells the session what the game does, applies the inputs the session hands back, and carries out what it asks for: a restart, a pause, a release of buttons. The session itself touches nothing.
 
 ## When the lab may act
@@ -109,8 +109,151 @@ A sweep with an untrusted replay has an untrusted result. The panel shows it as 
 
 ## Engram
 
-The lab calls Engram through `engram/api.hpp` ([Architecture](architecture.md#the-interface-for-other-mods)) and compares the interface's version with its own before it arms.
+The lab calls Engram through `engram/api.hpp` ([Architecture](architecture.md#the-interface-for-other-mods)) and compares the interface's version with its own before it arms, before it compares patterns, and before it saves a cue tag.
 
 - **Click track.** At capture, and after every replay that passed, the lab takes the attempt's click track. A passing replay's track gives the x of each moved click, which becomes the timing's position and its window in the coordinate Engram's own click statistics use.
 - **Playback attempts.** Before the first step of every replay the lab asks Engram to mark the attempt in progress. Engram opens an attempt in its own hook on `resetLevel`, which may run after the lab's, so the mark waits for the first step. If Engram does not confirm it, the lab applies nothing and stops. An attempt the player took over before its first step has no input of the lab's in it and is not marked.
 - **Timings.** At the respawn after a sweep has finished, the lab hands the timings of a trusted result to Engram: for each click its kind, where it was in the recording, the recommended x, the window, and how many clicks were moved together. The lab offers a result once. The panel says whether Engram kept it: **Sent to Engram** or **Engram did not save it**. [Formats](formats.md#the-lab-timings-file) describes the file Engram keeps them in.
+- **Patterns and cue tags.** For the comparison the lab reads the click statistics, the timings Engram keeps, and the player's cue tags. A cue tag the player sets in the lab's panel is saved by Engram, in the same file as the timings.
+
+## Comparing click patterns
+
+A section can often be passed in more than one way: with fewer clicks, with a hold in place of two taps, with a click on the other player's button. Engram groups a section's passes into [click patterns](architecture.md#click-statistics) by their inputs in order, so two patterns of a section always differ in their inputs: in how many there are, in a button or a player, or in whether the section begins with a press or with the release of a button held on the way in. The lab compares the patterns the player has passed a section with and says which one to play, why, how sure it is, and what would settle it. It compares only patterns that are in the player's own passes: it invents none.
+
+The comparison is `compare` in `mods/lab/core/src/compare.cpp`. It reads Engram's records and plays nothing back, so it needs no armed lab. Every number it weighs with is a member of `Weights` in `mods/lab/core/include/lab/compare.hpp`, and [Weights](#weights) says which of them are judgment calls.
+
+### What is compared
+
+Two patterns are compared on the clicks they do not have in common. Their **shared clicks** are their leading clicks of the same kind whose surviving ranges meet. Up to there a run on one pattern is the same run as on the other, so those clicks say nothing about which pattern is easier, and a death among them belongs to neither. What is left of each pattern is its **side** of the comparison.
+
+A side's pass rate is read from the runs that tell its pattern from the other one: the pattern's passes, and the deaths that Engram judged against it and that got past the shared clicks ([Architecture](architecture.md#click-statistics)). So both the estimate and the pass rate answer the same question: once the shared clicks are done, how often does the rest pass?
+
+A section's patterns with too few passes for Engram to read deaths against are compared too, as **new patterns**. A pattern the player has just tried or recorded is one of these. Its passes say nothing of its pass rate, because its deaths went to other patterns, so only its estimate counts. A death among the clicks it shares with a pattern is left out of that pattern's side all the same.
+
+At most six patterns of a section are compared: its patterns, most passes first, then its new patterns.
+
+### The estimate
+
+The **estimate** is the chance that a side passes, worked out from its clicks. It is the product of three parts.
+
+**Timing.** Each click has a chance that its timing is right, and the part is the product of those chances.
+
+- A click's **room** is the length of x in which it passes. Where a sweep found a window for the click, the room is the window. Otherwise it is the click's surviving range, and only when a death marks an end of it: a click with no early and no late death shows where the player clicks, not where the room ends. A range of x holds one step more of room than its width, because the game applies inputs at whole steps.
+- The player's **spread** on the click is Engram's measurement. With few samples it is pulled towards an assumed spread, on a logarithmic scale: `assumedSamples` samples' worth of the assumption against the samples there are. The assumed spread is the player's typical spread on the level's well-sampled clicks that come about as fast after the input before them, then on all of the level's well-sampled clicks, and 20 ms when the level has fewer than three of them. A spread smaller than whole steps can show counts as the spread of one step.
+- The chance is that of a normally distributed timing, aimed at the middle of the room, landing inside it: `1 - ends × Φ(-room / (2 × spread))`, where `ends` is how many ends of the room are marked. A sweep marks both.
+- A click whose room nothing marks is not known to go wrong by its timing, and neither is one whose range has no width because its x speed is not known. Its chance starts at `unmarkedHit` instead of 1, in the next step.
+- Every click's chance is multiplied by the share of the samples inside its room that lived on: `(inside - unexplained + assumedSamples × start) / (inside + assumedSamples)`, where `start` is 1, or `unmarkedHit` for a click whose room nothing marks. `inside` is the click's samples without its early and late deaths, which Engram counts as mistimed: outside the surviving range. The **unexplained** deaths are the click's deaths in range, which the room says nothing about: the click was where it survives, and the run died before the next click. A click that kills that way is hard, whatever its room.
+- A click chained to the one before it ([Architecture](architecture.md#click-statistics)) is rated by the distance between the two: the room is the sweep's window for the click, which the sweep found with its neighbour standing still, or else the range of distances in the passes, and the spread is that of the distance. The first click of a chain is rated by its own surviving range, and a sweep's window is not used for it, because that window is the same distance again. A chained click's deaths in range at a distance that no pass has are the room's own account: they were outside the room, and the rest of its deaths in range are unexplained.
+
+Where the player aims is left out on purpose. Engram measures it as the click's bias, and a player can correct it, with the cue helper for one. The estimate is how the pattern does once the player aims well.
+
+**Clicks.** Every click can go wrong for a reason that is not its timing: a finger that slips, a click that is forgotten. Each click of the side costs `slip`, so more clicks lower the estimate by themselves.
+
+**Strain.** Fast clicking costs consistency however much room each click has. The side's **sustained rate** is the most presses of one button of one player in any one second that ends on one of its presses, and its **peak rate** is that of its two fastest such presses in a row. A second that ends on one of the side's presses can reach back into the shared clicks, because the hand is as tired from those. The part is `exp(-strainScale × (strainPerCps × over + burstPerCps × burst))`, where `over` is the sustained rate above the comfortable rate and `burst` is the peak rate above `burstRatio` times the comfortable rate. The comfortable rate and the scale are the player's settings **Comfortable presses a second** and **Strain penalty (%)**.
+
+The estimate's **quality**, from 0 to 1, is how far it rests on measurement: that of its least measured click, which is the click's samples out of `fullSamples`, and at least a half for a click with a sweep. A side with no click has quality 0: the estimate has nothing to rate.
+
+### Cues
+
+No mod here can see or hear a level, so the lab does not judge a cue. What a good cue does shows in the player's spread, and the spread is what the estimate reads.
+
+A **cue tag** is the player's own note on a click: timed by something seen, by something heard, or by neither. The player sets it in the panel's **Cue tags** view, and patterns that have the click in common have its tag in common ([Architecture](architecture.md#the-interface-for-other-mods)). A tag multiplies the assumed spread of its click: `visualCue`, `audioCue` or `noCue`. It does nothing to a measured spread, so its effect fades as samples come in: after 20 samples a fifth of it is left. A tag does nothing to a click whose room nothing marks, because that click's chance does not use a spread.
+
+The lab suggests an audio cue for a click that falls on **the beat the player's clicks keep**. `findBeat` in `mods/lab/core/src/rhythm.cpp` takes the song time of every press of each section's most used pattern and looks for one beat, from 60 to 300 a minute, that nearly all of them fall on. It reads the first 400 presses, and none later than four minutes after the first, which bounds the time the search takes. The lab does not know the song's own beats: the game gives a tempo for its built-in tracks only, and none of what it gives says where a beat starts. A level built on its song has its clicks on the song's beat, and for any other level the presses keep no one beat and nothing is suggested. The suggestion changes no estimate. Only a tag does.
+
+### Real results
+
+The pass rate the lab **expects** of a side starts from the estimate and is corrected by the side's runs. The estimate counts as a number of attempts, with the estimate's share of them passed, on top of one pass and one death that stand for knowing nothing. The side's latest `recentAttempts` runs are added to that.
+
+The estimate counts as `estimateAttempts × quality × (1 - fewest / settledAttempts)` attempts, the same for both sides:
+
+- The quality is the lower of the two sides'. An estimate that rests on measurement says nothing against one that is a guess, and counting it for one side alone would move that side and leave the other at even odds.
+- `fewest` is the number of latest attempts of the side that has fewer. Attempts take the estimate's place, and from `settledAttempts` on each side the estimate counts for nothing: real pass rates override it.
+
+The chance that one side's rate is the higher one is read from the two expected rates and how unsure each is, with a normal approximation. The same chance is read from the pass rates alone, and from the two estimates alone at what they still count for.
+
+### A fair comparison
+
+A pattern played 500 times has had practice that a pattern played 40 times has not. The runs are read twice:
+
+- **Latest.** Each side's latest `recentAttempts` runs: how the patterns do now.
+- **Matched practice.** With `n` the number of runs of the less practised side, each side's runs up to its `n`th, the latest `recentAttempts` of them: how each pattern did when it had as much practice as the less practised one has now.
+
+A leader with more practice than the other has to lead on both, and the lower of the two chances counts. A leader with less practice leads in spite of it, and the latest runs alone count: how well the other pattern once did takes nothing from it.
+
+Where neither pattern is clearly ahead, the pass rates alone say whether practice may be why. The comparison is **split** in two cases:
+
+- **Ahead by practice.** The more practised pattern clearly passes more often now, and did not after as little practice as the other has had.
+- **Catching up.** The less practised pattern clearly passes more often than the other did after as little practice, and not clearly more often than the other does now.
+
+A split comparison is too early to tell, and the less practised pattern needs the attempts. The estimate has no part in this: it says nothing about practice. Neither do fewer than `minAttempts` runs on a side, so a comparison with fewer is not split.
+
+Matched practice favours the newer pattern in one respect: the player learned the level on the older one. That is why it does not decide by itself.
+
+### The verdict
+
+Two patterns against each other are a **duel**. Its leader is the side with the higher expected rate, and its **confidence** is one of four.
+
+| Confidence | When |
+| --- | --- |
+| Confident | The chance is at least `confident` and both sides have `settledAttempts` runs, so that the chance is that of the pass rates alone. |
+| Leaning | The chance is at least `leaning`, and the pass rates alone reach `leaning` with `minAttempts` runs on each side, or the two estimates alone do. |
+| Close call | Both sides have `settledAttempts` runs, the chance is below `leaning`, and the comparison is not split. |
+| Too early to tell | Everything else: too few runs, a lead that is not clear yet, or a split comparison. |
+
+A leaning takes pass rates or estimates that lean by themselves, because the two together can add up to a lead that neither carries: an estimate moves a side with few attempts further than a side with many. For the estimates to lean, both have to rest on measurement: a new pattern needs samples or a sweep of every click of its side before the lab leans either way.
+
+The **basis** of a leaning is the pass rates when they lean by themselves, and the estimate otherwise. Every other verdict rests on the pass rates. The **reason** is the pass rate on that basis, and otherwise the part of the estimate the leader is ahead by: timing, clicks, or strain. For strain the reason cites the rate kept up for a second or the fastest two presses, whichever the leader saves more by. A **concession** names a part the leader is behind by, as in "Less room, but you hit it more consistently".
+
+**What would settle it** is the number of attempts on each side that would make the difference seen a sure one, as many attempts on the less practised side as it has had fewer, `recentAttempts` at most, when the comparison is split, and a sweep of a side that has few runs and a click that a sweep would measure and none has. A close call needs more attempts than the lab reads a pass rate from, so the two are as easy as each other as far as the lab can see.
+
+Every pattern of a section meets every other. The **leading** pattern is the one that loses the fewest duels and wins the most, and the more used one of equals. It is recommended when it leans ahead of every pattern there is enough to judge, and the comparison is as sure as the least sure of those duels. Patterns it is too early for are listed with what would settle them, and do not take the recommendation away.
+
+### Weights
+
+Each of these is a judgment call unless it says otherwise. None is measured, and none was tuned on play, which this repository cannot run. They are starting values to be corrected against real click logs.
+
+| Weight | Value | What it stands for |
+| --- | --- | --- |
+| `comfortCps` | 6 | The player's setting. The default is a judgment call. |
+| `strainScale` | 1 | The player's setting, as a share. 0 turns the strain part off. |
+| `assumedSpreadMs` | 20 ms | The spread of a click nothing is known about. |
+| `assumedSamples` | 5 | How many samples the assumed spread is worth. With 10 samples the measurement has two thirds of the say. |
+| `visualCue`, `audioCue`, `noCue` | 0.9, 0.8, 1.25 | What a tag does to the assumed spread. That a cue heard tightens timing more than a cue seen is common in timing research, and the sizes are guesses. |
+| `similarTempo`, `tempoClicks` | 1.5, 3 | How alike two clicks' tempo must be, and how many of the level's clicks replace the assumed spread. |
+| `unmarkedHit` | 0.97 | The chance of a click with no samples and no marked room. |
+| `slip` | 0.005 | The chance that a click goes wrong for a reason other than timing. |
+| `strainPerCps` | 0.06 | The cost of each press a second above the comfortable rate, kept up for a second. |
+| `burstRatio`, `burstPerCps` | 1.5, 0.03 | From where a short burst strains, and how much. |
+| `fullSamples` | 20 | Samples that make a click's measurement count in full. |
+| `estimateAttempts` | 8 | What the estimate is worth against real attempts, before there are any. |
+| `recentAttempts` | 50 | The runs a pass rate is read from. |
+| `minAttempts` | 10 | Fewer runs say nothing by themselves. |
+| `settledAttempts` | 30 | From here the pass rates stand alone, and a difference that does not show is a close call. |
+| `leaning`, `confident` | 0.8, 0.95 | How likely the leader must be the easier one. |
+
+### What the comparison cannot know
+
+- **The same inputs in other places.** Passes that make the same inputs in the same order are one pattern to Engram, wherever the clicks are. Two ways through a section that differ only in where a click is made show as one pattern with a wide surviving range and a wide spread, and the lab does not compare them. Telling them apart is a change to how Engram groups passes.
+- **Room without a sweep is a floor.** A surviving range is where the player's passes were, and the real room can be wider. The lab uses the range only where a death marks an end, and a sweep is the measurement.
+- **A sweep's window and mistimed deaths.** Engram counts a death as mistimed when the click was outside its surviving range. A sweep's window can be wider than that range, and such a death may have had the click inside the window. The lab still takes it for mistimed, which leaves it out of the click's unexplained deaths.
+- **Cue tags follow a click's place.** A tag is for the click at its place of a pattern, so two patterns have a tag in common only for a click at the same place in both. A click that the player reaches by other inputs, as after entering the section with the button held, is tagged by itself. A click loses its tag when its section starts at another anchor with inputs between the two starts, which moves the places of its clicks. The tag keeps the range of its pattern's first click, so it is not taken for the tag of the click that is at its place by then. That fails where both starts lie in one stretch of clicks that are not tied to places, as with a checkpoint moved one press on in a ship part: the first clicks' ranges meet there, and a click can show the tag of its neighbour. The Cue tags view shows every tag, and a tag counts for little once a click has samples.
+- **Shared clicks can differ.** Two patterns can need the same click in different places within ranges that meet. The lab takes them for one click, and a sweep's window for it is found on one of the patterns.
+- **A death among shared clicks counts for neither pattern.** The pass rates therefore say nothing about a pattern that makes the shared clicks themselves harder. Against a new pattern, the same holds for a death with no input after the shared clicks.
+- **A third pattern.** A death among the clicks that two patterns share counts against one of the two, the more used one where nothing else says, when either is compared with a third.
+- **A pattern with no click of its own.** When one pattern is another without its last clicks, its side is empty and has no estimate, so only pass rates can decide between the two.
+- **Entering with a button held.** A section that the player runs into with a button held begins with a release, and is another pattern from the same clicks begun with a press. The lab compares the two as ways through the section, and what the player does before the section decides which of them a run is.
+- **The estimate is not calibrated.** Its weights are judgment calls, so it can be far from a pattern's real pass rate. Until attempts take its place, an estimate that a pattern's own attempts speak against still counts for what it is worth.
+- **A new pattern's deaths.** Engram reads no death against a pattern with too few passes, so a death on a new pattern is counted against the pattern it followed longest, until the new one has enough passes.
+- **Intent.** A death is judged against the pattern it followed. A player who meant one pattern and clicked like another is counted for the other.
+- **The model is simple.** Timing errors are taken as normal and independent between clicks that are not chained, and the chance of two patterns' rates is a normal approximation.
+
+## The panel
+
+The panel has three views. The button beside the title switches between Sweeps and Patterns, and **Cue tags** in the Patterns view opens the third, which **Back** leaves.
+
+- **Sweeps** shows what the lab is doing, its buttons and what the sweeps found.
+- **Patterns** shows one section that the player has passed in more than one way: the verdict and its reason at the top, then the leading pattern and every other pattern with its pass rate, its estimate, its clicks, its fastest second and its tightest click, and for each other pattern where it stands and what would settle it. The arrows step through the sections.
+- **Cue tags** lists the clicks of the patterns on show, each with its room, where the room is known from, the spread and the chance. The arrows move the selection, and **Cue** gives the selected click the next tag: visual, audio, none, and back to not set.
+
+The patterns are read from Engram and compared when the Patterns view opens, which includes the search for a beat. That search takes tens of milliseconds, so it runs once for each visit. A tag compares the patterns again with what was read then, and reads only the tags afresh. The panel is the only place the comparison shows: nothing of it is drawn during play.
