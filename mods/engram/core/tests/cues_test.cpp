@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <span>
+#include <string>
 #include <vector>
 
 using namespace engram;
@@ -337,6 +338,8 @@ TEST_CASE("cue tags survive a save and a reload beside the timings") {
     CHECK(store.cueTags()[0].sense == CueSense::Visual);
     CHECK(store.cueTags()[1].kind == ClickKind{false, 2, 2});
     CHECK(store.cueTags()[1].place == 1);
+    CHECK(store.cueTags()[1].firstLowX == 100);
+    CHECK(store.cueTags()[1].firstHighX == 110);
     CHECK(store.cueTags()[1].sense == CueSense::None);
 }
 
@@ -417,6 +420,36 @@ TEST_CASE("a click keeps its cue tag when more passes make its range overlap its
     CHECK(store.cueTags().empty());
 }
 
+TEST_CASE("a cue tag from a section that starts elsewhere by now is for no click") {
+    LabNotes store = LabNotes::load(scratchFile("recut"));
+    // A jump, then three presses of a ship part whose ranges overlap.
+    const std::vector<ClickStat> ship = {
+        tagged({true, 1, 1}, 110, 150),
+        tagged({false, 1, 1}, 120, 165),
+        tagged({true, 1, 1}, 130, 185),
+        tagged({false, 1, 1}, 140, 200),
+        tagged({true, 1, 1}, 150, 220),
+    };
+    std::vector<ClickStat> whole = {tagged({true, 1, 1}, 50, 50), tagged({false, 1, 1}, 60, 60)};
+    whole.insert(whole.end(), ship.begin(), ship.end());
+    REQUIRE(store.tag(whole, 2, CueSense::Visual));
+    REQUIRE(store.tag(whole, 4, CueSense::Audio));
+
+    // An anchor between the jump and the ship part: the section starts with
+    // the first press of the ship part, and every place is two less.
+    for (std::size_t click = 0; click < ship.size(); ++click) {
+        CHECK(cueSenseOf(ship, click, store.cueTags()) == CueSense::Unset);
+    }
+    // The section as it was has its tags.
+    CHECK(cueSenseOf(whole, 2, store.cueTags()) == CueSense::Visual);
+    CHECK(cueSenseOf(whole, 4, store.cueTags()) == CueSense::Audio);
+
+    // A click of the shorter section is tagged by itself.
+    REQUIRE(store.tag(ship, 2, CueSense::None));
+    CHECK(cueSenseOf(ship, 2, store.cueTags()) == CueSense::None);
+    CHECK(cueSenseOf(whole, 4, store.cueTags()) == CueSense::Audio);
+}
+
 TEST_CASE("a click keeps its cue tag as its surviving range widens, and loses every tag when it is untagged") {
     LabNotes store = LabNotes::load(scratchFile("widened"));
     REQUIRE(tagAlone(store, tagged({true, 1, 1}, 98, 102), CueSense::Visual));
@@ -469,6 +502,10 @@ TEST_CASE("of two cue tags that are for a click, the one set last is its tag") {
     REQUIRE(tagAlone(store, early, CueSense::None));
     CHECK(store.cueTags().size() == 2);
     CHECK(senseAlone(wide, store) == CueSense::None);
+
+    // Untagging the click takes both away.
+    REQUIRE(tagAlone(store, wide, CueSense::Unset));
+    CHECK(store.cueTags().empty());
 }
 
 TEST_CASE("a cue tag whose range a click's surviving range does not meet is not the click's") {
@@ -487,6 +524,15 @@ TEST_CASE("a cue tag whose range a click's surviving range does not meet is not 
     const ClickStat once = tagged({true, 1, 1}, 200, 200);
     REQUIRE(tagAlone(store, once, CueSense::Visual));
     CHECK(senseAlone(once, store) == CueSense::Visual);
+
+    // Two patterns that begin with the same press and go on with a release
+    // in different places.
+    const ClickStat begun = tagged({true, 1, 1}, 300, 306);
+    const std::vector<ClickStat> soon = {begun, tagged({false, 1, 1}, 320, 326)};
+    const std::vector<ClickStat> late = {begun, tagged({false, 1, 1}, 360, 366)};
+    REQUIRE(store.tag(soon, 1, CueSense::Visual));
+    CHECK(cueSenseOf(soon, 1, store.cueTags()) == CueSense::Visual);
+    CHECK(cueSenseOf(late, 1, store.cueTags()) == CueSense::Unset);
 }
 
 TEST_CASE("a cue tag is kept only when a reload would keep it") {
@@ -498,26 +544,39 @@ TEST_CASE("a cue tag is kept only when a reload would keep it") {
     // No click number 1 in a pattern of one.
     const ClickStat only = tagged({true, 1, 1}, 100, 110);
     CHECK_FALSE(store.tag(std::span(&only, 1), 1, CueSense::Visual));
+    // A first click that a reload would not keep the range of.
+    const std::vector<ClickStat> badStart = {tagged({true, 1, 1}, 60, 50), only};
+    CHECK_FALSE(store.tag(badStart, 1, CueSense::Visual));
+    // The last place a reload keeps, and the one after it.
+    const std::vector<ClickStat> endless(100'002, only);
+    CHECK_FALSE(store.tag(endless, 100'001, CueSense::Visual));
     CHECK(store.cueTags().empty());
+    CHECK(store.tag(endless, 100'000, CueSense::Visual));
 
     const auto path = scratchFile("read-tags");
     std::filesystem::create_directories(path.parent_path());
-    std::ofstream(path) << R"({"v":1,"timings":[],"cue_tags":[)"
-        R"({"push":true,"button":1,"player":1,"place":4,"low_x":100,"high_x":110,"cue":"audio"},)"
-        R"({"push":true,"button":1,"player":1,"place":4,"low_x":200,"high_x":210,"cue":"smell"},)"
-        R"({"push":true,"button":1,"player":3,"place":4,"low_x":300,"high_x":310,"cue":"audio"},)"
-        R"({"push":true,"button":1,"player":1,"place":4,"low_x":400,"high_x":410,"cue":"unset"},)"
-        R"({"push":true,"button":1,"player":1,"place":4,"low_x":510,"high_x":500,"cue":"audio"},)"
-        R"({"push":true,"button":1,"player":1,"place":4,"low_x":600,"cue":"audio"},)"
-        R"({"push":true,"button":1,"player":1,"low_x":700,"high_x":710,"cue":"audio"},)"
-        R"({"push":true,"button":1,"player":1,"place":-1,"low_x":800,"high_x":810,"cue":"audio"},)"
-        R"({"push":true,"button":1,"player":1,"place":1.5,"low_x":900,"high_x":910,"cue":"audio"},)"
-        R"({"push":true,"button":1,"player":1,"place":4294967296,"low_x":950,"high_x":960,"cue":"audio"}, 7]})";
+    const std::string first = R"("first_low_x":40,"first_high_x":50)";
+    std::ofstream(path) << std::string(R"({"v":1,"timings":[],"cue_tags":[)") +
+        R"({"push":true,"button":1,"player":1,"place":4,"low_x":100,"high_x":110,)" + first + R"(,"cue":"audio"},)"
+        R"({"push":true,"button":1,"player":1,"place":4,"low_x":200,"high_x":210,)" + first + R"(,"cue":"smell"},)"
+        R"({"push":true,"button":1,"player":3,"place":4,"low_x":300,"high_x":310,)" + first + R"(,"cue":"audio"},)"
+        R"({"push":true,"button":1,"player":1,"place":4,"low_x":400,"high_x":410,)" + first + R"(,"cue":"unset"},)"
+        R"({"push":true,"button":1,"player":1,"place":4,"low_x":510,"high_x":500,)" + first + R"(,"cue":"audio"},)"
+        R"({"push":true,"button":1,"player":1,"place":4,"low_x":600,)" + first + R"(,"cue":"audio"},)"
+        R"({"push":true,"button":1,"player":1,"low_x":700,"high_x":710,)" + first + R"(,"cue":"audio"},)"
+        R"({"push":true,"button":1,"player":1,"place":-1,"low_x":800,"high_x":810,)" + first + R"(,"cue":"audio"},)"
+        R"({"push":true,"button":1,"player":1,"place":1.5,"low_x":900,"high_x":910,)" + first + R"(,"cue":"audio"},)"
+        R"({"push":true,"button":1,"player":1,"place":4294967296,"low_x":950,"high_x":960,)" + first
+        + R"(,"cue":"audio"},)"
+        R"({"push":true,"button":1,"player":1,"place":4,"low_x":970,"high_x":980,"first_low_x":40,"cue":"audio"},)"
+        R"({"push":true,"button":1,"player":1,"place":4,"low_x":990,"high_x":995,"first_low_x":50,)"
+        R"("first_high_x":40,"cue":"audio"}, 7]})";
 
     const LabNotes read = LabNotes::load(path);
 
     REQUIRE(read.cueTags().size() == 1);
     CHECK(read.cueTags()[0].place == 4);
+    CHECK(read.cueTags()[0].firstHighX == 50);
     CHECK(read.cueTags()[0].lowX == 100);
     CHECK(read.cueTags()[0].sense == CueSense::Audio);
 }

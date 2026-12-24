@@ -57,6 +57,12 @@ struct CueTag {
     int place = 0;
     double lowX = 0;
     double highX = 0;
+    // The surviving range that the first click of the pattern had then. It
+    // says where the places are counted from: a pattern whose first click
+    // is elsewhere, as after its section starts at another anchor, has
+    // other clicks at its places, and the tag is for none of them.
+    double firstLowX = 0;
+    double firstHighX = 0;
     CueSense sense = CueSense::Unset;
 };
 
@@ -83,8 +89,8 @@ public:
     // the click has exactly this tag, and the pattern's other clicks have
     // the tags they had. Unset only takes its tags away. False for no such
     // click, and for one whose tag a reload would not keep: a range that is
-    // not finite or the wrong way round, or an input the game does not
-    // have.
+    // not finite or the wrong way round, an input the game does not have,
+    // or a place past 100,000.
     bool tag(std::span<const ClickStat> clicks, std::size_t click, CueSense sense);
     bool save() const;
 
@@ -102,9 +108,9 @@ const LabTiming* timingFor(const ClickStat& click, std::span<const LabTiming> ti
 // `clicks` as: the tag that is for it, and of several the one set last. Two
 // patterns have a click in common where it is at the same place in both and
 // its ranges meet, so they have its tag in common. A range only widens as
-// passes come in, so a tag stays its click's for as long as the click keeps
-// its place: a section that starts at another anchor has other places.
-// Unset when the player has not tagged the click, and for no such click.
+// passes come in, so a tag stays its click's for as long as its pattern
+// starts with the same click. Unset when the player has not tagged the
+// click, and for no such click.
 CueSense cueSenseOf(std::span<const ClickStat> clicks, std::size_t click, std::span<const CueTag> tags);
 
 // Where the cue helper marks a click: `click` is the click's place in the
