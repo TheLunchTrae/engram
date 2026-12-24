@@ -81,6 +81,17 @@ std::optional<std::vector<Package>> parseReleases(std::string_view json, std::sp
 // A mod the list names that is not in `mods` is left out.
 std::optional<std::vector<Package>> parseBetas(std::string_view json, std::span<const ManagedMod> mods);
 
+// Where GitHub is asked for the build record of `package`: the attestations
+// the repository holds for a file with the package's SHA-256. Nothing for a
+// release, whose SHA-256 GitHub itself reports. A beta's SHA-256 comes from
+// the site that also holds the package, so a beta is installed only when
+// GitHub has a build record of it.
+std::optional<std::string> buildRecordUrl(const Package& package);
+
+// Why `json`, GitHub's answer to "list attestations", is no build record, or
+// nothing when it lists an attestation.
+std::optional<std::string> buildRecordProblem(std::string_view json);
+
 // Why a download is not `package`, or nothing when it has the published size
 // and SHA-256. `sha256` is the download's, in lowercase hex.
 std::optional<std::string> downloadProblem(const Package& package, std::uint64_t size, std::string_view sha256);

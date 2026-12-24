@@ -86,12 +86,55 @@ jobs:
         with:
           path: ${{ runner.temp }}/site
 
+  # The installer installs a beta only when GitHub has a build record of it:
+  # an attestation of a file with the package's SHA-256. This is the only job
+  # that may attest. It attests the packages as the site is about to hold
+  # them, before the site names them.
+  records:
+    name: Build records
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: betas
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: github-pages
+          path: ${{ runner.temp }}/pages
+      - name: Unpack the site
+        run: |
+          mkdir "$RUNNER_TEMP/site"
+          tar -xf "$RUNNER_TEMP/pages/artifact.tar" -C "$RUNNER_TEMP/site"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/site/beta/*/*.geode
+      # The question the installer asks, for each SHA-256 the list names, so
+      # that a set the installer would refuse never reaches the site. It is
+      # asked with the job's token: requests without a sign-in share one limit
+      # with everything else at the runner's address.
+      - name: Check that GitHub has a build record of every package in the list
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          listed=$(jq -r '.mods[] | "\(.sha256) \(.id)"' "$RUNNER_TEMP/site/beta.json")
+          while read -r sha256 id; do
+            if ! records=$(gh api "repos/$GITHUB_REPOSITORY/attestations/sha256:$sha256" --jq '.attestations | length') \
+              || [ "$records" -eq 0 ]; then
+              echo "::error::GitHub has no build record of $id, so the set is not published."
+              exit 1
+            fi
+          done <<<"$listed"
+
   # The only job that may write to GitHub Pages. It replaces the whole site,
   # so the site holds one beta set at a time.
   publish:
     name: Publish betas
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: betas
+    needs: records
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -119,38 +162,6 @@ jobs:
       - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         id: deployment
         if: steps.newest.outputs.publish == 'true'
-
-  # A one-off question: what GitHub's attestation API answers without a
-  # sign-in, for a public repository. It leaves with its answer.
-  probe:
-    name: Attestation probe
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions: {}
-    steps:
-      - name: Ask without a sign-in
-        run: |
-          ask() {
-            echo "== $1"
-            code=$(curl -sS -o "$RUNNER_TEMP/answer.json" -D "$RUNNER_TEMP/headers.txt" -w '%{http_code}' "https://api.github.com/repos/$1")
-            echo "status $code"
-            grep -i '^x-ratelimit-\(limit\|remaining\)' "$RUNNER_TEMP/headers.txt" || true
-            jq -c 'if type == "object" and has("attestations") then {count: (.attestations | length),
-              entry: (.attestations[0] | if . == null then null else keys end),
-              bundle: (.attestations[0] | if . == null then null else (.bundle | type) end)} else . end' "$RUNNER_TEMP/answer.json" || head -c 300 "$RUNNER_TEMP/answer.json"
-          }
-          none=$(printf '0%.0s' {1..64})
-          # A repository that has attestations, for a file it attested.
-          curl -fsSL -o "$RUNNER_TEMP/gh.tgz" "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_linux_amd64.tar.gz"
-          ask "cli/cli/attestations/sha256:$(sha256sum "$RUNNER_TEMP/gh.tgz" | cut -d' ' -f1)"
-          # This repository, for a file nobody attested and for its release packages.
-          ask "$GITHUB_REPOSITORY/attestations/sha256:$none"
-          curl -sS "https://api.github.com/repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
-          jq -r '.[] | .tag_name as $tag | .assets[] | "\($tag) \(.name) \(.digest)"' "$RUNNER_TEMP/releases.json" | head -5 | while read -r tag name digest; do
-            echo "-- $tag $name"
-            ask "$GITHUB_REPOSITORY/attestations/$digest"
-          done
 
   release:
     name: Release

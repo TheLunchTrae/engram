@@ -102,4 +102,9 @@ std::string requestErrorText(Package::Source asked, int status) {
     return "The server answered with error " + std::to_string(status) + ".";
 }
 
+std::string buildRecordErrorText(int status) {
+    if (status == 404) return "GitHub has no record of this build.";
+    return requestErrorText(Package::Source::Release, status);
+}
+
 } // namespace installer

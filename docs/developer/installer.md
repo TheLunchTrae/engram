@@ -82,7 +82,7 @@ The fields are the ones in GitHub's REST reference for [releases](https://docs.g
 Two limits follow from this request:
 
 - Only the 100 most recent releases are read.
-- GitHub answers 60 requests an hour from one network address without a sign-in. The installer makes one when the game starts, one for each **Check again**, and one when **Install betas** changes after a check was made. With the check at startup off, it makes the first one when the list is opened.
+- GitHub answers 60 requests an hour from one network address without a sign-in. The installer makes one when the game starts, one for each **Check again**, and one when **Install betas** changes after a check was made. With the check at startup off, it makes the first one when the list is opened. It makes one more for each beta package of a set it installs, for the package's [build record](#build-records).
 
 ## Betas
 
@@ -143,6 +143,28 @@ Geode compares versions the same way, and two facts shape a beta set. Core tests
 
 The stamping script therefore rewrites each requirement on another mod of the repository to `>=` that mod's own beta version. The mods of one build require each other, so a beta of one mod is installed together with the betas of the mods it requires, and the next release of each meets the requirement too.
 
+### Build records
+
+The list and the packages come from one site, so the SHA-256 in the list says nothing about where a package was built. The installer therefore installs a beta only when GitHub has a build record of it: an [artifact attestation](https://docs.github.com/en/actions/security-guides/using-artifact-attestations-to-establish-provenance-for-builds) that this repository holds for a file with the package's SHA-256.
+
+**Making them.** The `Build records` job of the `Build` workflow runs for a push to `main`, after the site is written and before it is published. It takes the packages out of the site that is about to be published and attests them with `actions/attest`. The action signs a statement that this run of the workflow built files with those SHA-256s, and stores it with the repository. The job then asks GitHub for the record of every SHA-256 in the site's list, and fails when one has none, so a set that the installer would refuse is not published. The job is the only one with permission to attest: `attestations: write` to store the statement and `id-token: write` to sign it. It has no permission to write to GitHub Pages.
+
+An attestation is public. It names the repository, the workflow, the commit, and each file's name and SHA-256, and its signature is in Sigstore's public log.
+
+**Asking for them.** Before the installer downloads a beta package, it asks GitHub for `https://api.github.com/repos/TheLunchTrae/engram/attestations/sha256:<SHA-256>`, without signing in (`buildRecordUrl`). The SHA-256 is the one in the beta list, which the download has to match afterwards.
+
+| Answer | Meaning |
+| --- | --- |
+| Status 200, and an object whose `attestations` is a list with an item | GitHub has a build record, and the package is downloaded. |
+| Status 200 and an empty `attestations` list, or status 404 | GitHub has no record. |
+| Anything else | The request failed, or the answer is not in the form expected. |
+
+`buildRecordProblem` reads an answer with status 200, and `buildRecordErrorText` gives the reason for any other status. Without a record the set fails as it does when a download fails: nothing of it is installed, and the mod's row says why. A release has no build record to ask for, because GitHub itself reports its SHA-256.
+
+The installer reads whether GitHub lists an attestation, and nothing of the attestation itself. Each one comes with a signed bundle, or with the address of one on another host, that says which run, commit and branch made the file. Checking that signature takes Sigstore's certificates and its log, which the installer does not take on. [What the installer trusts](#what-the-installer-trusts) says what follows from that.
+
+The answers are the ones GitHub gives a request without a sign-in from a GitHub Actions runner. For a file that a public repository attested, the status is 200 and the answer is `{"attestations": [...]}`, where each item has `bundle`, `bundle_url`, `initiator` and `repository_id`. For a file that repository did not attest, the status is 200 and the list is empty. This repository answers with status 404 and GitHub's `Not Found` object while it holds no attestation at all, so the installer takes both answers as no record. The address is the one in GitHub's REST reference for [attestations](https://docs.github.com/en/rest/repos/attestations#list-attestations). The permissions and inputs of `actions/attest` are the ones in its `README.md` and `action.yml` at the version the workflow pins.
+
 ### What the installer does with them
 
 - While **Install betas** is on, a check reads the list of releases and then the beta list. The beta set is offered next to the releases, and the newest version of a mod wins, so a release that is newer than the set is still offered.
@@ -150,6 +172,7 @@ The stamping script therefore rewrites each requirement on another mod of the re
 - A mod the player has not installed is not added: the rule for [startup offers](#the-session) is the same as for releases.
 - When the beta list cannot be read, the releases stand alone: nothing of a beta is offered, and nothing goes back. The list says why.
 - With **Install betas** off, a mod that has a beta installed is offered its newest release, which is a step [back](#going-back), and a mod that requires that beta goes back with it. A mod that has no release keeps its beta. While it does, a mod that it requires at its beta version cannot go back: selecting **Go back** for that mod shows which mod to uninstall first.
+- GitHub is asked for a [build record](#build-records) only for a beta of a set that is being installed, so never while **Install betas** is off.
 - The installer asks the beta site for nothing while **Install betas** is off. A check reads the setting again before it asks for the beta list, a set with a beta in it is not started while the setting is off, and turning the setting off ends such a set that is still downloading, with nothing of it installed. An answer of the beta site that comes after the setting was turned off is not read.
 
 ## Versions and requirements
@@ -217,6 +240,8 @@ The beta site holds one set. An earlier beta cannot be gone back to: from a beta
 
 ## Installing a set
 
+A beta package is downloaded only once GitHub has answered with a [build record](#build-records) of it (`Installer::onBuildRecordRead`). A beta without one fails the set before its download starts.
+
 `Installer::stage` has a whole package in memory when it starts. Before it, the installer reads Geode's state again, and a withdrawn set ends there. Each package takes these steps in order as it arrives. A package that fails one is deleted, and the set fails with it:
 
 1. The size and the SHA-256 of the download match the published ones (`downloadProblem` in the core).
@@ -272,7 +297,14 @@ The installer keeps these in its saved values, each a text. It writes them to di
 
 For a release, the installer trusts GitHub's answers over HTTPS, and the releases of this repository. The SHA-256 comes from GitHub's API and the package from GitHub's download servers, so it protects against a download that is damaged or replaced on the way. It does not protect against a release published by someone who controls the repository. A player who downloads a package from the releases page by hand trusts the same things.
 
-For a beta, the installer trusts the beta site over HTTPS. The list and the packages come from the same site, so the SHA-256 in the list catches a damaged or incomplete download and a package of another build. It does not catch a site that serves a list and a package made to match: someone who controls the site, the domain or its DNS can serve both. That is more than a release asks the player to trust, and it is why betas are off until the player turns them on.
+For a beta, the installer trusts the beta site over HTTPS for the list and the packages, and GitHub's answers over HTTPS for the [build record](#build-records). The list and the packages come from the same site, so the SHA-256 in the list catches a damaged or incomplete download and a package of another build, and does not catch a site that serves a list and a package made to match. The build record does: GitHub lists one only for a file that was attested in this repository, which takes permission to write to the repository. Someone who controls the site, the domain or its DNS, and not the repository, cannot make the installer install a file of their own.
+
+The build record leaves two things open:
+
+- The site decides which attested packages the installer sees. Someone who controls it can keep serving an earlier beta set, or put packages of two builds of `main` in one list. Each package is still one that the repository built, holds the mod and version the list names, and is installed only in a set that meets its requirements.
+- The installer does not check an attestation's signature, or which run, commit or branch it names. Anyone who can run a workflow in the repository with permission to attest, which is anyone who can push a branch to it, can add an attestation for any file. So a beta depends on the repository and on GitHub, as a release does: to have the installer install a file of their own, someone needs control of the site and permission to write to the repository.
+
+Betas are builds of `main` that nobody tested, and they are off until the player turns them on.
 
 ## In the game
 
@@ -296,4 +328,5 @@ For a beta, the installer trusts the beta site over HTTPS. The list and the pack
 - A version earlier than a declined one of its kind is not brought up by itself either. So after **Not now** to a release, the main menu does not ask about a set that takes that mod back to an earlier release, as the way back with **Install betas** off can. The list offers it.
 - The installer does not repair a requirement that is broken already, such as after a package was replaced by hand. Geode reports it, and the list offers the versions that fix it when they are published.
 - A game that ends while a set is being put in place, between two packages, leaves part of the set. Geode loads what is there, because of the order the packages are put in place, and the installer offers the rest at the next start. The order cannot help a set that moves a mod to another major version, which the earlier versions of the mods that require it do not load with.
+- A beta cannot be installed while GitHub does not answer the question about its build record, such as while it limits requests from the network. The set fails with the reason, and **Try again** asks again.
 - The beta site holds only the newest set, and GitHub Pages can serve an address for some minutes after the site was replaced. A list that is read just before a push to `main` is published can name packages that are gone: the downloads fail, and **Check again** reads the new list.

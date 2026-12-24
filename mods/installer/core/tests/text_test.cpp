@@ -1,5 +1,7 @@
 #include "installer/text.hpp"
 
+#include "installer/packages.hpp"
+
 #include <doctest/doctest.h>
 
 #include <string>
@@ -259,4 +261,13 @@ TEST_CASE("a failed request is explained by its status and by who was asked") {
     CHECK(requestErrorText(Source::Beta, 403) == "The beta site is limiting requests from this network. Try again later.");
     CHECK(requestErrorText(Source::Release, 404) == "The file was not found.");
     CHECK(requestErrorText(Source::Beta, 500) == "The server answered with error 500.");
+}
+
+TEST_CASE("GitHub's \"not found\" for a build record reads as its empty list does, and any other failure as GitHub's") {
+    const auto noRecord = buildRecordProblem(R"({"attestations": []})");
+    REQUIRE(noRecord.has_value());
+
+    CHECK(buildRecordErrorText(404) == *noRecord);
+    CHECK(buildRecordErrorText(403) == requestErrorText(Package::Source::Release, 403));
+    CHECK(buildRecordErrorText(-1) == requestErrorText(Package::Source::Release, -1));
 }

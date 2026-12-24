@@ -35,6 +35,16 @@ std::string userAgent() {
     return fmt::format("engram-installer/{}", Mod::get()->getVersion().toNonVString());
 }
 
+// A request to GitHub's API, for an answer in the form the core reads.
+web::WebRequest githubRequest() {
+    auto request = web::WebRequest();
+    request.userAgent(userAgent());
+    request.header("Accept", "application/vnd.github+json");
+    request.header("X-GitHub-Api-Version", "2022-11-28");
+    request.timeout(asp::Duration::fromSecs(30));
+    return request;
+}
+
 // The saved values. docs/developer/installer.md describes them.
 constexpr const char* kUnfitOnKey = "unfit-on";
 
@@ -162,6 +172,7 @@ void Installer::setBetas(bool on) {
     if (!running || m_session.busy()) return;
     // The session ended a set with a beta in it. Nothing more is asked of
     // the beta site, and nothing of the set was put in place yet.
+    m_buildRecordTask.cancel();
     m_downloadTask.cancel();
     m_downloadRequest.reset();
     this->discardStaged();
@@ -206,12 +217,7 @@ void Installer::check() {
     m_checkError.clear();
     m_betaError.clear();
 
-    auto request = web::WebRequest();
-    request.userAgent(userAgent());
-    request.header("Accept", "application/vnd.github+json");
-    request.header("X-GitHub-Api-Version", "2022-11-28");
-    request.timeout(asp::Duration::fromSecs(30));
-    m_checkTask.spawn(request.get(releaseListUrl()), [this](web::WebResponse response) {
+    m_checkTask.spawn(githubRequest().get(releaseListUrl()), [this](web::WebResponse response) {
         this->onReleasesRead(response);
     });
 }
@@ -366,12 +372,49 @@ void Installer::startNextDownload() {
     const auto next = m_session.startNext();
     if (!next) return;
 
+    const auto buildRecord = buildRecordUrl(next->package);
+    if (!buildRecord) {
+        this->downloadPackage(*next);
+        return;
+    }
+    m_buildRecordTask.spawn(githubRequest().get(*buildRecord), [this, download = *next](web::WebResponse response) {
+        this->onBuildRecordRead(download, response);
+    });
+}
+
+void Installer::onBuildRecordRead(const Session::Download& download, const web::WebResponse& response) {
+    // The package is refused unless the answer is read and holds a record.
+    std::optional<std::string> error = "GitHub's answer could not be read.";
+    try {
+        if (!response.ok()) {
+            error = buildRecordErrorText(response.code());
+            log::warn("The build record was not read: status {}, {}", response.code(), response.errorMessage());
+        } else if (const auto body = response.string(); body.isOk()) {
+            error = buildRecordProblem(body.unwrap());
+        }
+    } catch (const std::exception& thrown) {
+        log::error("Reading the build record failed: {}", thrown.what());
+    }
+    if (!error) {
+        this->downloadPackage(download);
+        return;
+    }
+
+    log::warn(
+        "{} {} was not downloaded: {}", catalog()[download.mod].name, download.package.version.toString(), *error
+    );
+    m_session.finishDownload(std::move(error));
+    // The set failed, and nothing of it is installed.
+    this->endSet();
+}
+
+void Installer::downloadPackage(const Session::Download& download) {
     m_downloadRequest.emplace();
     m_downloadRequest->userAgent(userAgent());
     m_downloadRequest->timeout(asp::Duration::fromSecs(300));
     m_downloadTask.spawn(
-        m_downloadRequest->get(packageUrl(next->package, catalog()[next->mod])),
-        [this, download = *next](web::WebResponse response) { this->onDownloaded(download, response); }
+        m_downloadRequest->get(packageUrl(download.package, catalog()[download.mod])),
+        [this, download](web::WebResponse response) { this->onDownloaded(download, response); }
     );
 }
 

@@ -323,6 +323,7 @@ These need a beta set on the beta site, which a push to `main` publishes.
 - **Turning the setting off in the middle**: select **Update** for a set of betas, and while it downloads, open the installer's page in Geode with **i** and turn **Install betas** off. Back in the list, no row is downloading, and no beta was installed: the packages in `geode/mods` are the ones from before, and the folder has no `.part` or `.old` file.
 - After another push to `main` is published, the next start offers the newer set.
 - **Without the beta site**: add a line to the `hosts` file that points `engram.traejks.dev` at `127.0.0.1`. With the setting on, **Check again** leaves a note in the list that the betas could not be read, and the list still shows the releases and offers no step back. With the setting off, **Check again** shows no such note. Remove the line afterwards.
+- **Without GitHub's answer about a beta**: with the setting on and a beta offered in the list, add a line to the `hosts` file that points `api.github.com` at `127.0.0.1`, and select **Update**. The row ends with a reason that can be read and a **Try again** button, without showing a percentage above 0. The packages in `geode/mods` are the ones from before, and the folder has no `.part` file. After removing the line, **Try again** installs the set.
 - After turning the setting off, the installer's list shows each mod that has a beta with its latest release and a **Go back** button, without a restart of the game.
 - At the next start, the main menu asks whether to go back to the releases, lists every mod that goes back, and has the warning about saved data. **Not now** keeps the betas, and the question does not come again, also after a restart. **Install** and a restart put the releases back, and Geode reports no problem.
 - **A beta of the installer that is replaced by hand**: with the betas of all mods installed and the setting on, replace the installer's package in `geode/mods` with the one from the latest release, and start the game. Engram does not load, and Geode's mod list says that the installer needs an update. The main menu offers the installer's beta: answer **Not now**. After turning the setting off, **Go back** in Engram's row, and in the lab's when it is installed, and a restart, the mods load at their releases.
@@ -389,9 +390,10 @@ These need a beta set on the beta site, which a push to `main` publishes.
 
 These are checked on GitHub, not in the game.
 
-- Once, before the first push to `main` that publishes: the repository's Pages settings have **GitHub Actions** as the source, the custom domain `engram.traejks.dev` with HTTPS enforced, and the `github-pages` environment allows deployments from `main`. The Actions settings allow `actions/upload-pages-artifact` and `actions/deploy-pages`.
+- Once, before the first push to `main` that publishes: the repository's Pages settings have **GitHub Actions** as the source, the custom domain `engram.traejks.dev` with HTTPS enforced, and the `github-pages` environment allows deployments from `main`. The Actions settings allow `actions/upload-pages-artifact`, `actions/deploy-pages` and `actions/attest`.
 
-- A push to `main` starts a `Build` run whose **Publish betas** job succeeds. The beta site's list then names that push's commit.
-- A pull request's `Build` run has the **Beta set** job and skips **Publish betas**. The site is unchanged. A `Build` run started by hand, without a release, does the same.
+- A push to `main` starts a `Build` run whose **Build records** and **Publish betas** jobs succeed. The beta site's list then names that push's commit, and the run's summary links the attestation of its packages.
+- `https://api.github.com/repos/TheLunchTrae/engram/attestations/sha256:<sha256>` in a browser, with a `sha256` from the beta site's list in place of `<sha256>`, shows a list with an attestation.
+- A pull request's `Build` run has the **Beta set** job and skips **Build records** and **Publish betas**. The site is unchanged, and nothing is attested. A `Build` run started by hand, without a release, does the same.
 - Running an earlier `Build` run of `main` again, or only its **Publish betas** job, publishes nothing: the job gives a notice that `main` has moved on, and the site is unchanged.
-- A release run skips **Beta set** and **Publish betas**, and its packages have versions without a suffix.
+- A release run skips **Beta set**, **Build records** and **Publish betas**, and its packages have versions without a suffix.

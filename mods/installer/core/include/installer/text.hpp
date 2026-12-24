@@ -42,4 +42,9 @@ std::string startupOfferText(const Session& session);
 // to GitHub for a release, or to the beta site.
 std::string requestErrorText(Package::Source asked, int status);
 
+// The same for the request that asks GitHub for a build record. GitHub
+// answers "not found" for a repository that holds no attestation at all,
+// which says what an empty list says: there is no record.
+std::string buildRecordErrorText(int status);
+
 } // namespace installer

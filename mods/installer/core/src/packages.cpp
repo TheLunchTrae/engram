@@ -248,6 +248,26 @@ std::optional<std::vector<Package>> parseBetas(std::string_view json, std::span<
     return betas;
 }
 
+std::optional<std::string> buildRecordUrl(const Package& package) {
+    switch (package.source) {
+        case Package::Source::Release: return std::nullopt;
+        case Package::Source::Beta: break;
+    }
+    return "https://api.github.com/repos/" + std::string(kRepository) + "/attestations/" + std::string(kDigestPrefix)
+        + package.sha256;
+}
+
+std::optional<std::string> buildRecordProblem(std::string_view json) {
+    const Json root = Json::parse(json, nullptr, false);
+    const auto attestations = root.is_object() ? root.find("attestations") : root.end();
+    if (attestations == root.end() || !attestations->is_array()) return "GitHub's answer could not be read.";
+    const bool recorded = std::any_of(attestations->begin(), attestations->end(), [](const Json& attestation) {
+        return attestation.is_object();
+    });
+    if (!recorded) return "GitHub has no record of this build.";
+    return std::nullopt;
+}
+
 std::optional<std::string> downloadProblem(const Package& package, std::uint64_t size, std::string_view sha256) {
     if (size != package.size) return "The download is not complete.";
     if (sha256 != package.sha256) return "The download does not match the published checksum.";
