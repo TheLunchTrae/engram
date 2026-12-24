@@ -22,8 +22,8 @@ included. It fails, and names each problem, when:
 The addresses beta.json and beta/ are the beta set's. The Build workflow adds
 them to the site after this check, which follows no link to them.
 
-What a script does when it runs is not checked: only what the built files
-name.
+What a script does when it runs is not checked, and a script file is not
+read: only what the built pages and style sheets name.
 """
 
 import pathlib
@@ -46,6 +46,8 @@ LOADS = {
     "srcset": {"img", "source"},
     "poster": {"video"},
     "data": {"object"},
+    "href": {"image"},
+    "xlink:href": {"image"},
 }
 LOADING = {"stylesheet", "icon", "preload", "modulepreload", "prefetch", "preconnect", "dns-prefetch", "manifest"}
 # A class that makes the theme's script ask another site.
@@ -55,10 +57,14 @@ ASKS = {
     "pyodide": "a code block that runs in the page, which the theme runs with scripts from another site",
     "md-source": "the repository's box, for which the theme asks GitHub on every visit: remove repo_url",
 }
-# The address of a file that a style sheet loads, when it names a site.
-SHEET = re.compile(r"""(?:url\(\s*|@import\s+)["']?((?:https?:)?//[^\s"')]+)""", re.IGNORECASE)
-# An address that names a site, in a script written into a page.
-NAMED = re.compile(r"""https?://[^\s"'<>)\\]+""", re.IGNORECASE)
+# An address that names a site, as a style sheet or a script written into a
+# page has it: after a quote or an opening parenthesis.
+NAMED = re.compile(r"""["'`(]\s*((?:https?:)?//[a-z0-9-]+(?:\.[a-z0-9-]+)+[^\s"'`<>)\\]*)""", re.IGNORECASE)
+# The host of the names of XML's vocabularies, which nothing loads.
+NAMESPACES = "www.w3.org"
+# Where one address of a srcset ends: at a comma before a space or after a
+# size. An address can hold a comma itself.
+NEXT = re.compile(r",(?=\s)|(?<=\d[wxh]),")
 
 # The id of an element that a script of the guide asks a page for.
 WANTED = re.compile(r"""getElementById\(\s*["']([^"']+)["']\s*\)""")
@@ -89,10 +95,11 @@ class Page(HTMLParser):
         for attribute, tags in LOADS.items():
             if tag in tags and attrs.get(attribute):
                 # A srcset is a list of addresses, each with a size after it.
-                values = attrs[attribute].split(",") if attribute == "srcset" else [attrs[attribute]]
+                values = NEXT.split(attrs[attribute]) if attribute == "srcset" else [attrs[attribute]]
                 self.links += [(value.split()[0], LOADS_IT) for value in values if value.split()]
-        self.styled(attrs.get("style", ""))
-        if tag in ("style", "script") and "src" not in attrs:
+        self.named(attrs.get("style", ""), LOADS_IT)
+        # A script that holds data, such as the theme's settings, runs nothing.
+        if tag in ("style", "script") and "src" not in attrs and not attrs.get("type", "").lower().endswith("json"):
             self.written = tag
 
     def handle_endtag(self, tag):
@@ -100,13 +107,11 @@ class Page(HTMLParser):
             self.written = None
 
     def handle_data(self, data):
-        if self.written == "style":
-            self.styled(data)
-        elif self.written == "script":
-            self.links += [(address, NAMES_IT) for address in NAMED.findall(data)]
+        if self.written:
+            self.named(data, LOADS_IT if self.written == "style" else NAMES_IT)
 
-    def styled(self, sheet):
-        self.links += [(address, LOADS_IT) for address in SHEET.findall(sheet)]
+    def named(self, text, how):
+        self.links += [(address, how) for address in NAMED.findall(text)]
 
 
 def nav_pages(entry):
@@ -151,29 +156,32 @@ def site():
     home = urlsplit(tomllib.loads(CONFIG.read_text(encoding="utf-8")).get("project", {}).get("site_url", ""))
     root = home.path.rstrip("/") + "/"
 
-    problems = []
-    # What the navigation or the theme does wrong, it does on every page: one
-    # line names it.
-    said = set()
+    # What is wrong, and the pages or files that have it. The navigation and
+    # the theme put the same thing on every page: one line names it.
+    found = {}
 
-    def problem(key, text):
-        if key not in said:
-            said.add(key)
-            problems.append(text)
+    def problem(kind, what, where, text):
+        found.setdefault((kind, what), (f"{where}: {text}", set()))[1].add(where)
+
+    def elsewhere(address):
+        host = urlsplit(address).netloc.lower()
+        return host != NAMESPACES and (not home.netloc or host != home.netloc.lower())
 
     for name, page in built.items():
         where = f"{SITE}/{name}"
         for asked in sorted(ASKS.keys() & page.classes):
-            problem(asked, f"{where}: the page has {ASKS[asked]}.")
+            problem("asks", asked, where, f"the page has {ASKS[asked]}.")
         for address, how in page.links:
             parts = urlsplit(address)
             if parts.scheme.lower() not in ("", "http", "https"):
                 continue  # mailto:, data: and the like name no site
             path = unquote(parts.path)
             if parts.netloc:
-                if not home.netloc or parts.netloc.lower() != home.netloc.lower():
+                if elsewhere(address):
                     if how:
-                        problem(address, f"{where}: the page {how} {address}, which is on another site.")
+                        problem("loads", address, where, f"the page {how} {address}, which is on another site.")
+                    continue
+                if parts.netloc.lower() == NAMESPACES:
                     continue
                 path = path or "/"
             target = name
@@ -190,23 +198,26 @@ def site():
                 if (SITE / target).is_dir():
                     target = posixpath.join(target, "index.html")
                 if not (SITE / target).is_file():
-                    problem(target, f"{where}: {address} leads to no file of the site.")
+                    problem("file", target, where, f"{address} leads to no file of the site.")
                     continue
             heading = unquote(parts.fragment)
             if heading and target in built and heading not in built[target].ids:
-                problems.append(f"{where}: {address} leads to no heading of that page.")
+                problem("heading", (target, heading), where, f"{address} leads to no heading of that page.")
 
     for script in sorted(GUIDE.rglob("*.js")):
         for wanted in WANTED.findall(script.read_text(encoding="utf-8")):
             if not any(wanted in page.ids for page in built.values()):
-                problems.append(f"{script}: the script asks for the id {wanted}, which no page has.")
+                problem("id", wanted, script, f"the script asks for the id {wanted}, which no page has.")
 
     for file in sorted(SITE.rglob("*.css")):
-        for address in SHEET.findall(file.read_text(encoding="utf-8")):
-            host = urlsplit(address).netloc.lower()
-            if not home.netloc or host != home.netloc.lower():
-                problem(address, f"{file}: the style sheet loads {address}, which is on another site.")
-    return problems
+        for address in NAMED.findall(file.read_text(encoding="utf-8")):
+            if elsewhere(address):
+                problem("loads", address, file, f"the style sheet loads {address}, which is on another site.")
+
+    return [
+        text + (f" The same in {len(places) - 1} more." if len(places) > 1 else "")
+        for text, places in found.values()
+    ]
 
 
 def main():

@@ -27,8 +27,12 @@
     };
 
     const fill = async () => {
+        // The table is the first one after the heading, wherever the theme
+        // has put it by now: it wraps a table in elements of its own.
         const heading = document.getElementById("the-current-builds");
-        const table = heading?.parentElement.querySelector("table");
+        const table = [...(heading?.parentElement.querySelectorAll("table") ?? [])].find(
+            (table) => heading.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING,
+        );
         if (!table) return;
         table.setAttribute("aria-labelledby", heading.id);
         for (const cell of table.tHead.rows[0].cells) cell.scope = "col";
