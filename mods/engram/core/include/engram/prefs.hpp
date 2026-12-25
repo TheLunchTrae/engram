@@ -10,6 +10,14 @@
 
 namespace engram {
 
+// The level key of a level made in the editor, which has no ID of its own:
+// `editor-<slug>-<hash>`, a readable slug of the name and a hash of all of it,
+// so that names differing only in punctuation or case stay apart. The key
+// names a folder and an entry of the opt-in file, so it holds only ASCII
+// letters, digits and hyphens, whatever bytes the name holds and whatever
+// locale the process runs under.
+std::string editorLevelKey(std::string_view name);
+
 // What the player chose for one level. A level nobody chose anything for is
 // not tracked.
 struct LevelPrefs {

@@ -121,6 +121,10 @@ std::optional<double> QueuedStamps::take(ClickKind kind) {
     return std::nullopt;
 }
 
+int playerMoved(const ClickKind& kind, bool twoPlayerLevel, bool dualMode) {
+    return kind.player == 2 && twoPlayerLevel && dualMode ? 2 : 1;
+}
+
 std::optional<double> sinceSpawnMs(double stampSeconds, double spawnSeconds) {
     const double ms = (stampSeconds - spawnSeconds) * 1000.0;
     if (ms > -1000.0 && ms < 86'400'000.0) return ms;

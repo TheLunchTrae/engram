@@ -25,6 +25,13 @@ struct ClickKind {
     auto operator<=>(const ClickKind&) const = default;
 };
 
+// The player an input moves, 1 or 2, which is the player a click is logged
+// at. A kind's player says whose key it was. The game gives the input to the
+// second player only in a two-player level while dual mode is on: outside dual
+// mode the second player is not in the level, and without two-player mode both
+// players take every input.
+int playerMoved(const ClickKind& kind, bool twoPlayerLevel, bool dualMode);
+
 // One press or release, as the game applied it.
 struct Click {
     ClickKind kind;
@@ -35,8 +42,8 @@ struct Click {
     // The input's own timestamp, in milliseconds since the attempt spawned.
     // Finer than a step. Absent when the input did not come with one.
     std::optional<double> timeMs;
-    // Where the input's player was. x is the coordinate click timing is
-    // measured in: see docs/developer/architecture.md.
+    // Where the player that the input moves was. x is the coordinate click
+    // timing is measured in: see docs/developer/architecture.md.
     double x = 0;
     double y = 0;
     double pct = 0;

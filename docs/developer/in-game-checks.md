@@ -87,6 +87,7 @@ For each case, check the last line of `attempts.jsonl`.
 - **Restart** (the restart key or button) after moving: one line with `outcome` `aborted`, ending where the player was.
 - **Switching checkpoints** several times in a row, in the pause menu and while playing, with PCP and with a start position switcher: no line for a switch during which the player did not move.
 - **Leaving the level** mid-attempt: one `aborted` line. Leaving while dead adds no line.
+- **A level made in the editor**: track one whose name has capitals, spaces and punctuation, and die once. The line is in `levels/editor-<slug>-<hash>/attempts.jsonl`, with the slug that [Formats](formats.md) describes, and the level is still tracked after restarting the game.
 - **Leaving for the editor**: on a tracked level made in the editor, pause mid-attempt and select the edit button. The log gains one `aborted` line, ending where the player was.
 - **Closing the game** mid-attempt on a tracked level, with the window's close button and with Alt+F4: the game closes without a crash report. An `aborted` line for the attempt may or may not be there.
 - **A mod that respawns at once** (an instant-respawn or fast-reset mod): each death is still one line with `outcome` `died`, not `aborted`, and the attempt after it has `noclip` `false`. The same holds in dual mode when the second player is the one that is hit.
@@ -106,7 +107,9 @@ For each case, play on a tracked level and read the last lines of `levels/<level
 - **Practice and start position**: every attempt that adds a line to `attempts.jsonl` adds a line to `clicks.jsonl` with the same ID, also an attempt without any input.
 - **Normal mode**: an attempt from 0% adds no line to `clicks.jsonl` with **Log clicks in normal mode** off, and one with it on.
 - **Every input is there**: tap five times and hold once in an attempt. The line holds six presses and six releases, in order, with `button` 1 and `player` 1. This confirms that the game applies live inputs through `handleButton`.
-- **Platformer buttons do not apply**; in a two-player level with two-player mode on, the second player's inputs have `player` 2.
+- **Platformer buttons do not apply**: press the keys bound to left and right during an attempt, with and without Click Between Frames. No click with `button` 2 or 3 is logged. In a two-player level with two-player mode on, the second player's inputs have `player` 2.
+- **The second player's key outside two-player dual mode**: in a level without two-player mode, play an attempt with a key bound to the second player's jump, the Up arrow unless it was rebound. Note whether the clicks have `player` 1 or 2, and write it into [Architecture](architecture.md#click-logging). Either way their `x` and `y` are where the player was, as with the first player's key. The same holds in a dual part of that level, and in a two-player level before its first dual portal. Repeat with Click Between Frames.
+- **Flip 2-Player Controls**: in a dual part of a two-player level, with the game's **Flip 2-Player Controls** option on, note which player's `y` a click of each key has. The click log reads the second player's position for the second player's key there; write the result into [Architecture](architecture.md#click-logging).
 - **Step**: for two clicks about a second apart at normal speed, note the difference of their `step` values. It shows whether the counter advances by 1 or by 2 per step of 1/240 second; write the result into [Architecture](architecture.md#click-logging).
 - **Timestamp**: `time_ms` is a number for keyboard and mouse inputs, rises through the attempt, and is close to the attempt's elapsed real time at each click. If it is `null` for every click, the game's inputs do not carry Geode's input clock, and the page says so.
 - **Position**: `x` and `pct` of a click made at a recognizable spot match where the player was. A jump made as late as possible before a spike has an `x` just before the spike's.
@@ -140,6 +143,7 @@ For each case, play on a tracked level and read the last lines of `levels/<level
 - The cues disappear on leaving practice mode and on switching to normal mode through PCP, without waiting for a respawn, and on turning tracking off in the pause menu once the game resumes.
 - A cue is silent and its line stays put after the player has passed it; a respawn before the line ticks again.
 - With **Show next anchor in practice mode** off, a click that becomes a killer click during the visit still gets its line at a later respawn, without opening the panel.
+- **Closing the game after a tick**: in practice mode on a level with a cue, let a tick sound, then close the game with the window's close button while the level is open. The game closes without a crash report. The tick's sound is released with the level, and this shows that the game's mixer is still there then.
 
 ## Nothing changes the game
 

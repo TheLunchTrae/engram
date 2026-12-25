@@ -262,6 +262,17 @@ TEST_CASE("more queued inputs than the store holds leave the rest without a time
     CHECK(taken == 32);
 }
 
+TEST_CASE("an input moves the second player only in a two-player level in dual mode") {
+    const ClickKind second{true, 1, 2};
+
+    CHECK(playerMoved(second, true, true) == 2);
+    // Outside dual mode the second player is not in the level.
+    CHECK(playerMoved(second, true, false) == 1);
+    // Without two-player mode both players take every input.
+    CHECK(playerMoved(second, false, true) == 1);
+    CHECK(playerMoved(ClickKind{true, 1, 1}, true, true) == 1);
+}
+
 TEST_CASE("a timestamp counts from the spawn unless it comes from another clock") {
     CHECK(sinceSpawnMs(100.25, 100.0).value() == doctest::Approx(250.0));
     // An input queued just before the respawn is this attempt's.

@@ -4,6 +4,7 @@
 
 #include <doctest/doctest.h>
 
+#include <clocale>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -24,6 +25,27 @@ std::filesystem::path scratchFile(const char* name) {
 }
 
 } // namespace
+
+TEST_CASE("an editor level's key is the same plain ASCII under any locale") {
+    CHECK(editorLevelKey("My Level!") == "editor-my-level-0db56f00");
+    // The hash keeps apart what the slug folds together.
+    CHECK(editorLevelKey("my level") != editorLevelKey("My Level!"));
+    CHECK(editorLevelKey("").starts_with("editor-unnamed-"));
+    CHECK(editorLevelKey(std::string(200, 'a')).size() == std::string("editor--").size() + 40 + 8);
+
+    // "CAFE" with an accent in Latin-1, then a letter in UTF-8.
+    const std::string name = "Caf\xC9 \xE3\x81\x82 2";
+    const std::string key = editorLevelKey(name);
+    CHECK(key.starts_with("editor-caf-2-"));
+    // A locale that takes the accented byte for a letter. The game's process
+    // runs under whatever locale the game or another mod set.
+    for (const char* locale : {"en_US.ISO8859-1", "en_US.ISO-8859-1"}) {
+        if (!std::setlocale(LC_CTYPE, locale)) continue;
+        const std::string under = editorLevelKey(name);
+        std::setlocale(LC_CTYPE, "C");
+        CHECK(under == key);
+    }
+}
 
 TEST_CASE("no level is tracked until the player turns tracking on") {
     const PrefsStore store = PrefsStore::load(scratchFile("empty"));

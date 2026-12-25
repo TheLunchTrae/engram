@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp>
 
 #include <cstdint>
+#include <cstdio>
 #include <optional>
 #include <string>
 #include <system_error>
@@ -60,6 +61,33 @@ bool setAside(const std::filesystem::path& path) {
 }
 
 } // namespace
+
+std::string editorLevelKey(std::string_view name) {
+    // Compared as bytes: <cctype> answers by the process's locale, under
+    // which a byte outside ASCII can count as a letter.
+    std::string slug;
+    for (const char c : name) {
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
+            slug.push_back(c);
+        } else if (c >= 'A' && c <= 'Z') {
+            slug.push_back(static_cast<char>(c - 'A' + 'a'));
+        } else if (!slug.empty() && slug.back() != '-') {
+            slug.push_back('-');
+        }
+        if (slug.size() >= 40) break;
+    }
+    while (!slug.empty() && slug.back() == '-') slug.pop_back();
+    if (slug.empty()) slug = "unnamed";
+
+    std::uint32_t hash = 2166136261u;   // FNV-1a
+    for (const char c : name) {
+        hash ^= static_cast<unsigned char>(c);
+        hash *= 16777619u;
+    }
+    char digits[9];
+    std::snprintf(digits, sizeof digits, "%08x", static_cast<unsigned>(hash));
+    return "editor-" + slug + "-" + digits;
+}
 
 PrefsStore PrefsStore::load(const std::filesystem::path& path) {
     PrefsStore store;
