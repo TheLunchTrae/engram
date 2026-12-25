@@ -1,5 +1,7 @@
 #include "lab/rhythm.hpp"
 
+#include "support.hpp"
+
 #include <doctest/doctest.h>
 
 #include <cmath>
@@ -7,6 +9,7 @@
 
 using namespace engram;
 using namespace engram::lab;
+using namespace engram::lab::test;
 
 namespace {
 
@@ -94,4 +97,41 @@ TEST_CASE("presses that keep no beat, or too few of them, give none") {
     CHECK_FALSE(findBeat(pressesOn(400, 8)).has_value());
     CHECK(findBeat(pressesOn(400, 16)).has_value());
     CHECK_FALSE(findBeat({}).has_value());
+}
+
+TEST_CASE("a slower beat is taken where nearly every press keeps it") {
+    // Presses on every other beat of 400 ms, and some on the beats between.
+    // The two cases differ in how many of forty have one: one, or eight.
+    const auto periodWith = [](int between) {
+        std::vector<double> times;
+        for (int i = 0; i < 40; ++i) times.push_back(1000 + 800.0 * i + (i < between ? 400 : 0));
+        const auto beat = findBeat(times);
+        REQUIRE(beat.has_value());
+        return beat->periodMs;
+    };
+
+    CHECK(periodWith(1) == doctest::Approx(800).epsilon(0.01));
+    CHECK(periodWith(8) == doctest::Approx(400).epsilon(0.01));
+}
+
+TEST_CASE("a click more than 25 ms off a slow beat is off it") {
+    const Beat beat{800, 0};
+    CHECK(onBeat(beat, 8024));
+    CHECK_FALSE(onBeat(beat, 8026));
+}
+
+TEST_CASE("the beat is sought in the presses of each section's most used pattern") {
+    // The first section has no pattern.
+    ClickAnalysis analysis;
+    analysis.sections.resize(1);
+    ClickStat down = stat(press(), 100, 100);
+    down.songMs = 1000;
+    ClickStat up = stat(release(), 130, 130);
+    up.songMs = 1200;
+    analysis.sections.push_back(analysisOf({down, up}).sections[0]);
+    ClickPattern lessUsed;
+    lessUsed.clicks = {down, up, down};
+    analysis.sections.back().patterns.push_back(lessUsed);
+
+    CHECK(pressTimes(analysis) == std::vector<double>{1000});
 }
