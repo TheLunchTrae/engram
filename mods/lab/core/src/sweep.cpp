@@ -17,13 +17,14 @@ int findInput(
     const Recording& recording, const ClickPattern& pattern, int place, double anchorPct, int after
 ) {
     const ClickStat& stat = pattern.clicks[static_cast<std::size_t>(place)];
+    const int order = orderOf(pattern.clicks, static_cast<std::size_t>(place)).place;
     int found = -1;
     double nearest = 0;
     for (std::size_t i = static_cast<std::size_t>(after + 1); i < recording.clicks.size(); ++i) {
         const Click& click = recording.clicks[i];
         if (click.kind != stat.kind) continue;
         if (click.x < stat.lowX - kClickReach || click.x > stat.highX + kClickReach) continue;
-        if (i < recording.places.size() && recording.places[i] && recording.places[i]->place == place
+        if (i < recording.places.size() && recording.places[i] && recording.places[i]->place == order
             && recording.places[i]->anchorPct == anchorPct) {
             return static_cast<int>(i);
         }

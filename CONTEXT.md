@@ -36,7 +36,7 @@ The words this repository uses, in the code, the files the mods write and the do
 - **Fixed seed**: a seed that Engram repeats from attempt to attempt: a kept seed, a saved case's, or the one the lab holds for its replays. An attempt on a fixed seed counts toward its anchor and toward no section or click statistic.
 - **Click**: one press or release of a button, as the game applied it. Its **kind** is the button, the player, and whether it went down or up.
 - **Click track**: every click of one attempt, in order. The **click log** holds a level's click tracks.
-- **Click pattern**: the passes of a section that made the same clicks in the same order.
+- **Click pattern**: the passes of a section in which each player made the same clicks in the same order.
 - **Shared clicks**: the leading clicks two patterns of a section have in common: the same kind, with surviving ranges that meet. A death among them is a **shared death**: it does not say which pattern the player was on.
 - **Surviving range**: for a click of a pattern, the span of x it was at in passes. Its middle is the **center**; where the player usually clicks is the **typical timing**, and the difference is the **bias**, early or late. How much the player's timing of the click varies is its **spread**.
 - **Killer click**: a click that a set share of a section's deaths is put down to.

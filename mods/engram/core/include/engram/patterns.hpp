@@ -5,6 +5,7 @@
 #include "engram/config.hpp"
 #include "engram/types.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -21,7 +22,7 @@ namespace engram {
 enum class DeathCause {
     Early,      // the click came before every click of a pass
     Late,       // the click came after every click of a pass
-    Missing,    // the click never came
+    Missing,    // the click never came, or the run was dead before it did
     Extra,      // an input came where the pattern has none
     InRange,    // nothing was out of range and this was the last input
 };
@@ -65,8 +66,7 @@ struct ClickStat {
     double deathShare = 0;      // of the section's deaths that have a click track
     bool killer = false;
 
-    // Negative when the player typically clicks before the center of the
-    // surviving timings: early.
+    // Negative when the player typically clicks before the center: early.
     double biasX() const { return typicalX - centerX; }
 };
 
@@ -120,7 +120,8 @@ struct PatternOutcome {
     bool operator==(const PatternOutcome&) const = default;
 };
 
-// Passes of a section with the same inputs in the same order.
+// Passes of a section in which each player made the same inputs in the same
+// order. The clicks are in the order of the first of those passes.
 struct ClickPattern {
     std::vector<ClickStat> clicks;
     std::vector<ClickLink> links;       // links[i] joins clicks i and i + 1
@@ -190,16 +191,25 @@ struct ClickAnalysis {
 
 // Where one input of a run is among the clicks that click statistics count:
 // the section it belongs to, by the percent of the section's anchor, and its
-// place among the run's inputs in that section, counted from 0.
+// place among the inputs that its player made in that section, counted from 0.
 struct ClickPlace {
     double anchorPct = 0;
     int place = 0;
-    // Where the run's first input in the section was, which says where the
-    // places are counted from.
+    // Where the first of those inputs was, which says where the places are
+    // counted from.
     double firstX = 0;
 
     bool operator==(const ClickPlace&) const = default;
 };
+
+// The same of a click of a pattern: its place among the clicks of its
+// player, and which click of the pattern the first of those is.
+struct ClickOrder {
+    int place = 0;
+    std::size_t first = 0;
+};
+
+ClickOrder orderOf(std::span<const ClickStat> clicks, std::size_t click);
 
 // The places of a run's `inputs`, one for each, for a run that started at
 // `startPct`. Nothing for an input before the first section that the run

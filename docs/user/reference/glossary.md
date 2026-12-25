@@ -28,7 +28,7 @@ The words this guide and the mods use, each with the page that explains it.
 ## Clicks
 
 - **Click**: one press or release of a button.
-- **Click pattern**: the passes of a section that made the same clicks in the same order.
+- **Click pattern**: the passes of a section in which each player made the same clicks in the same order.
 - **Surviving range**: for a click of a pattern, the span of places it was made at in passes.
 - **Typical timing**: where you usually make a click. Against the middle of the surviving range, it is early or late.
 - **Spread**: how much your timing of a click varies.

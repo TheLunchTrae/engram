@@ -335,6 +335,24 @@ TEST_CASE("a lab timing is for the click at its place, also outside the click's 
     CHECK_FALSE(found(128, 141));
 }
 
+TEST_CASE("a lab timing's place counts its own player's clicks") {
+    // Both players tap together. The lab replayed a run in which the second
+    // player came first, and the pattern has the first player first.
+    std::vector<ClickStat> clicks = {
+        stat(true, 100, 108, false), stat(true, 100, 108, false), stat(false, 130, 138, false),
+    };
+    clicks[1].kind.player = 2;
+    LabTiming second = timing(true, 104, 105, 1);
+    second.kind.player = 2;
+    second.place = ClickPlace{kStart, 0, 104};
+    LabTiming letGo = timing(false, 134, 135, 2);
+    letGo.place = ClickPlace{kStart, 1, 104};
+
+    CHECK(timingFor(clicks, 1, std::span(&second, 1)) != nullptr);
+    CHECK(timingFor(clicks, 0, std::span(&second, 1)) == nullptr);
+    CHECK(timingFor(clicks, 2, std::span(&letGo, 1)) != nullptr);
+}
+
 TEST_CASE("a lab timing without a place is for the click nearest to it that its window meets") {
     const std::vector<ClickStat> clicks = {
         stat(true, 100, 130, false), stat(false, 112, 142, false), stat(true, 120, 150, false),

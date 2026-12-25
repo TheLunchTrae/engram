@@ -173,7 +173,7 @@ A click track whose attempt is not in the attempt log is ignored. The attempt re
 | Field | Meaning |
 | --- | --- |
 | `push`, `button`, `player` | The input, as in the click log. |
-| `anchor_pct`, `place`, `first_x` | Which click of the level the timing is for, with `baseline_x`: the percent of the anchor that the click's section started at, the click's place among the inputs of the replayed run in that section, counted from 0, and where the first of those inputs was. All three are absent when the run began inside the section. |
+| `anchor_pct`, `place`, `first_x` | Which click of the level the timing is for, with `baseline_x`: the percent of the anchor that the click's section started at, the click's place among its player's inputs of the replayed run in that section, counted from 0, and where the first of those inputs was. All three are absent when the run began inside the section. |
 | `baseline_x` | Where the click was in the run the lab replayed. |
 | `x` | Where the lab recommends the click. |
 | `low_x`, `high_x` | The window: the replayed run still passed with the click earlier or later, down to `low_x` and up to `high_x`. |

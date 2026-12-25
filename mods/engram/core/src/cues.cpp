@@ -58,8 +58,8 @@ bool isTimingOf(const LabTiming& timing, std::span<const ClickStat> clicks, std:
     const ClickStat& due = clicks[click];
     if (timing.kind != due.kind || !withinReach(timing.baselineX, due)) return false;
     if (timing.place) {
-        return static_cast<std::size_t>(timing.place->place) == click
-            && withinReach(timing.place->firstX, clicks.front());
+        const ClickOrder order = orderOf(clicks, click);
+        return timing.place->place == order.place && withinReach(timing.place->firstX, clicks[order.first]);
     }
     // Every x of the window passes. One unit covers rounding.
     if (timing.lowX > due.highX + 1 || timing.highX < due.lowX - 1) return false;

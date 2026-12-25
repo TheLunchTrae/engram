@@ -268,6 +268,14 @@ TEST_CASE("a killer click is swept at the input that is at its place in the sect
     // Without a place to go by, or with one in another section, the nearest.
     CHECK(swept(std::nullopt, std::nullopt) == 0);
     CHECK(swept(2, 0, 40) == 0);
+
+    // A place counts the player's own clicks: the first of the second
+    // player's is the pattern's second click.
+    const ClickKind other{true, 1, 2};
+    const ClickAnalysis together = analysisOf({stat(press(), 20, 28), stat(other, 20, 28, true)});
+    Recording recording = recordingOf({{press(), 24}, {other, 24}, {release(), 28}, {other, 31}}, 60);
+    recording.places = {ClickPlace{0, 0, 24}, ClickPlace{0, 1, 24}, ClickPlace{0, 1, 24}, ClickPlace{0, 0, 24}};
+    CHECK(planTargets(recording, together, Scope::Flagged) == std::vector<Target>{{{3}}});
 }
 
 TEST_CASE("the chains Engram flags are swept first, then its killer clicks") {

@@ -32,9 +32,9 @@ A click with 15% of a section's deaths or more, and at least three deaths, is a 
 
 Engram works from your passes, because a pass shows clicks that worked.
 
-1. **Passes show how you click the section.** Passes that make the same presses and releases in the same order form a **click pattern**. If you play a section in two ways, for example with and without an extra tap, you have two patterns, and Engram keeps them apart.
+1. **Passes show how you click the section.** Passes that make the same presses and releases in the same order form a **click pattern**. If you play a section in two ways, for example with and without an extra tap, you have two patterns, and Engram keeps them apart. In two-player mode only each player's own order counts: which of two clicks made together came first does not matter.
 2. **Each click gets a surviving range.** For every click of a pattern, Engram notes where the player was when you made it, in each pass. The earliest and the latest of those places are the ends of the range you survived in.
-3. **Each death is read against the pattern it follows the longest**, click by click. The first click that leaves the pattern gets the death:
+3. **Each death is read against the pattern it follows the longest**, click by click. The first click that is wrong or far out of its range gets the death:
 
     | Verdict | The click |
     | --- | --- |
@@ -44,7 +44,11 @@ Engram works from your passes, because a pass shows clicks that worked.
     | Extra | Is one the pattern does not have. |
     | In range | Every click was where it has worked before. The death goes to the last click before it. |
 
+    No two runs are the same, so with few passes most runs have a click or two a little outside its range that did no harm. When every click is right or only a little out, the death goes to the one that is furthest out for how much you vary it.
+
 4. **A click's share is its deaths out of the section's.** Only deaths with recorded clicks count.
+
+With 20 passes the list is usually right about the click that stops you, and the counts are still rough, most of all in a section of many clicks. They settle as you pass the section more often.
 
 Engram measures a click by where the player was in the level, not by the time since the respawn. A place in the level is the same whether you started on the section's anchor or ran in from further back, and at any speed. The list shows distances as milliseconds, worked out from the player's speed at the click.
 
