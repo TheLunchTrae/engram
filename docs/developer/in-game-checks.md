@@ -469,6 +469,7 @@ These need a beta set on the beta site, which a push to `main` publishes.
 
 - In the list, each installed mod has an **i** button. It opens Geode's page for that mod, on top of the list, and the page works: its settings, **Disable** and **Uninstall**.
 - A mod that is not installed has no **i** button.
+- Geode's page for each mod ends with its **Licenses** section, and the license texts can be read to their end.
 - After **Disable** on Geode's page for Engram, the list says within a second that Engram is disabled. After **Enable**, it says so no more.
 - With Engram disabled and an older version of it installed, the update is offered and names Engram as disabled. After **Install** and a restart, Engram has the newer version and is still disabled in Geode's mod list.
 - After **Uninstall** on Geode's page for Engram, the list shows Engram as not installed, with an **Install** button. After a restart of the game, the main menu does not ask about Engram, and the list still offers it.
