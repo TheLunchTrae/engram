@@ -114,7 +114,7 @@
 		"anchor-min-attempts": {
 			"type": "int",
 			"name": "Attempts that make an anchor",
-			"description": "A start position becomes an anchor once this many attempts have started there.",
+			"description": "A place in the level can become an anchor once this many attempts have started there, from a checkpoint or a start position.",
 			"default": 3,
 			"min": 1,
 			"max": 50

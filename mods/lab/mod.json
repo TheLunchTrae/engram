@@ -28,7 +28,7 @@
 		"sweep-radius": {
 			"type": "int",
 			"name": "Steps to try for one click",
-			"description": "How far the lab moves a click on its own, in steps each way. A window wider than this is reported as open. With Click Between Frames, finding where inside a step a window ends takes up to 7 replays more.",
+			"description": "How far the lab moves a click on its own, in steps each way. A window that goes on past this reads \"or more\" in the panel. With Click Between Frames, finding where inside a step a window ends takes up to 7 replays more.",
 			"default": 12,
 			"min": 1,
 			"max": 48

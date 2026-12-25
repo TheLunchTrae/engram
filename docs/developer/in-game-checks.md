@@ -95,7 +95,9 @@ A mod's save folder is `~/Library/Application Support/GeometryDash/geode/mods/<m
 
 ### What to check first
 
-Do [the test pass](#the-test-pass). For a Mac, its steps are the first proof that the addresses and the member offsets in the bindings are right: a hook that does not run or a member read from the wrong place shows as a step that fails without an error. Three more checks are worth making there early:
+Do [the test pass](#the-test-pass). For a Mac, its steps are the first proof that the addresses and the member offsets in the bindings are right: a hook that does not run or a member read from the wrong place shows as a step that fails without an error. Do step 12 with Click Between Frames disabled, as the list of things to have ready says: with it on, the lab plays inputs inside steps through hooks of its own, and a failure there could be either. Step 17 is the one that turns it on.
+
+Three more checks are worth making there early:
 
 - **Timestamps.** In [Click log](#click-log), `time_ms` shows whether the hook on `processQueuedButtons` runs and whether the game's inputs carry Geode's input clock on a Mac.
 - **Clean play is not flagged.** The first check of [Flags](#flags), also on a display that refreshes at 120 Hz.
@@ -131,7 +133,7 @@ What the cores compute is the same on both: the same code builds for both, and C
 - With tracking on, the panel shows the schedule selector, the recommendation, the totals line, the section table and four buttons. No text overlaps or leaves the panel, including with long reasons and with twenty or more sections.
 - The section list scrolls with the mouse wheel and by dragging, and starts at the top.
 - The schedule arrows change the schedule, the recommendation changes with it, and the choice is still there after restarting the game.
-- **A choice that cannot be saved**: make `levels.json` in the mod's save folder read-only, then switch tracking and change the schedule. Each shows a warning that the choice lasts until the game closes, and the warning fits on screen.
+- **A choice that cannot be saved**: make `levels.json` in the mod's save folder read-only on Windows, or the save folder itself on a Mac (`chmod a-w`, and `chmod u+w` afterward), where a new file can replace a read-only one. Then switch tracking and change the schedule. Each shows a warning that the choice lasts until the game closes, and the warning fits on screen.
 - **Tracked levels that cannot be understood**: with the game closed, copy `levels.json` elsewhere and replace its content with the text `x`. Start the game and open the panel of a level that was tracked, on its page and then in its pause menu. Both say that Engram could not understand `levels.json` and kept it as `levels.json.corrupt`, and the text stays inside the panel. The folder holds that file, and Geode's log names it. Turn tracking on: the panel shows the level's record as before. An untracked level still shows the message, until the game is restarted. Nothing of it shows during play.
 - **Tracked levels that cannot be read** (on Windows): with the game closed, hold `levels.json` open with no sharing, as below. Start the game and open a level's panel: it says that Engram could not read `levels.json`. Turning tracking on warns that the choice could not be saved. After `$f.Close()` and a restart, the tracked levels are as they were.
 - Closing the panel with Esc in the pause menu closes the panel only, not the pause menu.
@@ -276,7 +278,7 @@ These checks need a tracked level whose random triggers decide something you can
 
 ## Flags
 
-- **Clean play** on several levels, including one with a time warp trigger, one at high FPS or with a physics or TPS bypass mod if you use one, and after alt-tabbing: no line has `speedhack` or `noclip` set, and the totals line shows no flagged attempts.
+- **Clean play** on several levels, including one with a time warp trigger, one at high FPS or with a physics or TPS bypass mod if you use one, one with the game's **Smooth Fix** on and a frame rate cap, and after alt-tabbing: no line has `speedhack` or `noclip` set, and the totals line shows no flagged attempts.
 - **Time warp at a checkpoint**: place a practice checkpoint inside a part slowed or sped up by a time warp trigger and play several attempts from it. None has `speedhack` set. The speed monitor expects the game to announce the restored time warp through `PlayLayer::updateTimeWarp`.
 - **Speedhack** from a mod menu: attempts are recorded with `speedhack` `true`.
 - **Noclip** from a mod menu: attempts that pass through an obstacle are recorded with `noclip` `true`.
@@ -325,7 +327,7 @@ Verification is the instrument. It compares where both players are after every s
 - **Inputs are recorded inside steps**: record a cube run of a few seconds with five or more clicks made on the ground, not in the first frame after the respawn, and start **Sweep every click**. The level plays itself twice exactly as you played it, the sweeps start, and the panel shows at least one window to a tenth of a millisecond, as in **Window 4.7 ms**. When every window is a whole number of steps wide, a multiple of 4.2 ms, no input was recorded inside a step: the lab's hooks do not see Click Between Frames' updates, and nothing below can pass.
 - **The same run, several times**: let that sweep finish. No click's line says **Not trusted**. Every replay of a later click repeated the run up to that click, so this is the same run replayed identically as many times as the sweep has replays.
 - **The clicks land where you made them**: in `clicks.jsonl`, the `x` of each click in the two unchanged replays equals its `x` in the recorded run, digit for digit.
-- **Ship**: the same with a run through a ship part with ten or more presses and releases. This is the check of the ship's rotation, which goes through the game's function at `0x84c80`.
+- **Ship**: the same with a run through a ship part with ten or more presses and releases. This is the check of the ship's rotation, which on Windows goes through the game's function at `0x84c80`. On a Mac the game's own path is used, and the check is of that.
 - **Wave**: the same with a run through a wave part with ten or more presses and releases.
 - **Dual**: the same with a run through a dual part, cube and ship, with clicks while both players are on screen.
 - **Other game modes**: the same in ball, UFO, robot, spider and swing, one run each, and a run with a click on an orb and one on a dash orb.
@@ -405,6 +407,7 @@ When a run does not repeat, the panel says that the run did not replay the same 
 - **A click right after the respawn**: record a run with a click made at once after the respawn, in a part with nothing to hit, and sweep it. The line reads **or more** on both sides and **best as recorded**.
 - **The last step counts**: record a run that ends a moment before a spike that your last click clears, and sweep that click. A shift that hits the spike just after the recording's end may pass, and one that hits it within the recording does not: no window reaches a shift whose replay you saw die.
 - **Stop** in the panel ends the replays and leaves the lab armed. **Disarm** ends them and removes the label.
+- **Pausing during a replay**: pause in the middle of a replay, wait a few seconds, and resume. The replay goes on where it was, and the sweep ends with the same windows as one you did not pause. Note it in [The lab](lab.md#trust) if the lab stops or the replay counts as not trusted.
 - **Taking over**: press the jump button during a replay. The lab stops, the label reads **Stopped: you took over**, your press acts as a press, and no button stays down after you let go.
 - **Taking over during a hold**: record a run with a hold of a second or more, start a sweep, and press the jump button while a replay is holding. In `clicks.jsonl`, the replay's line has the lab's press, then a release at the `x` of your press, then your press. This confirms that the lab's hook on `handleButton` runs ahead of Engram's.
 - **Taking over at the respawn**: hold the jump button down from just before a replay's respawn. The attempt that follows is yours: its line in `attempts.jsonl` has no `playback`.

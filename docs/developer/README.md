@@ -18,7 +18,7 @@ The [user guide](../user/index.md) explains the mods in the player's terms. It i
 
 | Path | Contents |
 | --- | --- |
-| `CMakeLists.txt` | The workspace. It pins the libraries the cores share, adds the Geode SDK once, and adds each mod in `mods/`. It builds the cores always, the tests on a native configure, and the mods when the Geode SDK and a Windows or macOS target are present. It sets the oldest macOS a build runs on. |
+| `CMakeLists.txt` | The workspace. It pins the libraries the cores share, adds the Geode SDK once, and adds each mod in `mods/`. It builds the cores always, and the mods when the Geode SDK and a Windows or macOS target are present. The tests are built when the mods are not, and `-DENGRAM_BUILD_TESTS=ON` builds them beside the mods. It sets the oldest macOS a build runs on. |
 | `CMakePresets.json` | The native core builds. |
 | `mods/<mod>/` | One mod: its `CMakeLists.txt`, its `mod.json` with the metadata and settings, and `about.md` and `changelog.md`, the texts Geode shows for it. |
 | `mods/<mod>/core/` | The mod's core: public headers in `include/`, sources in `src/`, and tests in `tests/` ([doctest](https://github.com/doctest/doctest)). |

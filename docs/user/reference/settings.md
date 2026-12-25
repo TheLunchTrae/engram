@@ -51,7 +51,7 @@ These belong to [Mastery states](../engram/mastery.md).
 | **Maintenance: cold passes per day** | 2 | How many of a day's cold attempts must pass for the day to count. |
 | **Maintenance: days with enough cold passes** | 2 | How many of the most recent days must count. |
 | **Maintenance: warm passes** | 8 | How many of the recent attempts must pass for a section to get into Maintenance. It stays there with one pass fewer. |
-| **Maintenance: recent attempts** | 10 | How many recent attempts are looked at. The panel's **Last 10** column follows this number. |
+| **Maintenance: recent attempts** | 10 | How many recent attempts are looked at. The panel's **Last 10** column follows this number. If you set it below **Maintenance: warm passes**, Engram looks at that many attempts instead. |
 
 ### Clicks
 
