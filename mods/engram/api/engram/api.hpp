@@ -76,6 +76,12 @@ GEODE_EVENT_EXPORT(geode::Result<std::vector<engram::CueTag>>, cueTags, (), ());
 // before the level's first tracked spawn.
 GEODE_EVENT_EXPORT(geode::Result<engram::AttemptSeed>, attemptSeed, (), ());
 
+// The case that attempt is on: where it started, and the seed it started
+// from. This is what holdSeed takes to replay the attempt's randomness, and
+// what caseClickAnalysis takes for the statistics of the same case. Fails
+// for an attempt that started outside practice mode.
+GEODE_EVENT_EXPORT(geode::Result<engram::CaseKey>, attemptCase, (), ());
+
 // Starts every coming attempt of the level from `seed`, whatever the
 // player's seed option says, until releaseSeed. The hold also ends when the
 // level or practice mode is left and when tracking is turned off. Fails

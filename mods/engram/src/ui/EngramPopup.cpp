@@ -70,8 +70,8 @@ constexpr float kCaseTop = 113.f;
 constexpr float kColumnCaseName = 8.f;
 constexpr float kColumnCaseStart = 150.f;
 constexpr float kColumnCaseSeed = 205.f;
-constexpr float kColumnCaseUse = 344.f;
-constexpr float kColumnCaseDelete = 390.f;
+constexpr float kColumnCaseUse = 330.f;
+constexpr float kColumnCaseDelete = 386.f;
 
 Tracker* trackerFor(const LevelRef& ref) {
     auto* tracker = Tracker::active();
@@ -674,12 +674,12 @@ void EngramPopup::buildSeeds(const SeedBook& seeds, Tracker* tracker, double tol
         };
         cell(saved.name, kColumnCaseName, kColumnCaseStart - kColumnCaseName - 6.f);
         cell("from " + formatPct(saved.startPct), kColumnCaseStart, kColumnCaseSeed - kColumnCaseStart - 4.f);
-        cell("seed " + seedText(saved.seed), kColumnCaseSeed, kColumnCaseUse - kColumnCaseSeed - 26.f);
+        cell("seed " + seedText(saved.seed), kColumnCaseSeed, kColumnCaseUse - kColumnCaseSeed - 30.f);
 
         auto* useItem = CCMenuItemExt::createSpriteExtra(
             ButtonSprite::create(
                 inUse ? "In use" : "Use", 44, true, "bigFont.fnt", inUse ? "GJ_button_01.png" : "GJ_button_04.png",
-                18.f, 0.4f
+                16.f, 0.4f
             ),
             [this, name = saved.name](CCMenuItemSpriteExtra*) { this->onUseCase(name); }
         );
@@ -687,7 +687,7 @@ void EngramPopup::buildSeeds(const SeedBook& seeds, Tracker* tracker, double tol
         this->placeItem(useItem, {kListLeft + kColumnCaseUse, y});
 
         auto* deleteItem = CCMenuItemExt::createSpriteExtra(
-            ButtonSprite::create("Delete", 44, true, "bigFont.fnt", "GJ_button_06.png", 18.f, 0.4f),
+            ButtonSprite::create("Delete", 44, true, "bigFont.fnt", "GJ_button_06.png", 16.f, 0.4f),
             [this, name = saved.name](CCMenuItemSpriteExtra*) { this->onDeleteCase(name); }
         );
         deleteItem->setID(fmt::format("{}-{}", "delete-case-button"_spr, row));
@@ -728,12 +728,9 @@ void EngramPopup::seedsChanged(const SeedBook& seeds) {
 
 std::optional<CaseKey> EngramPopup::attemptCase() {
     auto* tracker = trackerFor(m_ref);
-    const auto* spawned = tracker ? tracker->spawned() : nullptr;
-    if (!spawned || !spawned->seed.state) {
-        Notification::create("Start an attempt in practice mode first", NotificationIcon::Info)->show();
-        return std::nullopt;
-    }
-    return CaseKey{spawned->startPct, *spawned->seed.state};
+    const auto ran = tracker ? tracker->attemptCase() : std::nullopt;
+    if (!ran) Notification::create("Start an attempt in practice mode first", NotificationIcon::Info)->show();
+    return ran;
 }
 
 void EngramPopup::onSeedOption(SeedOption option) {

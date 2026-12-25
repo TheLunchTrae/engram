@@ -12,7 +12,7 @@ game ──hooks──▶ Tracker ──▶ AttemptRecorder ──▶ attempts.j
         ClickLog ──────────────────────▶ analyzeClicks ──▶ planCues ──▶ panel, cue helper
 ```
 
-- **The core** (`mods/engram/core/`) holds everything that can be computed from a log: reading and writing records, anchor clustering, statistics, mastery, scheduling, click patterns and click statistics, cue planning, the lab timings store, the importers, the export, the attempt recorder, the opt-in store, the speed monitor, the x speed measure and the short English texts. It uses the C++ standard library and nlohmann/json, and no Geode or Cocos type. Its tests run natively.
+- **The core** (`mods/engram/core/`) holds everything that can be computed from a log: reading and writing records, anchor clustering, statistics, mastery, scheduling, click patterns and click statistics, cue planning, the lab timings store, the seed options and saved cases, the importers, the export, the attempt recorder, the opt-in store, the speed monitor, the x speed measure and the short English texts. It uses the C++ standard library and nlohmann/json, and no Geode or Cocos type. Its tests run natively.
 - **The mod layer** (`mods/engram/src/`) reads the game and draws the UI. It turns game events into calls on the core and core results into nodes. Logic that can be tested belongs in the core.
 
 The core does not throw on input it cannot read: it returns an error, or skips the record and counts it. The mod layer still catches at each call into analysis, import and export, so that nothing escapes into the game's call stack.
@@ -260,6 +260,7 @@ At each spawn in practice mode the play layer asks `cuesForAttempt` (core) for t
 | `cueTags` | out | The cue tags the player gave the level's clicks, of every section. |
 | `tagCue` | in | A cue tag for one click of a pattern's clicks, and where the pattern's section starts, in place of the tag the click has. Engram stores it in `lab.json`. |
 | `attemptSeed` | out | The seed the attempt in progress started from, and what set it. |
+| `attemptCase` | out | The case that attempt is on: where it started and its seed. |
 | `holdSeed` | in | A seed for every coming attempt in practice mode, before the player's seed option, until it is released. |
 | `releaseSeed` | in | Ends the hold. |
 | `savedCases` | out | The level's saved cases. |

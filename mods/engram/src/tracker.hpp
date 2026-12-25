@@ -111,6 +111,12 @@ public:
         AttemptSeed seed;
     };
     const Spawned* spawned() const { return m_spawned ? &*m_spawned : nullptr; }
+    // The case that attempt is on. Nothing when it started outside practice
+    // mode, where its seed was not read.
+    std::optional<CaseKey> attemptCase() const {
+        if (!m_spawned || !m_spawned->seed.state) return std::nullopt;
+        return CaseKey{m_spawned->startPct, *m_spawned->seed.state};
+    }
 
     const LevelLog& log() const { return m_file.log(); }
     LevelRecords records() const {

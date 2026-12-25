@@ -70,6 +70,13 @@ Result<engram::AttemptSeed> engram::api::attemptSeed() {
     return Ok(spawned->seed);
 }
 
+Result<engram::CaseKey> engram::api::attemptCase() {
+    GEODE_UNWRAP_INTO(Tracker* tracker, trackedLevel());
+    const auto ran = tracker->attemptCase();
+    if (!ran) return Err("No attempt has started in practice mode");
+    return Ok(*ran);
+}
+
 Result<> engram::api::holdSeed(std::uint64_t seed) {
     GEODE_UNWRAP_INTO(Tracker* tracker, trackedLevel());
     // The seed is set in practice mode only, so a hold asked for anywhere
