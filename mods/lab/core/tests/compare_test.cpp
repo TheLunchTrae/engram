@@ -490,50 +490,87 @@ TEST_CASE("a comparison that practice leaves open needs attempts on a more pract
     CHECK(olderAttempts(settled) == 0);
 }
 
-TEST_CASE("a lead is confident only where both patterns were played in the same stretch") {
+// A pattern played in stretches: when each began, and its runs.
+ClickPattern playedIn(std::vector<ClickStat> clicks, const std::vector<std::pair<int, std::string>>& stretches) {
+    std::string runs;
+    for (const auto& stretch : stretches) runs += stretch.second;
+    ClickPattern pattern = patternOf(std::move(clicks), runs);
+    auto outcome = pattern.outcomes.begin();
+    for (const auto& [from, played] : stretches) {
+        for (int i = 0; i < static_cast<int>(played.size()); ++i) (outcome++)->entry = from + i;
+    }
+    return pattern;
+}
+
+TEST_CASE("a lead is confident only where the other pattern was played beside it") {
     // The older pattern passes every other time, the newer one nine times in
-    // ten. The cases differ in how many attempts on the newer one came after
-    // the last one on the older.
-    const std::vector<ClickStat> old = after(hold(200));
-    const std::string fresh = times("PPPPPPPPPD", 4);
-    const auto played = [&](int ago) {
-        return compared(sectionOf({patternOf(after(tap(300)), fresh), patternOf(old, times("PD", 30), ago)}));
+    // ten. The older one was played first, then the newer one for forty
+    // attempts, then the older one again.
+    const std::string half = times("PD", 20);
+    const std::string most = times("PPPPPPPPPD", 4);
+    const auto played = [&](const std::string& again) {
+        return compared(sectionOf({
+            playedIn(after(tap(300)), {{100, most}}), playedIn(after(hold(200)), {{0, half}, {200, again}}),
+        }));
     };
 
-    const Comparison turns = played(0);
-    CHECK(turns.confidence == Confidence::Confident);
-    CHECK_FALSE(turns.duels[0].apart);
-    // Ten attempts of the newer one are from before the older one's last.
-    CHECK(played(30).confidence == Confidence::Confident);
+    const Duel none = played("").duels[0];
+    CHECK(none.leader.which == Which{true, 0});
+    CHECK(none.confidence == Confidence::Leaning);
+    CHECK(none.apart);
+    CHECK(none.leaderAttempts == 0);
+    CHECK(none.otherAttempts == 10);
 
-    const Duel few = played(31).duels[0];
-    CHECK(few.leader.which == Which{true, 0});
+    const Duel few = played(times("PD", 4) + "D").duels[0];
     CHECK(few.confidence == Confidence::Leaning);
     CHECK(few.apart);
-    // One attempt more on the older one, and every attempt on the newer one
-    // is from before it.
     CHECK(few.otherAttempts == 1);
-    CHECK(few.leaderAttempts == 0);
 
-    // All of them came after: ten on the older one put the two side by side.
-    const Duel none = played(40).duels[0];
-    CHECK(none.confidence == Confidence::Leaning);
-    CHECK(none.otherAttempts == 10);
-    // The same of a lead over too few attempts to be confident.
-    const Duel early = compared(sectionOf({
-        patternOf(after(tap(300)), times("PPPPPPPPPD", 2)), patternOf(old, times("PD", 10), 20),
+    // The attempts it asks for are enough, where they show the lead too.
+    const Duel enough = played(times("PDD", 3) + "D").duels[0];
+    CHECK(enough.confidence == Confidence::Confident);
+    CHECK_FALSE(enough.apart);
+    // The older one passes as often by now: the lead was getting better.
+    const Duel level = played(times("P", 10)).duels[0];
+    CHECK(level.leader.which == Which{true, 0});
+    CHECK(level.confidence == Confidence::Leaning);
+    CHECK_FALSE(level.apart);
+    CHECK(level.otherAttempts == 0);
+}
+
+TEST_CASE("a few early tries of a pattern do not put it beside the other") {
+    const std::string half = times("PD", 20);
+    const std::string most = times("PPPPPPPPPD", 4);
+    const auto tried = [&](const std::string& first) {
+        return compared(sectionOf({
+            playedIn(after(tap(300)), {{0, first}, {200, most}}), playedIn(after(hold(200)), {{100, half}}),
+        })).duels[0];
+    };
+
+    for (const char* first : {"P", "PPPPPPPPP"}) {
+        CAPTURE(first);
+        CHECK(tried(first).confidence == Confidence::Leaning);
+        CHECK(tried(first).otherAttempts == 10);
+    }
+    CHECK(tried("PPPPPPPPPP").confidence == Confidence::Confident);
+}
+
+TEST_CASE("patterns played in turns from the start are beside each other") {
+    // A dozen attempts on each, one and then the other.
+    const auto inTurns = [](std::vector<ClickStat> clicks, std::string_view runs, int turn) {
+        ClickPattern pattern = patternOf(std::move(clicks), runs);
+        for (std::size_t i = 0; i < runs.size(); ++i) pattern.outcomes[i].entry = 2 * static_cast<int>(i) + turn;
+        return pattern;
+    };
+    const Duel duel = compared(sectionOf({
+        inTurns(after(tap(300)), "PPPPPPPPPPPD", 1), inTurns(after(hold(200)), "PDPDPDPDPDPD", 0),
     })).duels[0];
-    CHECK(early.confidence == Confidence::Leaning);
-    CHECK(early.apart);
-    CHECK(early.otherAttempts == 10);
 
-    // Five attempts on the newer one between a dozen on the older one, and
-    // the rest later. One more on the older one has them all in between.
-    ClickPattern newer = patternOf(after(tap(300)), fresh);
-    for (std::size_t i = 5; i < newer.outcomes.size(); ++i) newer.outcomes[i].entry += 100;
-    const Duel mostlyLater = compared(sectionOf({newer, patternOf(old, times("PD", 30), 28)})).duels[0];
-    CHECK(mostlyLater.apart);
-    CHECK(mostlyLater.otherAttempts == 1);
+    CHECK(duel.leader.which == Which{true, 0});
+    CHECK(duel.confidence == Confidence::Leaning);
+    CHECK_FALSE(duel.apart);
+    CHECK(duel.leaderAttempts == 18);
+    CHECK(duel.otherAttempts == 18);
 }
 
 TEST_CASE("a pattern that leads although the other was played last is not held back for it") {
@@ -848,8 +885,8 @@ TEST_CASE("only an end that a sweep found marks a click's room") {
     const Side open = rated(true, true);
     CHECK_FALSE(closed.clicks[0].open);
     CHECK(half.clicks[0].open);
-    CHECK(1 - half.clicks[0].hit == doctest::Approx((1 - closed.clicks[0].hit) / 2));
-    CHECK(open.clicks[0].hit == 1);
+    CHECK(half.clicks[0].hit > closed.clicks[0].hit);
+    CHECK(open.clicks[0].hit > half.clicks[0].hit);
     // How little room there is, is not known either.
     CHECK(closed.leastRoomMs.has_value());
     CHECK_FALSE(half.leastRoomMs.has_value());
@@ -916,12 +953,15 @@ TEST_CASE("a chained click is rated by its distance from the click before it") {
     CHECK(swept.clicks[1].room == Room::Sweep);
     CHECK(swept.clicks[1].roomX == doctest::Approx(6));
     CHECK_FALSE(swept.clicks[1].awaitsSweep);
-    // With neither end found, the distance is not known to go wrong.
+    // With neither end found, the distance goes wrong as often as the
+    // player has died at one that no pass has.
     std::vector<LabTiming> open = timings;
     open[1].lowOpen = true;
     open[1].highOpen = true;
     evidence.timings = open;
-    CHECK(rate(pattern(6), 0, evidence, {}).clicks[1].hit > swept.clicks[1].hit);
+    const Side past = rate(pattern(6), 0, evidence, {});
+    CHECK(past.clicks[1].hit < swept.clicks[1].hit);
+    CHECK(past.clicks[1].hit == doctest::Approx(0.8).epsilon(0.05));
     evidence.timings = timings;
     CHECK(rate(pattern(0), 0, evidence, {}).clicks[0].room == Room::Sweep);
 }

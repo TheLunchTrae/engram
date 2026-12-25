@@ -226,9 +226,9 @@ struct Duel {
     // What would settle it. The patterns have had different amounts of
     // practice, and that may be what they differ by.
     Split split = Split::None;
-    // The leader's latest attempts came after the other's, with too few on
-    // both in between: what it is ahead by may be that the player got better
-    // at the section. It is a leaning then, however large the lead.
+    // Too few of the other's latest attempts came after the first ones of the
+    // leader: what it is ahead by may be that the player got better at the
+    // section. It is a leaning then, however large the lead.
     bool apart = false;
     // Attempts to add on each pattern until there is enough to judge by.
     int leaderAttempts = 0;

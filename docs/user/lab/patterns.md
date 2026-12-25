@@ -81,7 +81,7 @@ The comparison is fair to a pattern you have only just started. A pattern you ha
 - The same goes for a newer pattern that is even with the older one already and well ahead of where the older one was after as little practice: it may still be improving.
 - A newer pattern that you already pass clearly more often is recommended with less practice.
 
-When you get better at a section, you pass it more often whichever way you play it. If you switch from one pattern to another, the second has that on its side. So the lab is **confident** in the pattern you played later only when you have also played the other one in between, at least 10 times. Until then it leans, and asks for attempts on the other pattern in turns with this one. The fairest way to compare two patterns is to play them in turns.
+When you get better at a section, you pass it more often whichever way you play it. If you switch from one pattern to another, the second has that on its side. So the lab is **confident** in the pattern you played later only when you have also gone back to the other one, for at least 10 attempts, and still pass the later one clearly more often. Until then it leans, and asks for attempts on the other pattern in turns with this one. The fairest way to compare two patterns is to play them in turns.
 
 ## Cue tags
 

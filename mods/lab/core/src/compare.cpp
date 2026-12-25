@@ -140,6 +140,15 @@ ClickRating rateClick(const ClickPattern& pattern, std::size_t i, const Evidence
         ends = (click.deaths.early > 0 ? 1 : 0) + (click.deaths.late > 0 ? 1 : 0);
     }
     rating.open = timing && sweepEnds < 2;
+    // The timing part counts no miss past an open end, so the deaths there
+    // count besides. Which end a distance that no pass has was past is not
+    // known.
+    if (rating.open) {
+        const int past = (timing->lowOpen ? click.deaths.early : 0) + (timing->highOpen ? click.deaths.late : 0)
+            + (chained ? pattern.links[i - 1].offGapDeaths : 0);
+        outside -= past;
+        unexplained += past;
+    }
     // Only a click whose speed is not known has a room without the step,
     // and one of no width is nothing to rate a spread against.
     if (!(rating.roomX > 0)) {
@@ -304,30 +313,21 @@ std::vector<Run> runsOf(const Candidate& candidate, const Candidate& other) {
     return runs;
 }
 
-// The latest `window` attempts on two patterns, by when they were played.
-struct Stretch {
-    // The first pattern's begin after the second's do.
-    bool later = false;
-    // How many on each came between the first and the last that both have.
-    int first = 0;
-    int second = 0;
-};
-
-Stretch stretchOf(std::span<const Run> first, std::span<const Run> second, int window) {
+// Those of the other pattern's latest attempts that came after the first
+// `head` of the leader's latest.
+Tally tallyAfter(std::span<const Run> leader, std::span<const Run> other, int head, int window) {
     const auto latest = [&](std::span<const Run> runs) {
         return runs.last(std::min(runs.size(), static_cast<std::size_t>(std::max(0, window))));
     };
-    first = latest(first);
-    second = latest(second);
-    if (first.empty() || second.empty()) return {};
-    const int from = std::max(first.front().entry, second.front().entry);
-    const int to = std::min(first.back().entry, second.back().entry);
-    const auto within = [&](std::span<const Run> runs) {
-        return static_cast<int>(std::count_if(runs.begin(), runs.end(), [&](const Run& run) {
-            return run.entry >= from && run.entry <= to;
-        }));
-    };
-    return {first.front().entry > second.front().entry, within(first), within(second)};
+    leader = latest(leader);
+    leader = leader.first(std::min(leader.size(), static_cast<std::size_t>(std::max(0, head))));
+    Tally result;
+    for (const Run& run : latest(other)) {
+        if (!leader.empty() && run.entry <= leader.back().entry) continue;
+        ++result.attempts;
+        result.passed += run.passed ? 1 : 0;
+    }
+    return result;
 }
 
 // The side the estimate is for, and by what. Two timing parts that are
@@ -414,13 +414,16 @@ Duel duel(const Candidate& a, const Candidate& b, const Evidence& evidence, cons
     const bool enough = fewest >= weights.minAttempts;
     const bool settled = fewest >= weights.settledAttempts;
     // A player who gets better at the section passes more often on whatever
-    // is played last. A leader that came later has to have been played beside
-    // the other for the lead to be its own.
-    const Stretch both = firstLeads ? stretchOf(firstRuns, secondRuns, weights.recentAttempts)
-                                    : stretchOf(secondRuns, firstRuns, weights.recentAttempts);
+    // is played last. For the lead to be the leader's own, enough of the
+    // other's attempts have to come after the first ones of the leader, a
+    // third of each while there are few, and it has to lead those as well.
+    const int head = std::min(weights.minAttempts, leader.attempts / 3);
+    const Tally since = firstLeads ? tallyAfter(firstRuns, secondRuns, head, weights.recentAttempts)
+                                   : tallyAfter(secondRuns, firstRuns, head, weights.recentAttempts);
+    const double chanceSince = ahead(firstLeads ? firstRate : secondRate, since.rate());
     const bool leads = enough && result.chance >= weights.leaning;
-    result.apart = leads && both.later && std::min(both.first, both.second) < weights.minAttempts;
-    if (settled && result.chance >= weights.confident && !result.apart) {
+    result.apart = leads && since.attempts < std::min(weights.minAttempts, other.attempts / 3);
+    if (settled && !result.apart && std::min(result.chance, chanceSince) >= weights.confident) {
         result.confidence = Confidence::Confident;
         return result;
     }
@@ -443,7 +446,7 @@ Duel duel(const Candidate& a, const Candidate& b, const Evidence& evidence, cons
 
     result.leaderAttempts = std::max(0, weights.settledAttempts - leader.attempts);
     result.otherAttempts = std::max(0, weights.settledAttempts - other.attempts);
-    if (result.apart) result.otherAttempts = std::max({1, result.otherAttempts, weights.minAttempts - both.second});
+    if (result.apart) result.otherAttempts = std::max(result.otherAttempts, weights.minAttempts - since.attempts);
     if (result.split != Split::None) {
         // The less practiced pattern has to catch up before the two
         // readings can agree.
