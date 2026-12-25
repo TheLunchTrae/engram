@@ -102,12 +102,29 @@ TEST_CASE("percents outside the level are skipped") {
     CHECK(result.skippedInvalid == 4);
 }
 
+TEST_CASE("the open session's start position runs are in the totals already") {
+    NativeData data;
+    data.startPosDeathCounts = "50,70,3";
+    data.startPosAttemptHistory = "50,70,50,70";
+
+    CHECK(count(importNative(data, 9), 50, 70) == 3);
+}
+
+TEST_CASE("a count of nothing is no run") {
+    NativeData data;
+    data.deathsPerPercent = "12,0,57,-3";
+
+    CHECK(importNative(data, 9).empty());
+    CHECK(importNative(data, 9).skippedInvalid == 2);
+}
+
 TEST_CASE("a count too large for the log is capped at what the log holds") {
     NativeData data;
+    data.deathsPerPercent = "12,2000000000,12,2000000000";      // more than an int holds together
     data.completions = 2'000'000'000;
 
     const ImportResult result = importNative(data, 1);
 
-    REQUIRE(result.aggregates.size() == 1);
-    CHECK(result.aggregates[0].count == kMaxAggregateCount);
+    CHECK(count(result, 0, 12) == kMaxAggregateCount);
+    CHECK(count(result, 0, 100) == kMaxAggregateCount);
 }

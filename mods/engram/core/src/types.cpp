@@ -102,12 +102,11 @@ std::optional<Source> LevelLog::importedSource() const {
     return std::nullopt;
 }
 
-std::optional<std::int64_t> LevelLog::firstLiveMs() const {
-    std::optional<std::int64_t> first;
+bool LevelLog::hasLiveAttempts() const {
     for (const auto& attempt : attempts) {
-        if (!attempt.imported() && (!first || attempt.timeMs < *first)) first = attempt.timeMs;
+        if (!attempt.imported()) return true;
     }
-    return first;
+    return false;
 }
 
 std::int64_t localDay(std::int64_t timeMs, int tzOffsetMin) {

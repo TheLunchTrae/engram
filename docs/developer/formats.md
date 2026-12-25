@@ -287,24 +287,31 @@ An entry of `click_tracks` has `attempt`, `truncated` and `clicks`. Each click h
 
 ## Imported history
 
-History is imported once per level, from one source. Death Tracker ports the game's own counts into its files and writes its own data back over the game's fields, so the two describe the same runs and are never read together.
+History is imported once per level, from one source. Death Tracker's files and the game's own counts describe many of the same runs, and nothing in either says which, so they are never added up:
+
+- Death Tracker's releases up to 3.1.4 do not read the game's counts, so runs from before it was installed are only in the game's fields.
+- The 3.1.5 betas port the game's counts into Death Tracker's file when its window is opened on the level, and write Death Tracker's data back over the game's fields.
+- Whether the game rounds its percents the way Death Tracker's exact ones are cut to whole percents is not known, so a difference per percent could count a run twice.
+
+Death Tracker's files win when they hold anything to import. Otherwise the game's counts are read, because Death Tracker creates an empty file as soon as a level is entered. There are two exceptions. When the files hold something and none of it could be read, nothing is imported, because an import is done once and would lock out what a later version of Engram may read. An import that did not finish is finished from the source it began with.
 
 ### Death Tracker
 
-Confirmed against Death Tracker 3.1.5-beta.2 (`elohmrow.death_tracker`) by reading its source. It has no API.
+Confirmed against Death Tracker 3.1.4 and 3.1.5-beta.2 (`elohmrow.death_tracker`) by reading its source. It has no API.
 
 - **Location**: `<save path>/<level key>/general.dt`. The save path is Death Tracker's `save-path-new` setting and defaults to `levels` in its save directory. Engram asks the loaded mod for the setting. When Death Tracker is not loaded, it reads the setting from `settings.json` in Death Tracker's save directory.
-- **Level key**: the level ID; `-local` is appended for a main level, `-daily` for a daily or weekly level, and `-gauntlet` for a gauntlet level. Editor levels are keyed by an ID from another mod and are not imported.
-- **Content**: minified JSON. `deaths` holds runs from 0 and `runs` holds runs from anywhere else. Each is `{"entries": [...]}`.
+- **Level key**: the level ID; `-local` is appended for a main level, `-daily` for a daily or weekly level, and `-gauntlet` for a gauntlet level. Editor levels are keyed by an ID from another mod and are not imported. A run is in the file of the page the level was opened from, and Engram files all of them under one level key, so it reads every one of an online level's three files that exists.
+- **Linked levels**: Death Tracker can show the history of several levels as one. Each keeps its own file, and Engram reads the files of the level at hand only.
+- **Content**: minified JSON. `deaths` holds runs from 0 outside practice mode. `runs` holds runs from anywhere else, and the practice runs and cheated runs from 0, with a `startUnits` of 0. Each is `{"entries": [...]}`.
 
 ```json
 {"endUnits": 71408325, "startUnits": 50012207, "deaths": 3, "occurrences": [
   {"runStartTimestamp": 1766400100, "runEndTimestamp": 1766400112, "cheated": false}]}
 ```
 
-- `startUnits` and `endUnits` are percents in millionths. `startUnits` is absent for runs from 0. A completed run has `endUnits` 100000000.
+- `startUnits` and `endUnits` are percents in millionths. `startUnits` is absent in `deaths`. A completed run has `endUnits` 100000000.
 - `deaths` is the total count of that run. `occurrences` lists the part of it that has timestamps, in Unix seconds.
-- A run from 0 has only `runEndTimestamp`, and it is the time the batch was saved, not the time of the death.
+- A run in `deaths` has only `runEndTimestamp`, and it is the time the batch was saved, not the time of the death: the next pause, or when the level is completed or left.
 - An older layout stores `deaths` as `{"<percent>": count}` and `runs` as `{"<start>-<end>": count}`.
 
 The session files under `sessions/` repeat what `general.dt` holds and are not read.
@@ -315,14 +322,16 @@ How Engram maps it:
 | --- | --- |
 | An occurrence with `runStartTimestamp` | An attempt with mode `unknown`: the file does not separate start positions from practice. |
 | An occurrence with `cheated: true` | Skipped and counted. |
-| An occurrence dated in or after the second of Engram's first own attempt | Skipped and counted: Engram logged that run itself. |
+| An occurrence that started during one of Engram's own attempts, from the second the attempt started | Skipped and counted: Engram was recording. |
+| An occurrence with no start time that was saved during one of Engram's own attempts, or up to five minutes after its end | Skipped and counted. A death from 0 can be saved most of a run later, when tracking is turned off in the pause that saves it. |
 | An occurrence that is not an object, or whose time is not a Unix time between 1970 and the year 3000 | Left in the entry's count, so it becomes part of an aggregate. |
 | An entry whose percents or count are missing, not numbers or out of range | Skipped and counted as unreadable. |
+| `deaths` or `runs` in another shape, or a file with neither | Counted as unreadable. |
 | An occurrence with only `runEndTimestamp` | An aggregate: its order within the batch is unknown. |
 | The rest of `deaths` beyond the listed occurrences | An aggregate. |
 | An entry of the older layout | An aggregate in whole percents. |
 
-Death Tracker counts a manual restart as a death unless told otherwise, and its files do not mark which deaths those were.
+Death Tracker counts a manual restart as a death unless told otherwise, and its files do not mark which deaths those were. The 3.1.5 betas also store a run when the level is left during an attempt, with that attempt's start and the end of the attempt before it. Nothing tells such a run from a real one, unless its start is past its end, which counts it as unreadable.
 
 ### Geometry Dash
 
@@ -336,6 +345,8 @@ Confirmed against the 2.2091 bindings and against Death Tracker's code that read
 | `m_currentSessionAttempts` | The open session's deaths from 0. |
 | `m_startPosAttemptHistory` | The open session's start-position runs. |
 | `m_completions` | A count of completions. |
+
+The game keeps a level's daily or weekly copy and its gauntlet copy as levels of their own (`m_dailyLevels` and `m_gauntletLevels` of `GameLevelManager`), so these are the counts of the page the import is started from.
 
 A session is `unixStart:deaths:runs:playtime:best`. `deaths` is a comma-separated list of percents in order, with repeats folded as `percent x count` (`57x3`). `runs` is a flat list of start and end pairs.
 

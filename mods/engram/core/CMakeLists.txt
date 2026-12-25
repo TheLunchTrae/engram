@@ -8,6 +8,7 @@ add_library(engram_core STATIC
     src/cues.cpp
     src/export.cpp
     src/file.cpp
+    src/import.cpp
     src/import_death_tracker.cpp
     src/import_native.cpp
     src/log.cpp
@@ -46,6 +47,7 @@ if(ENGRAM_BUILD_TESTS)
         tests/cues_test.cpp
         tests/export_test.cpp
         tests/file_test.cpp
+        tests/import_test.cpp
         tests/import_death_tracker_test.cpp
         tests/import_native_test.cpp
         tests/log_test.cpp

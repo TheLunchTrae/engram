@@ -14,7 +14,12 @@
 #include <nlohmann/json.hpp>
 
 #include <exception>
+#include <filesystem>
+#include <optional>
+#include <string>
 #include <system_error>
+#include <utility>
+#include <vector>
 
 using namespace geode::prelude;
 
@@ -74,50 +79,59 @@ NativeData nativeData(GJGameLevel* level) {
     return data;
 }
 
-std::string plural(int count, const char* one, const char* many) {
-    return fmt::format("{} {}", count, count == 1 ? one : many);
+// The text of every general.dt that Death Tracker has for the level, or
+// nothing when one of them cannot be read: an import is done once, so it does
+// not go ahead with a part of the history.
+std::optional<std::vector<std::string>> deathTrackerFiles(GJGameLevel* level) {
+    std::vector<std::string> files;
+    // Its keys for editor levels come from another mod's IDs.
+    if (level->m_levelType == GJLevelType::Editor) return files;
+
+    const auto directory = deathTrackerDirectory();
+    for (const auto& key : deathTrackerKeys(level->m_levelID.value(), level->m_levelType == GJLevelType::Main)) {
+        const auto path = directory / key / "general.dt";
+        std::error_code error;
+        if (!std::filesystem::is_regular_file(path, error)) continue;
+        auto text = readFile(path);
+        if (!text) {
+            log::error("Could not read Death Tracker's file {}/general.dt", key);
+            return std::nullopt;
+        }
+        files.push_back(std::move(*text));
+    }
+    return files;
 }
 
-std::string summary(const ImportResult& result, Source source) {
-    std::string text = fmt::format(
-        "Imported {} and {} from {}.",
-        plural(static_cast<int>(result.attempts.size()), "attempt", "attempts"),
-        plural(result.aggregateRuns(), "counted run", "counted runs"),
-        source == Source::DeathTracker ? "Death Tracker" : "Geometry Dash"
-    );
-    if (result.skippedCheated > 0) {
-        text += fmt::format(" Skipped {}.", plural(result.skippedCheated, "cheated run", "cheated runs"));
+// What an import into `log` would bring in now, or why there is nothing.
+struct Found {
+    History history;
+    std::string problem;
+};
+
+Found findHistory(GJGameLevel* level, std::int64_t levelId, const LevelLog& log) {
+    Found found;
+    try {
+        const auto files = deathTrackerFiles(level);
+        if (!files) {
+            found.problem = "Could not read Death Tracker's file for this level.";
+            return found;
+        }
+        found.history = readHistory(*files, nativeData(level), levelId, log);
+        found.problem = nothingToImport(found.history, log);
+        if (!found.history.result.ok()) log::error("History import failed: {}", found.history.result.error);
+    } catch (const std::exception& error) {
+        log::error("History import failed: {}", error.what());
+        found.problem = "The history could not be read.";
     }
-    if (result.skippedOverlap > 0) {
-        text += fmt::format(
-            " Skipped {} Engram had already logged.", plural(result.skippedOverlap, "run", "runs")
-        );
-    }
-    if (result.skippedInvalid > 0) {
-        text += fmt::format(
-            " Skipped {} that could not be read.", plural(result.skippedInvalid, "entry", "entries")
-        );
-    }
-    return text;
+    return found;
 }
 
 } // namespace
 
-HistorySource findHistory(GJGameLevel* level, const LevelLog& log) {
-    HistorySource found;
-    const auto begun = log.importedSource();
-    if (begun == Source::GdNative) return found;
-
-    const auto key = deathTrackerKey(level);
-    std::error_code error;
-    if (const auto file = deathTrackerDirectory() / key / "general.dt";
-        !key.empty() && std::filesystem::is_regular_file(file, error)) {
-        found.source = Source::DeathTracker;
-        found.file = file;
-    } else if (begun == Source::DeathTracker) {
-        found.source = Source::DeathTracker;
-    }
-    return found;
+ImportOffer offerImport(GJGameLevel* level, const LevelRef& ref, const LevelLog& log) {
+    if (!level || !ref.valid()) return {Source::GdNative, "There is no level to import history for."};
+    auto found = findHistory(level, ref.id, log);
+    return {found.history.source, std::move(found.problem)};
 }
 
 std::string importHistory(GJGameLevel* level, const LevelRef& ref) {
@@ -137,44 +151,21 @@ std::string importHistory(GJGameLevel* level, const LevelRef& ref) {
     if (!log) return "Engram's log for this level could not be opened.";
     if (log->hasImport()) return "History was already imported for this level.";
 
-    const auto now = nowMs();
-    const HistorySource history = findHistory(level, *log);
-    if (history.source == Source::DeathTracker && history.file.empty()) {
-        return "An earlier import from Death Tracker did not finish, and Death Tracker's file for this level "
-               "is missing. Put the file back to finish the import.";
-    }
+    Found found = findHistory(level, ref.id, *log);
+    if (!found.problem.empty()) return found.problem;
+    ImportResult& result = found.history.result;
+    // Each run gets the local offset of its own date, so daylight saving
+    // changes since then do not move it to another day.
+    for (auto& attempt : result.attempts) attempt.tzOffsetMin = tzOffsetMinutes(attempt.timeMs);
 
-    ImportResult result;
-    try {
-        if (history.source == Source::DeathTracker) {
-            const auto text = readFile(history.file);
-            if (!text) return "Could not read Death Tracker's file for this level.";
-            result = importDeathTracker(*text, ref.id, 0, log->firstLiveMs());
-            // Each run gets the local offset of its own date, so daylight
-            // saving changes since then do not move it to another day.
-            for (auto& attempt : result.attempts) attempt.tzOffsetMin = tzOffsetMinutes(attempt.timeMs);
-        } else {
-            result = importNative(nativeData(level), ref.id);
-        }
-    } catch (const std::exception& error) {
-        log::error("History import failed: {}", error.what());
-        return "The history could not be read.";
-    }
-
-    if (!result.ok()) {
-        log::error("History import failed: {}", result.error);
-        return "Death Tracker's file for this level could not be read.";
-    }
-    if (result.empty()) return "There is no earlier history to import for this level.";
-
-    ImportMarker marker = makeImportMarker(result, history.source, now);
-    marker.note = history.source == Source::DeathTracker ? "general.dt" : "GJGameLevel";
+    ImportMarker marker = makeImportMarker(result, found.history.source, nowMs());
+    marker.note = found.history.source == Source::DeathTracker ? "general.dt" : "GJGameLevel";
 
     // An import that fails part way leaves no marker, so it can be run again:
     // the log skips the records it already holds.
     const bool written = tracker ? tracker->appendImport(result, marker) : file.appendImport(result, marker);
     if (!written) return "The history could not be written to Engram's log. You can try again.";
-    return summary(result, history.source);
+    return importSummary(found.history);
 }
 
 } // namespace engram::gd

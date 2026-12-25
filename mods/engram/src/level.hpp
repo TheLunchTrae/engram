@@ -21,8 +21,4 @@ LevelRef describeLevel(GJGameLevel* level);
 // Classic levels only: a platformer level has no percent to cut into sections.
 bool isSupported(GJGameLevel* level);
 
-// The key Death Tracker files a level under, or empty when it cannot be
-// derived here (its editor-level keys come from another mod's IDs).
-std::string deathTrackerKey(GJGameLevel* level);
-
 } // namespace engram::gd

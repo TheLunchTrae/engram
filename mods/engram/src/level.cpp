@@ -26,14 +26,4 @@ bool isSupported(GJGameLevel* level) {
     return level && !level->isPlatformer();
 }
 
-std::string deathTrackerKey(GJGameLevel* level) {
-    if (!level || level->m_levelType == GJLevelType::Editor) return {};
-
-    std::string key = fmt::format("{}", level->m_levelID.value());
-    if (level->m_levelType == GJLevelType::Main) key += "-local";
-    if (level->m_dailyID.value() > 0) key += "-daily";
-    if (level->m_gauntletLevel) key += "-gauntlet";
-    return key;
-}
-
 } // namespace engram::gd

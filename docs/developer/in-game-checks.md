@@ -212,13 +212,15 @@ These checks need a tracked level whose random triggers decide something you can
 - On a level with Death Tracker data: **Import history** names Death Tracker, and afterward the log holds `attempt` lines with `source` `death-tracker`, `aggregate` lines, and one `import` line. The counts in the message match the file.
 - With Death Tracker's save path changed in its settings, the import still finds the file.
 - On a level without Death Tracker data: the import names Geometry Dash and writes `aggregate` lines with `source` `gd-native`.
+- **An empty Death Tracker file**: with Death Tracker 3.1.4, whose files never hold the game's counts, on a level that you played before Death Tracker was installed, entered once with it and left without dying, the import names Geometry Dash too.
 - **Completions in the game's own data**: on a level you have completed, compare the imported `0` to `100` aggregate's `count` with the number of completions you know of. This settles how the game stores completed runs; see [Formats](formats.md).
 - **Import history** works from the pause menu while the level is being played and from the level page; each ends with the lines in the file. These are two write paths.
 - **An import that did not finish**: after an import, close the game and delete the `import` line of `attempts.jsonl`. **Import history** is offered again, names the same source as before, and adds an `import` line and no record that is already in the file. On a level imported from Geometry Dash that has a Death Tracker file by then, the prompt still names Geometry Dash. On a level imported from Death Tracker, delete the line once more, rename Death Tracker's `general.dt` for the level, and import from the level page without entering the level: the import says that Death Tracker's file is missing and writes nothing.
 - After an import the button reads **History imported** and does nothing. It stays that way after restarting the game.
 - The result message's **OK** button responds, and afterward the panel behind it has rebuilt: the section list scrolls and the buttons respond.
-- On a level with no history, the import says so and the button stays available.
-- Importing a level that Engram has already recorded for a while skips Death Tracker runs dated after Engram's first attempt, and the message says how many.
+- On a level with no history, **Import history** says so without asking first, and the button stays available.
+- **Runs Engram has**: track a level for one visit with Death Tracker installed, turn tracking off, wait more than five minutes, play a few runs from 0% and from a start position, turn tracking on, and import. The runs of the first visit are skipped and the message says how many. The runs from when tracking was off are in the log.
+- **A level's other pages**: on a level that is in a gauntlet and that Death Tracker has runs of from its gauntlet page and from its own page, one import brings in the runs of both. The same holds for a daily level.
 
 ## Export
 

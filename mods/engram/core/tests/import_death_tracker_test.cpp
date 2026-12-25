@@ -2,6 +2,8 @@
 
 #include <doctest/doctest.h>
 
+#include <string>
+
 using namespace engram;
 
 namespace {
@@ -39,10 +41,17 @@ const Aggregate* find(const ImportResult& result, double start, double end) {
     return nullptr;
 }
 
+Attempt liveAttempt(std::int64_t startSeconds, std::int64_t seconds) {
+    Attempt attempt;
+    attempt.timeMs = startSeconds * 1000;
+    attempt.durationMs = seconds * 1000;
+    return attempt;
+}
+
 } // namespace
 
 TEST_CASE("runs with a start timestamp are replayed as attempts") {
-    const ImportResult result = importDeathTracker(kCurrent, 77, -300);
+    const ImportResult result = importDeathTracker(kCurrent, 77, {});
 
     REQUIRE(result.ok());
     REQUIRE(result.attempts.size() == 2);
@@ -51,7 +60,6 @@ TEST_CASE("runs with a start timestamp are replayed as attempts") {
     CHECK(died.levelId == 77);
     CHECK(died.timeMs == 1766400100000);
     CHECK(died.durationMs == 12000);
-    CHECK(died.tzOffsetMin == -300);
     CHECK(died.startPct == doctest::Approx(50.012207));
     CHECK(died.endPct == doctest::Approx(71.408325));
     CHECK(died.outcome == Outcome::Died);
@@ -65,12 +73,12 @@ TEST_CASE("runs with a start timestamp are replayed as attempts") {
 }
 
 TEST_CASE("cheated runs are skipped and counted") {
-    const ImportResult result = importDeathTracker(kCurrent, 77, 0);
+    const ImportResult result = importDeathTracker(kCurrent, 77, {});
     CHECK(result.skippedCheated == 1);
 }
 
 TEST_CASE("counts without a start timestamp stay aggregates") {
-    const ImportResult result = importDeathTracker(kCurrent, 77, 0);
+    const ImportResult result = importDeathTracker(kCurrent, 77, {});
 
     // A whole-percent count with no timestamps is a floored bucket.
     const Aggregate* legacyDeaths = find(result, 0, 12);
@@ -108,7 +116,7 @@ TEST_CASE("counts without a start timestamp stay aggregates") {
 
 TEST_CASE("the older percent-keyed maps are read as floored counts") {
     const ImportResult result = importDeathTracker(
-        R"({"deaths": {"12": 3, "57": 2, "x": 4}, "runs": {"50-63": 4, "50.9-100": 1, "70": 2}})", 5, 0
+        R"({"deaths": {"12": 3, "57": 2, "x": 4}, "runs": {"50-63": 4, "50.9-100": 1, "70": 2}})", 5, {}
     );
 
     REQUIRE(result.ok());
@@ -131,7 +139,7 @@ TEST_CASE("entries that make no sense are skipped without losing the rest") {
             {"deaths": 2},
             "nonsense",
             {"endUnits": 40000000, "deaths": 2, "startUnits": 20000000}
-        ]}})", 5, 0
+        ]}})", 5, {}
     );
 
     CHECK(result.skippedInvalid == 4);
@@ -140,57 +148,101 @@ TEST_CASE("entries that make no sense are skipped without losing the rest") {
 }
 
 TEST_CASE("a file that is not JSON is an error, an empty one is just empty") {
-    CHECK_FALSE(importDeathTracker("PK\x03\x04 zip bytes", 5, 0).ok());
+    CHECK_FALSE(importDeathTracker("PK\x03\x04 zip bytes", 5, {}).ok());
 
-    const ImportResult empty = importDeathTracker("{}", 5, 0);
+    const ImportResult empty = importDeathTracker("{}", 5, {});
     CHECK(empty.ok());
     CHECK(empty.empty());
 }
 
-TEST_CASE("the import marker summarizes what was read") {
-    const ImportResult result = importDeathTracker(kCurrent, 77, 0);
+TEST_CASE("runs from when the mod was recording are skipped, and runs from before and after it are kept") {
+    // Visits a month apart. Between them Death Tracker kept recording on its
+    // own: one timed run, and a death from 0% that only has its save time.
+    constexpr std::int64_t kFirstVisit = 1766400000;
+    constexpr std::int64_t kBetween = kFirstVisit + 15 * 86'400;
+    constexpr std::int64_t kSecondVisit = kFirstVisit + 30 * 86'400;
+    LevelLog log;
+    log.attempts = {liveAttempt(kFirstVisit, 10), liveAttempt(kFirstVisit + 12, 40), liveAttempt(kSecondVisit, 30)};
+    const auto run = [](std::int64_t start) {
+        return R"({"runStartTimestamp": )" + std::to_string(start) + R"(, "cheated": false})";
+    };
+    const auto death = [](std::int64_t saved) {
+        return R"({"runEndTimestamp": )" + std::to_string(saved) + R"(, "cheated": false})";
+    };
+    const std::string file = R"({"runs": {"entries": [{"endUnits": 63000000, "deaths": 4, "startUnits": 50000000,
+        "occurrences": [)" + run(kFirstVisit - 1) + "," + run(kFirstVisit + 12) + "," + run(kBetween) + ","
+        + run(kSecondVisit) + R"(]}]}, "deaths": {"entries": [{"endUnits": 57250000, "deaths": 3,
+        "occurrences": [)" + death(kFirstVisit + 52) + "," + death(kBetween) + "," + death(kSecondVisit + 30) + "]}]}}";
 
-    const ImportMarker marker = makeImportMarker(result, Source::DeathTracker, 123);
+    const ImportResult result = importDeathTracker(file, 77, log);
 
-    CHECK(marker.source == Source::DeathTracker);
-    CHECK(marker.timeMs == 123);
-    CHECK(marker.attempts == 2);
-    CHECK(marker.aggregates == 5);
-    CHECK(marker.aggregateRuns == 14);
-    CHECK(marker.skippedCheated == 1);
+    REQUIRE(result.attempts.size() == 2);
+    CHECK(result.attempts[0].timeMs == (kFirstVisit - 1) * 1000);
+    CHECK(result.attempts[1].timeMs == kBetween * 1000);
+    REQUIRE(find(result, 0, 57.25));
+    CHECK(find(result, 0, 57.25)->count == 1);
+    CHECK(result.skippedOverlap == 4);
 }
 
-TEST_CASE("runs dated after the mod started logging are skipped as already logged") {
-    // The cutoff falls between the two replayable runs and before the
-    // completion from 0%, whose only stamp is its save time.
-    const std::int64_t cutoffMs = 1766400150000;
-    const ImportResult result = importDeathTracker(kCurrent, 77, 0, cutoffMs);
+TEST_CASE("a death from 0% that was saved a run after the mod's last attempt is the mod's") {
+    // Tracking was turned off in a pause two minutes into the next run, and
+    // the pause is when Death Tracker saved the death before it.
+    LevelLog log;
+    log.attempts = {liveAttempt(1766400000, 60)};
+    const auto savedAt = [&](std::int64_t seconds) {
+        return importDeathTracker(
+            R"({"deaths": {"entries": [{"endUnits": 57250000, "deaths": 1, "occurrences": [{"runEndTimestamp": )"
+                + std::to_string(seconds) + "}]}]}}", 77, log
+        );
+    };
 
-    REQUIRE(result.attempts.size() == 1);
-    CHECK(result.attempts[0].timeMs == 1766400100000);
-    CHECK(result.skippedOverlap == 2);
-    CHECK_FALSE(find(result, 0, 100));
-    CHECK_FALSE(find(result, 50.012207, 100));
-
-    // Batch-stamped deaths before the cutoff and counts with no date stay.
-    const Aggregate* batched = find(result, 0, 57.25);
-    REQUIRE(batched);
-    CHECK(batched->count == 5);
-    CHECK(makeImportMarker(result, Source::DeathTracker, 1).skippedOverlap == 2);
+    CHECK(savedAt(1766400060 + 120).skippedOverlap == 1);
+    CHECK(savedAt(1766400060 + 3600).skippedOverlap == 0);
 }
 
-TEST_CASE("the run that began in the cutoff's own second is the mod's first attempt") {
+TEST_CASE("a run that began right after the mod's last attempt is not the mod's") {
+    // The attempts overlap and are out of order, as after a change of the
+    // system's clock.
+    LevelLog log;
+    log.attempts = {liveAttempt(1766400100, 10), liveAttempt(1766400000, 200)};
+    const auto beganAt = [&](std::int64_t seconds) {
+        const std::string began = std::to_string(seconds);
+        return importDeathTracker(
+            R"({"runs": {"entries": [{"endUnits": 63000000, "deaths": 1, "startUnits": 50000000,
+                "occurrences": [{"runStartTimestamp": )" + began + R"(, "runEndTimestamp": )" + began + "}]}]}}", 77, log
+        );
+    };
+
+    CHECK(beganAt(1766400150).skippedOverlap == 1);
+    CHECK(beganAt(1766400201).attempts.size() == 1);
+}
+
+TEST_CASE("the run that began in the second of a live attempt's start is that attempt") {
     // Death Tracker keeps whole seconds; the mod logged this run at 100.5 s.
     const char* file = R"({"runs": {"entries": [
         {"endUnits": 63000000, "deaths": 2, "startUnits": 50000000, "occurrences": [
           {"runStartTimestamp": 1766400099, "runEndTimestamp": 1766400105, "cheated": false},
           {"runStartTimestamp": 1766400100, "runEndTimestamp": 1766400112, "cheated": false}]}]}})";
+    LevelLog log;
+    log.attempts = {liveAttempt(1766400100, 12)};
+    log.attempts[0].timeMs += 500;
 
-    const ImportResult result = importDeathTracker(file, 77, 0, 1766400100500);
+    const ImportResult result = importDeathTracker(file, 77, log);
 
     REQUIRE(result.attempts.size() == 1);
     CHECK(result.attempts[0].timeMs == 1766400099000);
     CHECK(result.skippedOverlap == 1);
+}
+
+TEST_CASE("what an unfinished import left in the log is not the mod's own recording") {
+    LevelLog log;
+    log.attempts = {liveAttempt(1766400100, 12)};
+    log.attempts[0].source = Source::DeathTracker;
+
+    const ImportResult result = importDeathTracker(kCurrent, 77, log);
+
+    CHECK(result.attempts.size() == 2);
+    CHECK(result.skippedOverlap == 0);
 }
 
 TEST_CASE("occurrences that cannot be dated stay in the count") {
@@ -202,7 +254,7 @@ TEST_CASE("occurrences that cannot be dated stay in the count") {
           {"runStartTimestamp": 9223372036854775807, "cheated": false},
           "broken"]}]}})";
 
-    const ImportResult result = importDeathTracker(file, 77, 0);
+    const ImportResult result = importDeathTracker(file, 77, {});
 
     CHECK(result.attempts.size() == 1);
     const Aggregate* rest = find(result, 50, 63);
@@ -214,7 +266,7 @@ TEST_CASE("the older maps skip keys and counts that are not real numbers") {
     const char* file = R"({"deaths": {"57": 3, "nan": 2, "inf": 2, "12": 1e300},
                            "runs": {"50-63": 4, "nan-nan": 1}})";
 
-    const ImportResult result = importDeathTracker(file, 77, 0);
+    const ImportResult result = importDeathTracker(file, 77, {});
 
     CHECK(result.aggregates.size() == 2);
     CHECK(find(result, 0, 57));
@@ -227,7 +279,7 @@ TEST_CASE("the older maps skip keys and counts that are not real numbers") {
 TEST_CASE("an older key is read as far as it is a number") {
     const char* file = R"({"deaths": {"5e1": 1, "5e": 2, "1e-400": 4, "e1": 8}})";
 
-    const ImportResult result = importDeathTracker(file, 77, 0);
+    const ImportResult result = importDeathTracker(file, 77, {});
 
     // An exponent belongs to the number, and an "e" without digits does not.
     REQUIRE(find(result, 0, 50));
@@ -239,18 +291,103 @@ TEST_CASE("an older key is read as far as it is a number") {
     CHECK(result.skippedInvalid == 2);
 }
 
-TEST_CASE("the cutoff is the first attempt the mod recorded itself") {
-    LevelLog log;
-    CHECK_FALSE(log.firstLiveMs());
+TEST_CASE("a practice run from 0% is an attempt that began at 0%") {
+    // Death Tracker files it among the runs, with a start of 0.
+    const char* file = R"({"runs": {"entries": [{"endUnits": 31500000, "deaths": 1, "startUnits": 0, "occurrences": [
+        {"runStartTimestamp": 1766400100, "runEndTimestamp": 1766400112, "cheated": false}]}]}})";
 
-    Attempt imported;
-    imported.timeMs = 100;
-    imported.source = Source::DeathTracker;
-    Attempt later;
-    later.timeMs = 900;
-    Attempt earlier;
-    earlier.timeMs = 500;
-    log.attempts = {imported, later, earlier};
+    const ImportResult result = importDeathTracker(file, 77, {});
 
-    CHECK(log.firstLiveMs() == 500);
+    CHECK(result.aggregates.empty());
+    REQUIRE(result.attempts.size() == 1);
+    CHECK(result.attempts[0].startPct == 0);
+    CHECK(result.attempts[0].endPct == doctest::Approx(31.5));
+    CHECK(result.attempts[0].mode == Mode::Unknown);
+}
+
+TEST_CASE("a part of the file in an unknown shape counts as unreadable") {
+    // The deaths and the runs as plain lists, the lists under another name,
+    // and both under other names.
+    CHECK(importDeathTracker(R"({"deaths": [{"endUnits": 57400000, "deaths": 212}], "runs": []})", 77, {})
+              .skippedInvalid == 2);
+    CHECK(importDeathTracker(R"({"deaths": {"records": [{"endUnits": 57400000, "deaths": 212}]}})", 77, {})
+              .skippedInvalid == 1);
+    CHECK(importDeathTracker(R"({"version": 4, "data": {"deaths": {"entries": []}}})", 77, {}).skippedInvalid == 1);
+
+    // What Death Tracker writes for a level nothing was played on.
+    const ImportResult untouched =
+        importDeathTracker(R"({"deaths": {"entries": []}, "runs": {"entries": []}, "newBests": []})", 77, {});
+    CHECK(untouched.empty());
+    CHECK(untouched.skippedInvalid == 0);
+}
+
+TEST_CASE("a run whose end stamp lies before its start is kept, without a duration") {
+    const char* file = R"({"runs": {"entries": [{"endUnits": 63000000, "deaths": 1, "startUnits": 50000000,
+        "occurrences": [{"runStartTimestamp": 1766400100, "runEndTimestamp": 1766400000}]}]}})";
+
+    const ImportResult result = importDeathTracker(file, 77, {});
+
+    REQUIRE(result.attempts.size() == 1);
+    CHECK(result.attempts[0].durationMs == 0);
+}
+
+TEST_CASE("a start stamp of zero is no time") {
+    const char* file = R"({"runs": {"entries": [{"endUnits": 63000000, "deaths": 1, "startUnits": 50000000,
+        "occurrences": [{"runStartTimestamp": 0, "runEndTimestamp": 1766400000}]}]}})";
+
+    const ImportResult result = importDeathTracker(file, 77, {});
+
+    CHECK(result.attempts.empty());
+    CHECK(result.aggregateRuns() == 1);
+}
+
+TEST_CASE("an older key outside the level, or one that runs backward, is no run") {
+    const ImportResult result = importDeathTracker(R"({"deaths": {"150": 3}, "runs": {"63-50": 2}})", 77, {});
+
+    CHECK(result.aggregates.empty());
+    CHECK(result.skippedInvalid == 2);
+}
+
+TEST_CASE("a death with a start of its own keeps it") {
+    const ImportResult result = importDeathTracker(
+        R"({"deaths": {"entries": [{"endUnits": 63000000, "deaths": 1, "startUnits": 50000000, "occurrences": []}]}})",
+        77, {}
+    );
+
+    REQUIRE(result.aggregates.size() == 1);
+    CHECK(result.aggregates[0].startPct == 50);
+}
+
+TEST_CASE("imported runs come out in the order they were played") {
+    // Of two that began in one second, the shorter one came first.
+    const char* file = R"({"runs": {"entries": [
+        {"endUnits": 71000000, "deaths": 1, "startUnits": 50000000,
+         "occurrences": [{"runStartTimestamp": 1766400200, "runEndTimestamp": 1766400205}]},
+        {"endUnits": 63000000, "deaths": 1, "startUnits": 50000000,
+         "occurrences": [{"runStartTimestamp": 1766400100, "runEndTimestamp": 1766400109}]},
+        {"endUnits": 52000000, "deaths": 1, "startUnits": 50000000,
+         "occurrences": [{"runStartTimestamp": 1766400100, "runEndTimestamp": 1766400101}]}]}})";
+
+    const ImportResult result = importDeathTracker(file, 77, {});
+
+    REQUIRE(result.attempts.size() == 3);
+    CHECK(result.attempts[0].endPct == 52);
+    CHECK(result.attempts[1].endPct == 63);
+    CHECK(result.attempts[2].endPct == 71);
+}
+
+TEST_CASE("an entry that counts no death gives no run") {
+    const char* file = R"({"runs": {"entries": [{"endUnits": 63000000, "deaths": 0, "startUnits": 50000000,
+        "occurrences": [{"runStartTimestamp": 1766400100, "runEndTimestamp": 1766400109}]}]}})";
+
+    CHECK(importDeathTracker(file, 77, {}).empty());
+}
+
+TEST_CASE("a run count past what the log holds is capped, not lost") {
+    const ImportResult result = importDeathTracker(
+        R"({"runs": {"entries": [{"endUnits": 63000000, "deaths": 5000000000, "startUnits": 50000000}]}})", 77, {}
+    );
+
+    REQUIRE(result.aggregates.size() == 1);
+    CHECK(result.aggregates[0].count == kMaxAggregateCount);
 }

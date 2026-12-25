@@ -363,7 +363,7 @@ void EngramPopup::buildOn(const LevelRecords& records, Tracker* tracker) {
     this->placeItem(exportLevelItem, {first + step, buttonY});
 
     // A session is anything this installation recorded itself.
-    const bool hasSession = log.firstLiveMs().has_value() || tracker;
+    const bool hasSession = log.hasLiveAttempts() || tracker;
     auto* exportSessionItem = CCMenuItemExt::createSpriteExtra(
         buttonSprite("Export session", hasSession), [this](CCMenuItemSpriteExtra*) { this->onExport(true); }
     );
@@ -817,14 +817,21 @@ void EngramPopup::onCycleSchedule(int step) {
 
 void EngramPopup::onImport() {
     const auto records = this->currentRecords();
-    const HistorySource history = findHistory(m_level, records ? records->log : LevelLog{});
-    const std::string body = history.source == Source::DeathTracker
+    const ImportOffer offer = offerImport(m_level, m_ref, records ? records->log : LevelLog{});
+    if (!offer.problem.empty()) {
+        FLAlertLayer::create("Import history", offer.problem, "OK")->show();
+        return;
+    }
+    std::string body = offer.source == Source::DeathTracker
         ? "Import this level's history from <cy>Death Tracker</c>?\n"
           "Runs it stored with a time become attempts. The rest are kept as totals.\n"
           "This can be done <cr>once</c> per level."
         : "Import this level's death counts from <cy>Geometry Dash</c>?\n"
           "They have no times, so they are kept as totals.\n"
           "This can be done <cr>once</c> per level.";
+    if (offer.source == Source::GdNative && records && records->log.hasLiveAttempts()) {
+        body += "\nThe counts also include the attempts Engram has recorded.";
+    }
     createQuickPopup(
         "Import history", body, "Cancel", "Import",
         [self = Ref(this)](FLAlertLayer*, bool confirmed) {

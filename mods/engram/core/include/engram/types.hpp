@@ -149,8 +149,8 @@ struct LevelLog {
     // The source of the imported records the log holds, if it holds any.
     // Without an import marker they are what an interrupted import left.
     std::optional<Source> importedSource() const;
-    // Start of the earliest attempt the mod recorded itself.
-    std::optional<std::int64_t> firstLiveMs() const;
+    // Whether the log holds an attempt the mod recorded itself.
+    bool hasLiveAttempts() const;
 };
 
 // Calendar day number in the attempt's own local time.
