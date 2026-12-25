@@ -98,13 +98,13 @@ class $modify(EngramPlayLayer, PlayLayer) {
     }
 
     // Gives the attempt that has just spawned the seed that the player's
-    // seed option or the lab's replay asks for, and says what the attempt
-    // starts from. It runs after the game's own reset has returned, so that
+    // seed option or the lab's replay asks for, or a new random one when it
+    // is the first after a fixed seed, and says what the attempt starts from. It runs after the game's own reset has returned, so that
     // nothing the reset does to the state comes after it. Outside practice
     // mode the state is not even read.
     AttemptSeed seedAttempt(Tracker& tracker, Mode mode, double startPct) {
         AttemptSeed seed;
-        const SeedPlan plan = tracker.planSeed(mode, startPct, m_levelLength);
+        const SeedPlan plan = tracker.planSeed(mode, startPct, m_levelLength, m_fields->fixedSeedWritten);
         if (mode != Mode::Practice) return seed;
         seed.source = plan.source;
         seed.caseName = plan.caseName;

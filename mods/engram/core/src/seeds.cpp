@@ -201,7 +201,8 @@ bool SeedBook::removeCase(std::string_view name) {
 }
 
 SeedPlan SeedBook::plan(
-    Mode mode, double startPct, double tolerancePct, std::optional<std::uint64_t> labSeed, std::uint64_t fresh
+    Mode mode, double startPct, double tolerancePct, std::optional<std::uint64_t> labSeed, std::uint64_t fresh,
+    bool afterFixed
 ) const {
     SeedPlan plan;
     if (mode != Mode::Practice) return plan;
@@ -231,6 +232,7 @@ SeedPlan SeedBook::plan(
             }
             break;
     }
+    if (!plan.seed && afterFixed) plan.seed = fresh;
     return plan;
 }
 

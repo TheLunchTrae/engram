@@ -129,7 +129,7 @@ void Tracker::setTracking(bool on) {
     if (!m_levelLength) m_levelLength = loggedLevelLength(m_file.log());
 }
 
-SeedPlan Tracker::planSeed(Mode mode, double startPct, double levelLength) {
+SeedPlan Tracker::planSeed(Mode mode, double startPct, double levelLength, bool afterFixed) {
     if (mode != Mode::Practice) {
         m_labSeed.reset();
         return {};
@@ -140,7 +140,7 @@ SeedPlan Tracker::planSeed(Mode mode, double startPct, double levelLength) {
     if (m_seeds.option() == SeedOption::Case) {
         tolerancePct = anchorTolerancePct(levelLength > 0 ? std::optional<double>(levelLength) : m_levelLength);
     }
-    return m_seeds.plan(mode, startPct, tolerancePct, m_labSeed, freshSeed());
+    return m_seeds.plan(mode, startPct, tolerancePct, m_labSeed, freshSeed(), afterFixed);
 }
 
 void Tracker::spawn(Mode mode, Position at, double levelLength, AttemptSeed seed) {

@@ -28,7 +28,7 @@ The **Seeds** button is there on the level page, and in the pause menu in practi
 2. Pause while you are still in that attempt. Once you die and respawn, you are in the next attempt, which has another seed.
 3. Open **Seeds** and select **Keep seed**.
 
-From then on, every attempt from that place is the same case. Select **Game's own** or **New every attempt** to go back.
+From then on, every attempt from that place is the same case. Select **Game's own** or **New every attempt** to go back. The first attempt after that gets a new random seed, so the case does not come back by itself.
 
 A seed repeats a case only from the same starting point. After you move your checkpoint, the kept seed gives some other case from the new place, the same one at every attempt. To choose the case there, select **New every attempt**, play from the new place until the case you want comes up, and select **Keep seed** again.
 

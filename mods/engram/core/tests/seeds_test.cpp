@@ -31,7 +31,7 @@ void write(const std::filesystem::path& path, const std::string& content) {
 }
 
 SeedPlan practicePlan(const SeedBook& book, double startPct, std::optional<std::uint64_t> labSeed = std::nullopt) {
-    return book.plan(Mode::Practice, startPct, kTolerance, labSeed, kFresh);
+    return book.plan(Mode::Practice, startPct, kTolerance, labSeed, kFresh, false);
 }
 
 } // namespace
@@ -63,17 +63,37 @@ TEST_CASE("each option gives a practice attempt its seed") {
     CHECK_FALSE(book.keptSeed());
 }
 
+TEST_CASE("an attempt on the game's own seed does not go on from a fixed one") {
+    SeedBook book;
+    const auto plan = [&book](Mode mode, double startPct, bool afterFixed) {
+        return book.plan(mode, startPct, kTolerance, std::nullopt, kFresh, afterFixed);
+    };
+
+    // The seed is new and the attempt still counts as one the game dealt.
+    CHECK_FALSE(plan(Mode::Practice, 0, false).seed);
+    CHECK(plan(Mode::Practice, 0, true).seed == kFresh);
+    CHECK(plan(Mode::Practice, 0, true).source == SeedSource::Game);
+    CHECK_FALSE(plan(Mode::Normal, 0, true).seed);
+
+    // The same away from the starting point of the case in use.
+    REQUIRE(book.addCase("left", 20, 5) == CaseError::None);
+    REQUIRE(book.useCase("left"));
+    CHECK(plan(Mode::Practice, 20, true).seed == 5);
+    CHECK(plan(Mode::Practice, 60, true).seed == kFresh);
+    CHECK_FALSE(plan(Mode::Practice, 60, false).seed);
+}
+
 TEST_CASE("outside practice mode no seed is set, whoever asks") {
     SeedBook book;
     book.keep(77);
 
     // The cases differ only in the mode.
     for (const Mode mode : {Mode::Normal, Mode::StartPos, Mode::Unknown}) {
-        const SeedPlan plan = book.plan(mode, 0, kTolerance, 9, kFresh);
+        const SeedPlan plan = book.plan(mode, 0, kTolerance, 9, kFresh, false);
         CHECK(plan.source == SeedSource::Game);
         CHECK_FALSE(plan.seed);
     }
-    CHECK(book.plan(Mode::Practice, 0, kTolerance, 9, kFresh).seed == 9);
+    CHECK(book.plan(Mode::Practice, 0, kTolerance, 9, kFresh, false).seed == 9);
 }
 
 TEST_CASE("the lab's seed goes before the player's option and does not depend on it") {

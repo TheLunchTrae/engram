@@ -322,10 +322,12 @@ Engram can give an attempt its seed. It does so in practice mode on a tracked le
 
 | Option | What an attempt in practice mode starts from |
 | --- | --- |
-| Game's own | Whatever the game has. Engram writes nothing. This is the default. |
+| Game's own | Whatever the game has. Engram writes nothing, except after a fixed seed. This is the default. |
 | New every attempt | A new random seed, from a generator of Engram's own that the system seeds once. |
 | Keep seed | The kept seed: the one the attempt in progress started from when the player chose the option. |
 | Saved case | The seed of the case in use, for an attempt that starts within the anchor tolerance of the case's starting point. Any other attempt starts from whatever the game has. |
+
+An attempt that is to start from whatever the game has never goes on from a fixed seed. When the last seed Engram wrote was a kept seed, a case's or the lab's, `SeedBook::plan` gives that attempt a new random seed. Without it, the attempts after the player goes back to **Game's own**, starts away from the case's starting point or ends a sweep could repeat the fixed case, and they would count in the statistics as cases the game dealt. The attempt's seed is logged as the game's own, because no option fixed it.
 
 A saved case is bound to the percent its attempt started at, not to an anchor: anchors are found again at every analysis, and a place does not move. The seed of a case is not given to an attempt from another place, where it would be a case the player never saw.
 
@@ -333,7 +335,7 @@ The lab can ask for a seed too, through `holdSeed`: every coming attempt in prac
 
 ### Where it happens
 
-`SeedBook` (core) holds the level's option and saved cases and their file, and `SeedBook::plan` decides what an attempt gets from the mode, the start percent, the tolerance, the lab's seed and a new random number that is passed in. It gives nothing outside practice mode, whoever asks.
+`SeedBook` (core) holds the level's option and saved cases and their file, and `SeedBook::plan` decides what an attempt gets from the mode, the start percent, the tolerance, the lab's seed, a new random number that is passed in, and whether the last seed written was a fixed one. It gives nothing outside practice mode, whoever asks.
 
 `writeSeed` in `mods/engram/src/hooks/PlayLayer.cpp` is the only place where a mod of this repository writes the game's random state. It has two callers, both in practice mode on a tracked level:
 

@@ -97,7 +97,9 @@ public:
     // What the seed of the attempt that is starting at `startPct` is to be.
     // Nothing is planned for an untracked level or outside practice mode,
     // and a spawn outside practice mode ends the lab's hold.
-    SeedPlan planSeed(Mode mode, double startPct, double levelLength);
+    // `afterFixed` says that the last seed Engram gave the game was a fixed
+    // one.
+    SeedPlan planSeed(Mode mode, double startPct, double levelLength, bool afterFixed);
     // The lab's seed for its replays, which goes before the player's option
     // from the next spawn on. It lasts until it is released, practice mode
     // is left or tracking is turned off.

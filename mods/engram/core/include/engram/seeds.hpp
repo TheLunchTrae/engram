@@ -102,11 +102,15 @@ public:
     // What the attempt starting at `startPct` gets. Outside practice mode
     // nothing is set, whoever asks. In practice mode `labSeed`, the seed the
     // lab holds for its replays, goes before the player's option. `fresh` is
-    // a new random number, for the Fresh option. A case's seed is set within
+    // a new random number. A case's seed is set within
     // `tolerancePct` of the case's starting point, and anywhere else the
-    // seed is the game's own.
+    // seed is the game's own. `afterFixed` says that a fixed seed is the last
+    // one the game was given: an attempt whose seed is to be the game's own
+    // then gets `fresh`, because it would otherwise go on from the fixed one
+    // and be counted as a case the game dealt.
     SeedPlan plan(
-        Mode mode, double startPct, double tolerancePct, std::optional<std::uint64_t> labSeed, std::uint64_t fresh
+        Mode mode, double startPct, double tolerancePct, std::optional<std::uint64_t> labSeed, std::uint64_t fresh,
+        bool afterFixed
     ) const;
 
     // Writes to a temporary file and renames it over the old one. False when

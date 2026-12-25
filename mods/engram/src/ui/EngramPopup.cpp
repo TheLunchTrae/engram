@@ -199,6 +199,9 @@ std::optional<LevelRecords> EngramPopup::currentRecords() {
         }
         stored.lab = LabNotes::load(labNotesPath(m_ref));
         stored.seeds = SeedBook::load(seedsPath(m_ref));
+        if (stored.seeds.movedAside()) {
+            log::warn("The seeds file of level {} could not be understood and was kept as seeds.json.corrupt", m_ref.key);
+        }
         m_stored = std::move(stored);
     }
     return LevelRecords{
