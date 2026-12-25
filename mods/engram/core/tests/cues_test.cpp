@@ -59,8 +59,8 @@ ClickStat tagged(ClickKind kind, double low, double high) {
     return click;
 }
 
-// How far apart two starts of one anchor can be, and where the section starts
-// in every test that is about one section.
+// How far a start can be from its anchor, and where the section starts in
+// every test that is about one section.
 constexpr double kTolerance = 0.3;
 constexpr double kStart = 40;
 

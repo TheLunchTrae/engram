@@ -91,8 +91,8 @@ public:
     // Tags click number `click` of a pattern's `clicks`, in the section
     // that starts at `anchorPct`, in place of every tag that is for it:
     // afterward the click has exactly this tag, and every other click of
-    // the level has the tags it had. `tolerancePct` is how far apart two
-    // starts of one anchor can be. Unset only takes the click's tags away.
+    // the level has the tags it had. `tolerancePct` is how far a start can
+    // be from its anchor. Unset only takes the click's tags away.
     // False for no such click, for a tolerance that is not a distance, and
     // for a click whose tag a reload would not keep: a start outside the
     // level, a range that is not finite or the wrong way around, an input
