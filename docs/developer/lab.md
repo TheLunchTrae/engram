@@ -303,7 +303,7 @@ The **basis** of a leaning is the pass rates when they lean by themselves, and t
 
 **What would settle it** is the number of attempts on each side that would make the difference seen a sure one, as many attempts on the less practiced side as it has had fewer, `recentAttempts` at most, when the comparison is split, and a sweep of a side that has few runs and a click that a sweep would measure and none has. A close call needs more attempts than the lab reads a pass rate from, so the two are as easy as each other as far as the lab can see.
 
-Every pattern of a section meets every other. The **leading** pattern is the one that loses the fewest duels and wins the most, and the more used one of equals. It is recommended when it leans ahead of every pattern there is enough to judge, and the comparison is as sure as the least sure of those duels. Patterns it is too early for are listed with what would settle them, and do not take the recommendation away.
+Every pattern of a section meets every other. The **leading** pattern is the one that loses the fewest duels and wins the most, and the more used one of equals. It is recommended when it leans ahead of every pattern there is enough to judge, which is every pattern with `minAttempts` runs, and the comparison is as sure as the least sure of those duels. So beating a third pattern does not recommend one that is level with a second. Patterns with fewer runs are listed with what would settle them, and do not take the recommendation away.
 
 ### Weights
 

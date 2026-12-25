@@ -612,7 +612,12 @@ std::optional<Comparison> compare(const SectionClicks& section, const Evidence& 
         const std::size_t high = std::max(i, leading);
         comparison.duels.push_back(std::move(duels[low][high - low - 1]));
     }
-    const auto decided = [](const Duel& fought) { return fought.confidence != Confidence::TooEarly; };
+    // Too early after enough attempts on both is something to go by: that
+    // no lead shows yet.
+    const auto decided = [&](const Duel& fought) {
+        return fought.confidence != Confidence::TooEarly
+            || std::min(fought.leader.attempts, fought.other.attempts) >= weights.minAttempts;
+    };
     std::stable_sort(comparison.duels.begin(), comparison.duels.end(), [&](const Duel& a, const Duel& b) {
         if (decided(a) != decided(b)) return decided(a);
         if (a.confidence != b.confidence) return a.confidence < b.confidence;

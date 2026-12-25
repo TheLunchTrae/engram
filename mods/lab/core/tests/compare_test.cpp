@@ -1038,6 +1038,34 @@ TEST_CASE("the leading pattern is judged against the patterns there is enough to
     CHECK(comparison.confidence == Confidence::Confident);
 }
 
+TEST_CASE("a pattern that beats only the worst of three is not recommended") {
+    // The first two pass as often as each other. The two cases differ in
+    // the attempts on the second: twenty, or five.
+    const auto against = [](std::string_view second) {
+        return compared(sectionOf({
+            patternOf(after(hold(200)), times("PPPPD", 4)),
+            patternOf(after(tapThenHold(400)), second),
+            patternOf(after(tap(300)), times("PDDPD", 4)),
+        }));
+    };
+
+    const Comparison level = against(times("PPPPD", 4));
+    CHECK(level.confidence == Confidence::TooEarly);
+    CHECK_FALSE(level.recommends());
+    // The one that is level is the one to decide it.
+    CHECK(level.duels[0].against(level.leading).which == Which{true, 1});
+
+    // Four passes in five attempts are too few to stand in the way. The
+    // second pattern comes last then: it has the fewest passes.
+    const Comparison thin = compared(sectionOf({
+        patternOf(after(hold(200)), times("PPPPD", 4)),
+        patternOf(after(tap(300)), times("PDDPD", 4)),
+        patternOf(after(tapThenHold(400)), "PPPPD"),
+    }));
+    CHECK(thin.leading == Which{true, 0});
+    CHECK(thin.confidence == Confidence::Leaning);
+}
+
 TEST_CASE("patterns that each lose to another leave nothing to recommend") {
     // Three patterns, and deaths that do not tell every pair apart: the
     // first passes more often than the second, the second than the third,
