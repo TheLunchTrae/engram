@@ -23,7 +23,7 @@ The words this guide and the mods use, each with the page that explains it.
 - **Imported run**: a run from before Engram, read from Death Tracker or from the game. A **total** is a count of such runs with no times. See [Import and export](../engram/history.md).
 - **Seed**: the number the game makes a level's random picks from. See [Seeds](../engram/seeds.md).
 - **Case**: what a level's randomness does on an attempt: a starting point together with a seed. A **saved case** is one you gave a name.
-- **Fixed seed**: a kept seed or a saved case's. An attempt on one counts toward anchors only.
+- **Fixed seed**: a kept seed, a saved case's, or the one Engram Lab holds for its replays. An attempt on one counts toward anchors only.
 
 ## Clicks
 

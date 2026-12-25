@@ -29,7 +29,7 @@ The [user guide](../user/index.md) explains the mods in the player's terms. It i
 | `mods/engram/src/ui/` | The panel and the button that opens it. |
 | `mods/engram/src/` | The glue between the game and the core: the tracker, the cue helper, the interface for other mods, level keys, settings, storage and the history import. |
 | `mods/lab/core/src/` | The lab's core: the recording, the plan of a replay, the sweep, the session, the comparison of click patterns, text. |
-| `mods/lab/src/` | The hooks into `PlayLayer`, `GJBaseGameLayer`, `PlayerObject`, `PauseLayer` and `UILayer`, the indicator, the panel and the key. |
+| `mods/lab/src/` | The hooks into `PlayLayer`, `GJBaseGameLayer`, `RandTriggerGameObject`, `PlayerObject`, `PauseLayer` and `UILayer`, the indicator, the panel and the key. |
 | `mods/installer/core/src/` | The installer's core: versions and requirements, the catalog, the lists of releases and betas, the planning of a set, the session, text. |
 | `mods/installer/src/` | The hook into `MenuLayer`, the list, the list of a mod's versions, and the downloading and installing. |
 | `docs/user/` | The user guide: one Markdown page for each topic, and in `javascripts/` the script that lists the beta builds. It is the only copy, and the site is built from it. |

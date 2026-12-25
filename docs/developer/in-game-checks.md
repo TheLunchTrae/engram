@@ -343,6 +343,21 @@ When a run does not repeat, the panel says that the run did not replay the same 
 - **Automatic checkpoints** on, with one placed during the recorded run: the lab stops and says that a replay did not respawn where the recording began.
 - No stall at a respawn between replays, and no visible slowdown while armed.
 
+### Random levels and cases
+
+These checks need a tracked level whose random triggers decide something soon after a place you can start from, such as Boobawamba. Where one fails, send the level's `attempts.jsonl`, `lab.json` and `seeds.json`, Geode's log, and what the lab's panel says.
+
+- **Replays meet your case**: with Engram's **Game's own**, arm, respawn before the random part, play through it, and sweep a click that comes before it and one that comes after. Every replay deals the case of your run, and the lab finishes. The replays' lines in `attempts.jsonl` have your run's `seed`, `"seed_from":"lab"` and `"playback":true`. This confirms that the hold is there for the first replay as well as for the last.
+- **Your seed option does not matter**: the same with **New every attempt**, and with **Keep seed** on another case than you recorded: record the run, pause, select **Keep seed** there, then sweep. After the sweep, the next respawn is on your own option again.
+- **After the sweep**: with **Game's own**, the first respawn after a finished sweep has a new `seed`, and so has the first after a sweep that you stop by clicking. The case of the run does not go on.
+- **For this case only**: the results say **Sent to Engram for this case only**, `lab.json` has them under `case_timings` with the run's seed, and the cue helper does not move to them. On a level without random triggers and with **Game's own**, the results say **Sent to Engram**. If they say **for this case only** there, something else than a random trigger was taken for a pick: note the level.
+- **Another layout is noticed**: turn on the seed option of a bot or a mod menu that sets a new seed at every attempt, if you have one, and sweep a run through the random part. The lab stops with **Stopped: the level itself changed** or **Stopped: a replay lost the run's seed**, and nothing is sent. This is the check that the hook on random triggers runs. Without such a mod, skip it and say so.
+- **A level with its own randomness**: record a run on a level like Limbo from before its random part to after it, with **Sweep every click**. Note whether the lab stops, and whether replays that show another layout were counted: the lab does not promise either for a layout that is chosen after the moved click.
+- **Sweep flagged clicks on a case**: with a saved case in use and 20 passes of a section on it, the clicks that are swept are those that your attempts on the case die at.
+- **Patterns of a case**: with a saved case, the Patterns view has the button **All cases**. It goes through the saved cases and back, the title names the case, long names fit their button, and no button lies over another or over the arrows. **Use case** puts the case in use, says from where, and goes away. Engram's **Seeds** page then shows the case in use. On a level without a saved case, neither button is there.
+- **Nothing outside practice mode**: with the lab armed in practice mode, switch to normal mode and play the random part ten times. The cases vary, and no line has a `seed`.
+- **Frame rate**: on a level with many triggers, armed and not armed feel the same.
+
 ### Engram
 
 - Every replay's line in `attempts.jsonl` has `playback` `true`. The attempt you play after the sweeps has none.

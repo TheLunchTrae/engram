@@ -24,7 +24,7 @@ The lab is the only one of the three mods that makes inputs, and it makes them u
 - **It stops the moment you take over.** If you click during a replay, the lab stops playing, lets go of the buttons it holds, and hands the level back to you. It also disarms when the level leaves practice mode and when you leave the level.
 - **Its replays count for nothing.** Every attempt in which the lab played an input is left out of all of Engram's statistics. The panel's totals list them apart, as lab replays.
 
-While it plays back, the lab restarts the level between replays. It pauses the game when it is done, and when it stops by itself because the run did not repeat, a replay began somewhere else, or Engram could not mark a replay. The replays run at the game's normal speed: the lab changes no speed, physics or hitbox.
+While it plays back, the lab restarts the level between replays. It pauses the game when it is done, and when it stops by itself because the run did not repeat, the level did something else, a replay began somewhere else or from another seed, or Engram could not mark a replay. The replays run at the game's normal speed: the lab changes no speed, physics or hitbox. On a level with random parts, the replays start from the seed of your run, so that they meet the same [case](../engram/seeds.md).
 
 ## The lab's panel
 

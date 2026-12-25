@@ -282,7 +282,7 @@ At each spawn in practice mode the play layer asks `cuesForAttempt` (core) for t
 | `attemptClicks` | out | The click track of the attempt in progress, or of the attempt that ended last when none is. |
 | `markPlayback` | in | Marks the attempt in progress as a playback attempt. |
 | `submitTimings` | in | Timings the lab found. Engram stores them in `lab.json` and plans its cues with them. |
-| `labTimings` | out | The timings Engram keeps for the level. |
+| `labTimings` | out | The timings Engram keeps for the level, those of one case included. `timingsOf` (core) gives the ones that go with an analysis. |
 | `cueTags` | out | The cue tags the player gave the level's clicks, of every section. |
 | `tagCue` | in | A cue tag for one click of a pattern's clicks, and where the pattern's section starts, in place of the tag the click has. Engram stores it in `lab.json`. |
 | `attemptSeed` | out | The seed the attempt in progress started from, and what set it. |
@@ -290,6 +290,8 @@ At each spawn in practice mode the play layer asks `cuesForAttempt` (core) for t
 | `holdSeed` | in | A seed for every coming attempt in practice mode, before the player's seed option, until it is released. |
 | `releaseSeed` | in | Ends the hold. |
 | `savedCases` | out | The level's saved cases. |
+| `useCase` | in | Puts a saved case in use as the player's seed option, as **Use** on the seeds page does. |
+| `caseInUse` | out | The saved case in use, if one is. |
 | `caseClickAnalysis` | out | What `clickAnalysis` gives, from the attempts of one case alone. |
 
 The types are the core's, passed by value, so both mods must be built from the same sources. The lab compares `version` with its own before it does anything else.
@@ -393,7 +395,7 @@ A **fixed seed** is one that Engram repeats: a kept seed, a saved case's, or the
 
 What is left out is left out of everything that is worked out from entries: an hour on one case does not move the recommendation, and the first entries after it are that day's cold attempts although the player is warm. The cue helper's cues come from the statistics of the level as dealt, also during an attempt on a fixed seed.
 
-`analyzeClicks` takes a case to give the click statistics of that case alone: the attempts that started within the tolerance of the case's starting point from exactly its seed, whatever set it, so that the game dealing the case by chance counts with the attempts that were given it. `ClickAnalysis::ofCase` says which case an analysis is of. The lab asks for this through `caseClickAnalysis`, and never has two cases in one comparison. Two seeds are one case only when they are the same number: the game's generator, as the bindings show it, never lets the bits above the low 31 reach a draw, but Engram does not rest on that.
+`analyzeClicks` takes a case to give the click statistics of that case alone: the attempts that started within the tolerance of the case's starting point from exactly its seed, whatever set it, so that the game dealing the case by chance counts with the attempts that were given it. `ClickAnalysis::ofCase` says which case an analysis is of. The lab asks for this through `caseClickAnalysis`, and never has two cases in one comparison. A lab timing of one case is read only with the statistics of that case: the cue helper, whose statistics are of the level as dealt, uses none of them. Two seeds are one case only when they are the same number: the game's generator, as the bindings show it, never lets the bits above the low 31 reach a draw, but Engram does not rest on that.
 
 ### What is known, and how
 

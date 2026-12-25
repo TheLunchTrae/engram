@@ -44,6 +44,7 @@ The words this repository uses, in the code, the files the mods write and the do
 - **Cue**: the marker line and the tick the cue helper gives a killer click in practice mode.
 - **Cue tag**: the player's own note on what a click is timed by: something seen, something heard, or neither. It belongs to the section it was set in, by that section's anchor. It is not a cue of the cue helper, and no mod works it out.
 - **Lab timing**: what the lab found for one click: the x it recommends and the window around it, with the click's place in its section, which says which click it is for.
+- **Case timing**: a lab timing of one case: the replayed run was on a fixed seed, or the level picked at random in it. It counts for that case's click statistics only.
 - **Imported record**: history from before Engram, read once per level from Death Tracker or from the game. An imported run with a timestamp is an attempt; one with only a count is an aggregate.
 - **Aggregate**: an imported count of identical runs with no timestamps. Aggregates add to anchor support and to an imported tally of their own, never to pass rates, cold rates or mastery.
 - **Resolution**: the width of the bucket a percent was rounded down into: 0 for exact values, 1 for whole-percent imported history.
@@ -57,6 +58,8 @@ The words this repository uses, in the code, the files the mods write and the do
 - **Place**: where in a step an input is applied: between two steps, where the game applies inputs, or inside a step, where Click Between Frames does.
 - **Part**: one of the pieces that a step's update of the players is split into around the inputs inside the step. Its **share** is the part divided by the whole update.
 - **Recording**: a run of the player's own, from a respawn to the moment it was captured: its inputs with their steps and places, and where the players were after every step.
+- **Pick**: one thing the level chose at random in a run: the trigger that chose, and the random state that decided it.
+- **Activity**: the groups that the level's triggers have spawned or toggled since the respawn, in order. With the picks, it is how the lab tells that a replay met another **layout** than the recorded run.
 - **Replay**: one attempt in which the lab plays a recording back, unchanged or with clicks moved.
 - **Verification**: the unchanged replays before any sweep. The recording must take the same course twice, step for step.
 - **Shift**: how far a click is moved in a replay: negative is earlier. It is counted in **units**: whole steps, or eighths of a step in a recording with inputs inside steps.

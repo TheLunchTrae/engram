@@ -32,6 +32,7 @@ Each click the lab swept has two lines, such as:
 | Window 25 ms | The width of the window as time: here six steps, from the earliest timing that works to the latest. |
 | Moved with 1 other click, all good within 1 step | The click was swept with the other clicks of its chain. Every click of the chain can be off by that much at once. |
 | The sweep stopped at its replay limit | The lab reports what it had found by then. |
+| for this case only | The run was on one [case](../engram/seeds.md) of a random level. See [Levels with random parts](#levels-with-random-parts). |
 | Sent to Engram | Engram keeps the timing, for this click of the part. Where the click has a cue, the [cue helper](../engram/cue-helper.md) moves its line and tick to that timing. |
 
 A **step** is the game's own time unit: 240 to the second at normal speed, a little over 4 milliseconds. Without Click Between Frames the game applies every click on a step, so the lab moves clicks by whole steps and shows windows in steps.
@@ -47,6 +48,20 @@ A **step** is the game's own time unit: 240 to the second at normal speed, a lit
 The clicks of a [chain](../engram/killer-clicks.md#chains) depend on each other, so the lab moves them together, 4 steps each way. It reports the timings that leave every click of the chain the most room at once. A chain of more than three clicks is swept as its three neighboring clicks with the most recent deaths.
 
 A recorded run can be up to a minute long. The lab keeps no run that is longer.
+
+## Levels with random parts
+
+Every replay starts from the same [seed](../engram/seeds.md) as your run, so the level's random triggers pick the same as they did for you. This works with any seed option: while the lab plays, its seed goes first, and your own option is back afterward.
+
+What a sweep finds on such a run is true for that case only. On another case the same click can come at another moment, or not at all. The lab says "Sent to Engram for this case only", and the timing is used when you compare the click patterns of that case. The cue helper does not use it, because its cues are for the level however it is dealt.
+
+To measure the clicks of one case:
+
+1. [Save the case](../engram/seeds.md#save-a-case) in Engram and put it in use.
+2. Arm the lab, respawn at the case's starting point, and play the part.
+3. Sweep as usual. With a saved case in use or a kept seed, **Sweep flagged clicks** goes by your attempts on that case.
+
+The lab also watches what the level does in each replay. If the level does something else than in your run, the replay does not count, even if you would have survived it.
 
 ## Which clicks are swept
 
@@ -68,7 +83,9 @@ When a sweep does not start, or stops, the lab's panel says why. A sweep uses up
 | An input of this run landed inside a step | A setting of Click Between Frames changed after the recording. Respawn and record again. |
 | Engram's click log does not match the recorded run | Turn tracking on for the level in Engram, then respawn and record again. |
 | Engram flags no click in the recorded run | Select **Sweep every click**, or record a run through a section with killer clicks. |
-| The run did not replay the same way twice | The level has something random in it, or an option or a mod changes physics or when inputs are applied. The lab measures nothing on a run it cannot repeat. |
+| The run did not replay the same way twice | An option or a mod changes physics or when inputs are applied. The lab measures nothing on a run it cannot repeat. |
+| The level did something else in a replay than in your run | The level makes its own randomness, or another mod sets the seed. Turn the other mod's seed option off. If the level still does it, the lab cannot measure this part. |
+| A replay did not start from your run's seed | Check that tracking is still on for the level in Engram, then record and sweep again. |
 | A replay did not respawn where the recording began | A checkpoint changed during the sweep. Keep the same checkpoint while the lab plays, and turn off automatic checkpoints. |
 | A replay reached the end of the level | Record a run that ends before the level does. |
 | You made an input during playback | Nothing: the lab stopped and left the level to you. Record and sweep again when you are ready. |
@@ -77,7 +94,7 @@ When a sweep does not start, or stops, the lab's panel says why. A sweep uses up
 
 Two notes can stand beside a result:
 
-- **Not trusted** means that a replay went wrong before the moved click was even reached. Such a result is shown and not passed on to Engram. Record and sweep again.
+- **Not trusted** means that a replay went wrong before the moved click was even reached, or that the level's random parts came out differently in it. Such a result is shown and not passed on to Engram. Record and sweep again.
 - **Engram did not save it** means that Engram could not store the timings. The cue helper uses them until you leave the level or turn tracking off, and your own timings after that. Record and sweep again to send them again.
 
 ## Settings

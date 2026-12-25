@@ -162,6 +162,12 @@ A click track whose attempt is not in the attempt log is ignored. The attempt re
       "low_open": false, "high_open": true, "grain": 0.125, "clicks": 2,
       "time_ms": 1766473300000 }
   ],
+  "case_timings": [
+    { "push": true, "button": 1, "player": 1, "anchor_pct": 39.5, "place": 2, "first_x": 11872.4,
+      "baseline_x": 12045.5, "x": 12044.1, "low_x": 12041.0, "high_x": 12047.1,
+      "low_open": false, "high_open": false, "grain": 0.125, "clicks": 1,
+      "time_ms": 1766473400000, "case_start_pct": 39.5, "case_seed": "8712345678901234567" }
+  ],
   "cue_tags": [
     { "push": true, "button": 1, "player": 1, "anchor_pct": 39.5, "place": 2,
       "low_x": 12039.3, "high_x": 12047.1, "first_low_x": 11871.0, "first_high_x": 11874.6,
@@ -182,9 +188,11 @@ A click track whose attempt is not in the attempt log is ignored. The attempt re
 | `clicks` | How many clicks the lab moved together to find the timing: 1 for a click on its own. |
 | `time_ms` | When the lab found it, milliseconds since the Unix epoch. |
 
+`case_timings` is there once the lab has found a timing of one case ([The lab](lab.md#one-case-at-a-time)). An entry has the fields of a timing and the case: where its attempts start as `case_start_pct`, in percent, and the seed as `case_seed`, in digits, as in the attempt log. The list is apart from `timings` so that a version that does not know of cases takes none of them for a timing of the whole level. An entry without a case that can be read, or with a start outside 0 to 100, is left out.
+
 `cue_tags` is there once the player has tagged a click. A tag has the input as `push`, `button` and `player`, the position of its section's anchor when the click was tagged as `anchor_pct`, in percent, the click's place among its player's clicks of the pattern as `place`, counted from 0, the click's surviving range when it was tagged as `low_x` and `high_x`, the surviving range of the player's first click there then as `first_low_x` and `first_high_x`, and `cue`: `visual`, `audio` or `none`, what the player times the click by. The anchor says which section the tag belongs to, and the place and the two ranges say which click of that section it is for ([Architecture](architecture.md#the-interface-for-other-mods)). A new tag replaces every tag that is for the click, and a click whose tag the player takes away has no entry. A tag stays in the file while no section starts within the anchor tolerance of its `anchor_pct`, and no click has it then. An entry is left out when it lacks a field, holds a value of the wrong type or a number that is not finite, names a button other than 1 to 3 or a player other than 1 or 2, has an `anchor_pct` outside 0 to 100, has a `place` outside 0 to 100,000, has `low_x` above `high_x` or `first_low_x` above `first_high_x`, or has a `cue` that is not one of the three. Engram refuses to store a tag it would leave out when reading.
 
-A new timing replaces an earlier one for the same click: the same input with a `baseline_x` within 10 units, at the same `place` in a section that starts within the anchor tolerance, with a `first_x` within 10 units. A timing without a place replaces only one without a place. [Architecture](architecture.md#the-cue-helper) says which click a timing is read for. The timings can be found again by running the lab, so a file that cannot be read, or is not an object with `v` equal to `1` and an array `timings`, is read as empty and replaced by the next save. An entry is left out when it lacks a field, holds a value of the wrong type or a number that is not finite, names a button other than 1 to 3 or a player other than 1 or 2, has `low_x` above `high_x`, has a `grain` that is not above 0 and at most 1, has `clicks` outside 1 to 1,000, or has only some of `anchor_pct`, `place` and `first_x`, an `anchor_pct` outside 0 to 100, or a `place` outside 0 to 100,000. Engram refuses to store a timing it would leave out when reading.
+A new timing replaces an earlier one for the same click: the same input of the same case with a `baseline_x` within 10 units, at the same `place` in a section that starts within the anchor tolerance, with a `first_x` within 10 units. A timing without a place replaces only one without a place. [Architecture](architecture.md#the-cue-helper) says which click a timing is read for. The timings can be found again by running the lab, so a file that cannot be read, or is not an object with `v` equal to `1` and an array `timings`, is read as empty and replaced by the next save. An entry is left out when it lacks a field, holds a value of the wrong type or a number that is not finite, names a button other than 1 to 3 or a player other than 1 or 2, has `low_x` above `high_x`, has a `grain` that is not above 0 and at most 1, has `clicks` outside 1 to 1,000, or has only some of `anchor_pct`, `place` and `first_x`, an `anchor_pct` outside 0 to 100, or a `place` outside 0 to 100,000. Engram refuses to store a timing it would leave out when reading.
 
 ## The seeds file
 
@@ -253,7 +261,7 @@ Exports are single JSON documents with `"schema": "engram.export"` and `"schema_
 | `click_sections` | Click statistics, one entry per section; see below. Level exports only. |
 | `ranked_clicks` | Every click a death is put down to, most deaths first: `section`, `pattern`, `click`, `deaths`, `killer`. Level exports only. |
 | `cues` | Where the cue helper marks killer clicks: `push`, `button`, `player`, `section`, `x`, `from_lab`. Level exports only. |
-| `lab_timings` | The timings of the lab timings file. Level exports only. |
+| `lab_timings` | The timings of the lab timings file, those of one case with their `case_start_pct` and `case_seed`. Level exports only. |
 | `cue_tags` | The cue tags of the lab timings file. Level exports only. |
 | `saved_cases` | The saved cases of the seeds file: `name`, `start_pct`, `seed`. Level exports only. |
 | `attempts` | The attempt records, as in the log, with `seed`, `seed_from` and `case` where the log has them. |

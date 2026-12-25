@@ -12,6 +12,15 @@ The view shows one section at a time, and the arrows at the bottom go to the nex
 
 A section is compared once Engram has [click statistics](../engram/killer-clicks.md) for it: 20 passes with recorded clicks, unless you change **Passes before click statistics show**. Until then the view counts it as having no two patterns. The lab compares up to six patterns of a section. On a level that is not tracked in Engram, the view says that Engram has no click statistics for the level.
 
+## Compare on one case of a random level
+
+On a level with random parts, a pattern that works for one [case](../engram/seeds.md) can be no use for another. When the level has saved cases, the view has a button that says **All cases**. Select it to go through your saved cases: **Case: left path** shows the patterns from your attempts on that case alone, with the lab's timings for that case alone. Cases are never mixed in one comparison.
+
+- **All cases** is the level as the game deals it. Attempts on a kept seed or a saved case are not in it.
+- **Use case** puts the case on show in use, as **Use** on Engram's Seeds page does. Every attempt that starts at the case's starting point is then on that case, from the next respawn on.
+
+To find a pattern for a case, put it in use and pass the section in more than one way. A case needs its own 20 passes before its patterns show, and a [sweep](measure.md#levels-with-random-parts) on the case measures its clicks.
+
 ## The verdict
 
 The top of the view gives the verdict and the reason:
