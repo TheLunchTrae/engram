@@ -264,7 +264,8 @@ inline constexpr std::size_t kMaxCompared = 6;
 
 // One pattern's part against another's. `shared` is how many leading clicks
 // the two have in common, which are left out. The runs are not read, and
-// every cue tag of the evidence is taken for one of the pattern's section.
+// every cue tag of the evidence is read as a tag of the pattern's own
+// section.
 Side rate(const ClickPattern& pattern, int shared, const Evidence& evidence, const Weights& weights);
 
 // Nothing for a section that is not ready, or has only one pattern the

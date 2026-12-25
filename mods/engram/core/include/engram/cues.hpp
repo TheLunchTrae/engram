@@ -67,6 +67,13 @@ struct CueTag {
     int place = 0;
     double lowX = 0;
     double highX = 0;
+    // The surviving range that the first click of the pattern had then. It
+    // says where the places are counted from. Starts on both sides of a
+    // click can be one anchor's, and the runs from the later one are then a
+    // pattern of the section that begins with another click: it has other
+    // clicks at its places, and the tag is for none of them.
+    double firstLowX = 0;
+    double firstHighX = 0;
     CueSense sense = CueSense::Unset;
 };
 
@@ -89,14 +96,17 @@ public:
     // button, player or number of clicks that cannot be.
     bool add(const LabTiming& timing);
     // Tags click number `click` of a pattern's `clicks`, in the section
-    // that starts at `anchorPct`, in place of every tag that is for it:
-    // afterward the click has exactly this tag, and every other click of
-    // the level has the tags it had. `tolerancePct` is how far a start can
-    // be from its anchor. Unset only takes the click's tags away.
+    // that starts at `anchorPct`, in place of every tag of the section that
+    // is for it: afterward the click has exactly this tag, and the
+    // pattern's other clicks have the tags they had. A tag is for the click
+    // at its place of every pattern it fits, so the tags taken away are
+    // gone for those clicks too. `tolerancePct` is how far a start can be
+    // from its anchor. Unset only takes the click's tags away.
     // False for no such click, for a tolerance that is not a distance, and
     // for a click whose tag a reload would not keep: a start outside the
-    // level, a range that is not finite or the wrong way around, an input
-    // the game does not have, or a place past 100,000.
+    // level, a range of the click or of the pattern's first click that is
+    // not finite or the wrong way around, an input the game does not have,
+    // or a place past 100,000.
     bool tag(
         double anchorPct, double tolerancePct, std::span<const ClickStat> clicks, std::size_t click, CueSense sense
     );
@@ -113,20 +123,22 @@ private:
 const LabTiming* timingFor(const ClickStat& click, std::span<const LabTiming> timings);
 
 // The tags of the section that starts at `anchorPct`, in the order they were
-// set: those whose own anchor is within `tolerancePct` of it. That is the
-// distance within which a start is from an anchor, so a tag stays with its
-// section while the anchor moves among the starts it takes in, and is no
-// section's while no anchor stands that near.
+// set: those whose own anchor is within `tolerancePct` of it. A start
+// belongs to an anchor by the same distance, so a tag stays with its section
+// while the anchor moves among the starts it takes in, and is no section's
+// while no anchor stands that near.
 std::vector<CueTag> sectionTags(std::span<const CueTag> tags, double anchorPct, double tolerancePct);
 
 // What the player tagged the cue of click number `click` of a pattern's
 // `clicks` as. `tags` are the tags of the pattern's section. The tag that is
 // for the click is the one of its kind at its place whose range meets the
-// click's surviving range, and of several the one set last. Two patterns of
-// a section have a click in common where it is at the same place in both
-// and its ranges meet, so they have its tag in common. A range only widens
-// as passes come in, so a tag stays its click's. Unset when the player has
-// not tagged the click, and for no such click.
+// click's surviving range, in a pattern whose first click is where the
+// tag's pattern began, and of several the one set last. Two patterns of a
+// section have a click in common where it is at the same place in both and
+// its ranges meet, so they have its tag in common. A range only widens as
+// passes come in, so a tag stays its click's for as long as its pattern
+// starts with the same click. Unset when the player has not tagged the
+// click, and for no such click.
 CueSense cueSenseOf(std::span<const ClickStat> clicks, std::size_t click, std::span<const CueTag> tags);
 
 // Where the cue helper marks a click: `click` is the click's place in the

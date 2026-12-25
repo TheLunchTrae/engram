@@ -587,7 +587,7 @@ TEST_CASE("a less practiced pattern that already passes more often is recommende
 TEST_CASE("a cue tag moves the spread assumed for a click, and hardly one that is measured") {
     const auto hitOf = [](int samples, CueSense sense) {
         const ClickPattern pattern = patternOf({marked(made(press(), 100, 5, 4.8, samples))});
-        const std::vector<CueTag> tags = {{press(), 0, 0, 99, 101, sense}};
+        const std::vector<CueTag> tags = {{press(), 0, 0, 99, 101, 99, 101, sense}};
         Evidence evidence;
         if (sense != CueSense::Unset) evidence.tags = tags;
         return rate(pattern, 0, evidence, {}).clicks[0].hit;
@@ -609,7 +609,7 @@ TEST_CASE("a cue tag is read for its own click of a pattern") {
     // Two presses with a release between them. The tag is for the second
     // press, and the first press is one the patterns share.
     const ClickPattern pattern = patternOf({easy(press(), 100), easy(release(), 130), easy(press(), 160)});
-    const std::vector<CueTag> tags = {{press(), 0, 2, 155, 165, CueSense::Audio}};
+    const std::vector<CueTag> tags = {{press(), 0, 2, 155, 165, 95, 105, CueSense::Audio}};
     Evidence evidence;
     evidence.tags = tags;
 
@@ -629,7 +629,7 @@ TEST_CASE("a comparison reads the cue tags of its own section, and of no other")
     // The cue of the tap's press, with a tag that is for the click at its
     // place, set in a section that starts at `anchorPct`.
     const auto cueOf = [&](double anchorPct) {
-        const std::vector<CueTag> tags = {{press(), anchorPct, 2, 195, 205, CueSense::Audio}};
+        const std::vector<CueTag> tags = {{press(), anchorPct, 2, 195, 205, 95, 105, CueSense::Audio}};
         Evidence evidence;
         evidence.tags = tags;
         evidence.tolerancePct = 0.3;

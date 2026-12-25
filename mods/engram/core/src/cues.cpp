@@ -41,8 +41,9 @@ bool usable(const LabTiming& timing) {
 constexpr int kMaxPlace = 100'000;
 
 bool usable(const CueTag& tag) {
-    return std::isfinite(tag.lowX) && std::isfinite(tag.highX) && tag.lowX <= tag.highX && tag.anchorPct >= 0
-        && tag.anchorPct <= 100 && usable(tag.kind);
+    return std::isfinite(tag.lowX) && std::isfinite(tag.highX) && tag.lowX <= tag.highX
+        && std::isfinite(tag.firstLowX) && std::isfinite(tag.firstHighX) && tag.firstLowX <= tag.firstHighX
+        && tag.anchorPct >= 0 && tag.anchorPct <= 100 && usable(tag.kind);
 }
 
 // Whether the tag belongs to the section that starts at `anchorPct`.
@@ -52,12 +53,14 @@ bool startsAt(const CueTag& tag, double anchorPct, double tolerancePct) {
 
 // Whether the tag, one of its section's, is for click number `click` of a
 // pattern's `clicks`: at the tag's place, of its kind, with a surviving
-// range that meets the tag's. Those are the terms on which two patterns
-// have a click in common.
+// range that meets the tag's, in a pattern whose first click is where the
+// tag's pattern began. Those are the terms on which two patterns have a
+// click in common.
 bool isTagOf(const CueTag& tag, std::span<const ClickStat> clicks, std::size_t click) {
     const ClickStat& tagged = clicks[click];
+    const ClickStat& first = clicks.front();
     return static_cast<std::size_t>(tag.place) == click && tag.kind == tagged.kind && tag.lowX <= tagged.highX
-        && tag.highX >= tagged.lowX;
+        && tag.highX >= tagged.lowX && tag.firstLowX <= first.highX && tag.firstHighX >= first.lowX;
 }
 
 // The input a JSON object names with `push`, `button` and `player`.
@@ -116,7 +119,8 @@ bool readCueTag(const Json& json, CueTag& out) {
         return true;
     };
     if (place == json.end() || !place->is_number_integer() || cue == json.end() || !cue->is_string()
-        || !number("anchor_pct", out.anchorPct) || !number("low_x", out.lowX) || !number("high_x", out.highX)) {
+        || !number("anchor_pct", out.anchorPct) || !number("low_x", out.lowX) || !number("high_x", out.highX)
+        || !number("first_low_x", out.firstLowX) || !number("first_high_x", out.firstHighX)) {
         return false;
     }
     // Compared as a JSON number, so that a value no int holds is refused
@@ -175,6 +179,8 @@ Json toJson(const CueTag& tag) {
     json["place"] = tag.place;
     json["low_x"] = tag.lowX;
     json["high_x"] = tag.highX;
+    json["first_low_x"] = tag.firstLowX;
+    json["first_high_x"] = tag.firstHighX;
     json["cue"] = nameOf(tag.sense);
     return json;
 }
@@ -223,7 +229,10 @@ bool LabNotes::tag(
     if (click >= clicks.size() || click > static_cast<std::size_t>(kMaxPlace)) return false;
     if (!std::isfinite(tolerancePct) || tolerancePct < 0) return false;
     const ClickStat& tagged = clicks[click];
-    const CueTag tag{tagged.kind, anchorPct, static_cast<int>(click), tagged.lowX, tagged.highX, sense};
+    const ClickStat& first = clicks.front();
+    const CueTag tag{
+        tagged.kind, anchorPct, static_cast<int>(click), tagged.lowX, tagged.highX, first.lowX, first.highX, sense,
+    };
     const bool known = sense == CueSense::Unset || cueSenseFromString(nameOf(sense)) == sense;
     if (!usable(tag) || !known) return false;
     std::erase_if(m_cueTags, [&](const CueTag& old) {

@@ -152,8 +152,9 @@ A click track whose attempt is not in the attempt log is ignored. The attempt re
       "time_ms": 1766473300000 }
   ],
   "cue_tags": [
-    { "push": true, "button": 1, "player": 1, "anchor_pct": 41.25, "place": 2,
-      "low_x": 12039.3, "high_x": 12047.1, "cue": "audio" }
+    { "push": true, "button": 1, "player": 1, "anchor_pct": 39.5, "place": 2,
+      "low_x": 12039.3, "high_x": 12047.1, "first_low_x": 11871.0, "first_high_x": 11874.6,
+      "cue": "audio" }
   ]
 }
 ```
@@ -168,7 +169,7 @@ A click track whose attempt is not in the attempt log is ignored. The attempt re
 | `clicks` | How many clicks the lab moved together to find the timing: 1 for a click on its own. |
 | `time_ms` | When the lab found it, milliseconds since the Unix epoch. |
 
-`cue_tags` is there once the player has tagged a click. A tag has the input as `push`, `button` and `player`, the position of its section's anchor when the click was tagged as `anchor_pct`, in percent, the click's place among the clicks of its pattern as `place`, counted from 0, the click's surviving range when it was tagged as `low_x` and `high_x`, and `cue`: `visual`, `audio` or `none`, what the player times the click by. The anchor says which section the tag belongs to, and the place and the range say which click of that section it is for ([Architecture](architecture.md#the-interface-for-other-mods)). A new tag replaces every tag that is for the click, and a click whose tag the player takes away has no entry. A tag stays in the file while no section starts at its anchor, and no click has it until one does. An entry is left out when it lacks a field, holds a value of the wrong type or a number that is not finite, names a button other than 1 to 3 or a player other than 1 or 2, has an `anchor_pct` outside 0 to 100, has a `place` outside 0 to 100,000, has `low_x` above `high_x`, or has a `cue` that is not one of the three.
+`cue_tags` is there once the player has tagged a click. A tag has the input as `push`, `button` and `player`, the position of its section's anchor when the click was tagged as `anchor_pct`, in percent, the click's place among the clicks of its pattern as `place`, counted from 0, the click's surviving range when it was tagged as `low_x` and `high_x`, the surviving range of the pattern's first click then as `first_low_x` and `first_high_x`, and `cue`: `visual`, `audio` or `none`, what the player times the click by. The anchor says which section the tag belongs to, and the place and the two ranges say which click of that section it is for ([Architecture](architecture.md#the-interface-for-other-mods)). A new tag replaces every tag that is for the click, and a click whose tag the player takes away has no entry. A tag stays in the file while no section starts within the anchor tolerance of its `anchor_pct`, and no click has it then. An entry is left out when it lacks a field, holds a value of the wrong type or a number that is not finite, names a button other than 1 to 3 or a player other than 1 or 2, has an `anchor_pct` outside 0 to 100, has a `place` outside 0 to 100,000, has `low_x` above `high_x` or `first_low_x` above `first_high_x`, or has a `cue` that is not one of the three. Engram refuses to store a tag it would leave out when reading.
 
 A new timing replaces an earlier one of the same input whose `baseline_x` is within 10 units. The timings can be found again by running the lab, so a file that cannot be read, or is not an object with `v` equal to `1` and an array `timings`, is read as empty and replaced by the next save. An entry is left out when it lacks a field, holds a value of the wrong type or a number that is not finite, names a button other than 1 to 3 or a player other than 1 or 2, has `low_x` above `high_x`, has a `grain` that is not above 0 and at most 1, or has `clicks` outside 1 to 1,000. Engram refuses to store a timing it would leave out when reading.
 
