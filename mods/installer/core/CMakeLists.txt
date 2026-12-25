@@ -1,11 +1,13 @@
 # Installer core: versions and requirements, the mods the installer looks
 # after, reading the lists of releases and betas, working out the set to
-# install, deciding what to offer and download, and the short English texts.
+# install, deciding what to offer and download, putting a set in place, and
+# the short English texts.
 # It uses the C++ standard library and nlohmann/json only, so it builds and
 # tests natively on any host.
 add_library(installer_core STATIC
     src/catalog.cpp
     src/packages.cpp
+    src/place.cpp
     src/plan.cpp
     src/session.cpp
     src/text.cpp
@@ -33,6 +35,7 @@ if(ENGRAM_BUILD_TESTS)
         tests/main.cpp
         tests/catalog_test.cpp
         tests/packages_test.cpp
+        tests/place_test.cpp
         tests/plan_test.cpp
         tests/session_test.cpp
         tests/text_test.cpp

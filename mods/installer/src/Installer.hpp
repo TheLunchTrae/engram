@@ -15,6 +15,16 @@
 
 namespace installer::gd {
 
+// One downloaded and checked package of the running set, waiting for the rest.
+struct StagedPackage {
+    // The checked download, under a name the game does not load.
+    asp::fs::Path part;
+    // The file it replaces, or becomes.
+    asp::fs::Path package;
+    // Where the file it replaces is kept until the whole set is in place.
+    asp::fs::Path backup;
+};
+
 // The installer while the game runs: the session, and the work around it. It
 // asks GitHub for the list of releases and, while betas are on, the beta site
 // for its list. It downloads the packages of a set, checks each, and puts
@@ -61,17 +71,6 @@ public:
     int downloadPercent() const;
 
 private:
-    // One downloaded and checked package of the running set, waiting for the
-    // rest.
-    struct Staged {
-        // The checked download, under a name the game does not load.
-        asp::fs::Path part;
-        // The file it replaces, or becomes.
-        asp::fs::Path package;
-        // Where the file it replaces is kept until the whole set is in place.
-        asp::fs::Path backup;
-    };
-
     Installer();
 
     // Takes the betas setting. Turning betas off ends a running set that has
@@ -97,9 +96,6 @@ private:
     geode::Result<std::vector<Need>> stage(
         const Session::Download& download, const geode::utils::web::WebResponse& response
     );
-    // Puts every staged package in its place. When one cannot be, takes out
-    // the ones before it again and returns why.
-    std::optional<std::string> placeSet();
     void discardStaged();
     // The running set has ended, installed or not.
     void endSet();
@@ -111,7 +107,7 @@ private:
     geode::async::TaskHolder<geode::utils::web::WebResponse> m_downloadTask;
     // The running download's request, kept to read its progress.
     std::optional<geode::utils::web::WebRequest> m_downloadRequest;
-    std::vector<Staged> m_staged;
+    std::vector<StagedPackage> m_staged;
     std::string m_checkError;
     std::string m_betaError;
     bool m_startupChecked = false;

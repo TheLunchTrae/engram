@@ -260,7 +260,7 @@ A beta package is downloaded only once GitHub has answered with a [build record]
 3. Geode reads the package (`ModMetadata::createFromGeodeFile`) without errors, its `mod.json` holds the ID of the mod that was asked for and the version that was published (`packageProblem` in the core), and its Geometry Dash and Geode versions fit the running game (`checkTargetVersions`).
 4. What the package's own `mod.json` requires of the other mods is met by the set and by what stays installed (`unmetNeed` in the core). The published requirements planned the set, and these are the ones Geode goes by.
 
-Nothing in use is touched until every package of the set has passed. `Installer::placeSet` then puts them in place one after the other:
+Nothing in use is touched until every package of the set has passed. `placeSet` in the core then puts them in place one after the other. The mod layer does the file operations it asks for (`StagedFiles`), and the core tests run it on a folder in memory where an operation fails:
 
 1. The package in use, when there is one, is copied to `<id>.geode.old`.
 2. The `.part` file is renamed to the package's name, which replaces the package in one step.
