@@ -15,7 +15,7 @@ enum class SchedulerMode { Blocked, Interleaved, BackwardChain, GrowingWindows }
 std::string_view nameOf(SchedulerMode mode);
 std::optional<SchedulerMode> schedulerModeFromString(std::string_view text);
 
-// What to practise next: spawn on `startAnchor` and reach `endBoundary`, which
+// What to practice next: spawn on `startAnchor` and reach `endBoundary`, which
 // is another anchor or, when it equals the anchor count, the level end.
 struct Recommendation {
     SchedulerMode mode = SchedulerMode::Blocked;

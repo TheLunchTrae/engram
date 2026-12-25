@@ -35,7 +35,7 @@ struct Change {
 };
 
 // A set: the packages to install together so that every requirement between
-// the mods holds afterwards. It is installed whole or not at all.
+// the mods holds afterward. It is installed whole or not at all.
 struct Plan {
     // The packages that were asked for.
     std::vector<Package> asked;
@@ -101,7 +101,7 @@ std::optional<std::string> unmetNeed(
 //
 // While part of the set is in place, the mods folder holds one mod at its
 // new version next to another at its old one. A package comes before another
-// when the other way round would leave a package that needs more of the
+// when the other way around would leave a package that needs more of the
 // other mod than it finds: the new one next to the old version, or the
 // installed one next to the new version. So a package that needs the new
 // version of another comes after it, and a package whose installed version

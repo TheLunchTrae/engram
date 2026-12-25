@@ -2,6 +2,8 @@
 
 The repository is a workspace of Geode mods, each in its own directory under `mods/`: Engram, Engram Lab, and the installer that installs them and keeps their versions together. Every mod has two layers: a core library that does every calculation, and a thin layer of hooks and UI over it.
 
+The [user guide](../user/index.md) explains the mods in the player's terms. It is published at <https://engram.traejks.dev>.
+
 ## Pages
 
 - [Architecture](architecture.md): Engram's two layers, its hooks, how anchors, statistics, mastery, schedules, click statistics and cues are computed, and the interface for other mods.
@@ -30,7 +32,11 @@ The repository is a workspace of Geode mods, each in its own directory under `mo
 | `mods/lab/src/` | The hooks into `PlayLayer`, `GJBaseGameLayer`, `PlayerObject` and `PauseLayer`, the indicator, the panel and the key. |
 | `mods/installer/core/src/` | The installer's core: versions and requirements, the catalog, the lists of releases and betas, the planning of a set, the session, text. |
 | `mods/installer/src/` | The hook into `MenuLayer`, the list, the list of a mod's versions, and the downloading and installing. |
-| `.github/scripts/` | What the `Build` workflow runs to stamp beta versions, to merge each mod's builds into one package, and to write the beta site. |
+| `docs/user/` | The user guide: one Markdown page for each topic, and in `javascripts/` the script that lists the beta builds. It is the only copy, and the site is built from it. |
+| `docs/zensical.toml` | The site's configuration: its navigation, its theme and its address. |
+| `docs/requirements.in`, `docs/requirements.txt` | The version of Zensical that builds the site, and that version with everything it needs, each with its SHA-256. |
+| `docs/developer/` | These pages. |
+| `.github/scripts/` | What the `Build` workflow runs to stamp beta versions, to merge each mod's builds into one package, to check the built user guide's navigation and links, and to add the beta set to the site. |
 
 ### Add a mod
 
@@ -46,7 +52,7 @@ One SDK builds every mod, so every `mod.json` names the same Geode and Geometry 
 
 ## Build and test
 
-A change is done when the core tests pass and the mods build to `.geode` packages.
+A change is done when the core tests pass and the mods build to `.geode` packages. A change to the user guide is done when [the guide builds](#the-user-guide).
 
 ### Core tests
 
@@ -75,13 +81,34 @@ Both build every mod and write each package into `mods/<mod>/` under the build d
 
 Such a package holds the binary for Windows only. The macOS binaries are built in CI, in Geode's build image, and the packages with both platforms come from there: see [CI](#ci). `geode build` on a Mac is the same configure with Apple's toolchain, and nothing here runs it.
 
+### The user guide
+
+[Zensical](https://zensical.org) builds the site from the Markdown in `docs/user/`, as [`docs/zensical.toml`](../zensical.toml) says. It needs Python 3.11 or later. Run these in the repository root:
+
+```sh
+python3 -m venv .venv
+.venv/bin/pip install --require-hashes --requirement docs/requirements.txt
+.venv/bin/zensical build --config-file docs/zensical.toml --clean --strict
+python3 .github/scripts/guide-pages.py
+.venv/bin/zensical serve --config-file docs/zensical.toml
+```
+
+On Windows the programs are in `.venv\Scripts`. `build` writes the site to `docs/site/`, which Git ignores. `serve` shows the site at a local address and builds it again when a page changes. With `--strict`, the build fails on a link to a page or a heading that is not there, and on a link that leaves `docs/user/`. It checks a link only when the link is the relative path of a Markdown file or an image, or a heading of the same page, and it does not check the navigation. [`guide-pages.py`](../../.github/scripts/guide-pages.py) reads the site that `build` wrote: it fails when `nav` and the pages are not the same set, when a link of a built page, the navigation's included, leads to a file or a heading that the site does not have, and when a page or a style sheet names a file on another site for the browser to load. It reads the built pages and style sheets. It neither reads a script file nor runs a script. CI runs both.
+
+- A page is plain Markdown, so that it reads the same on GitHub as on the site. It links to another page of the guide by the relative path of its file, and to anything else in the repository by its full address on GitHub.
+- The one exception is the table of [`installer/beta-builds.md`](../user/installer/beta-builds.md), which is empty in the Markdown. On the site, [`javascripts/beta-builds.js`](../user/javascripts/beta-builds.js) fills it in from the [beta set's list](installer.md#betas) each time the page is shown. The theme shows a page without loading it when the reader comes from another page, so the script fills the table in whenever the theme's `document$` gives it a page. It finds the table by the id of the heading above it, and `guide-pages.py` fails when no page has that id. A local build has no list, and the page says that the list could not be read.
+- A page of the guide asks no other site for anything: the script above asks the site itself. A page therefore has no image or other file from another site, and none of what the theme's script loads from another site: a Mermaid diagram, an image that opens in a lightbox, or a code block that runs in the page.
+- A new page is added to `nav` in `docs/zensical.toml`. Zensical builds a page that `nav` leaves out, and a `nav` that names a page that is not there, without a warning.
+- The site's addresses `beta.json` and `beta/` belong to the [beta set](installer.md#betas), so `docs/user/` has no `beta.md`, `beta.json` or `beta/` of its own. `beta-site.sh` refuses a site that has either address.
+- `docs/requirements.in` names the version of Zensical. To change it, edit that file and run `uv pip compile --universal --generate-hashes --python-version 3.11 requirements.in -o requirements.txt` in `docs/`, which writes `docs/requirements.txt`.
+
 ### CI
 
 Two workflows run on every pull request and every push to `main`, one for each gate. [`tests.yml`](../../.github/workflows/tests.yml) runs the core tests: on Linux with sanitizers, and on macOS with Apple's compiler and standard library. [`build.yml`](../../.github/workflows/build.yml) builds the mods for Windows, for macOS on Apple Silicon and for macOS on Intel, and uploads one package for each mod in the `packages` artifact; it also runs by hand, to make a test build or a release. Every build uses the bindings commit pinned in the workflow, the one the hooks and member names were checked against.
 
 A package is one file for every platform. It holds `<mod ID>.dll` for Windows and `<mod ID>.dylib` for macOS, with the code for Apple Silicon and for Intel in the one file, and Geode loads the binary named for its platform. [`merge-packages.sh`](../../.github/scripts/merge-packages.sh) makes it from the three builds, and refuses builds whose packages differ in anything but the binary. Betas and releases are made from these packages only.
 
-Every run of `build.yml` but a release stamps the mods with [beta versions](installer.md#beta-versions) before it builds, writes the beta site from the packages, and checks the site's list with the installer's own reader. A pull request therefore tests what a push to `main` publishes. Only a push to `main` attests and publishes it: see [Betas](#betas).
+Every run of `build.yml` but a release stamps the mods with [beta versions](installer.md#beta-versions) before it builds, builds the user guide with `--strict`, adds the beta set from the packages to the guide's site, and checks the set's list with the installer's own reader. A pull request therefore tests what a push to `main` publishes. Only a push to `main` attests and publishes it: see [The site](#the-site).
 
 The game runs in neither CI nor a Linux container, so nothing automated exercises the hooks or the UI. A change to either adds what a person must verify to [In-game checks](in-game-checks.md).
 
@@ -91,14 +118,17 @@ No mod here is on the Geode index. A player installs the installer by hand, from
 
 Each mod is released by itself and has its own tags, the mod's directory name and its version: `engram-v0.1.0`, `installer-v0.1.0`. A release holds one mod's package. A release has a version without a suffix. Versions with one are betas.
 
-### Betas
+### The site
 
-Every push to `main` publishes the mods built from that commit as the beta set, on GitHub Pages at the address in [The installer](installer.md#betas). It needs no step by hand, makes no release and no tag, and replaces the set before it.
+Every push to `main` publishes the site on GitHub Pages, at the address in [The installer](installer.md#betas). The site holds the user guide and, as the beta set, the mods built from that commit. Publishing needs no step by hand, makes no release and no tag, and replaces the site before it.
 
-- The three `Mods for` jobs stamp the beta versions and build, one for each platform, and `Packages` merges what they built. `Beta set` writes the site and checks its list. `Build records` attests the site's packages, which gives each the [build record](installer.md#build-records) the installer asks GitHub for, and is the only job with permission to attest. `Publish betas` is the only job with permission to write to GitHub Pages. Both run only for a push to `main`, and a set is published only after every package in its list has a build record.
-- Only the newest commit of `main` is published. `Publish betas` asks GitHub for the tip of `main` right before it publishes. A run that a later push overtook, or a job that is run again later, publishes nothing, so an older set never replaces a newer one.
+- A deployment to GitHub Pages replaces the whole site. The guide and the beta set are therefore one artifact and one deployment, and no other workflow deploys to Pages: one that published the guide by itself would remove the beta set.
+- The three `Mods for` jobs stamp the beta versions and build, one for each platform, and `Packages` merges what they built. `User guide` builds the guide and checks the built site. `Site` adds the beta set to the guide's directory and checks its list. `Build records` attests the site's packages, which gives each the [build record](installer.md#build-records) the installer asks GitHub for, and is the only job with permission to attest. `Publish the site` is the only job with permission to write to GitHub Pages. Both run only for a push to `main`, and a site is published only after every package in its list has a build record.
+- `User guide` installs Zensical from `docs/requirements.txt`, which pins every package with its SHA-256, and is the only job in which that code runs. It has no part in the packages: `Site` takes the files it built and nothing else from it.
+- A guide that does not build fails the run, and the run publishes nothing, the beta set included. A pull request's run builds the guide the same way, so the failure shows before the merge.
+- Only the newest commit of `main` is published. `Publish the site` asks GitHub for the tip of `main` right before it publishes. A run that a later push overtook, or a job that is run again later, publishes nothing, so an older site never replaces a newer one.
 - Publishing needs settings of the repository on GitHub, which no file here sets: Pages with GitHub Actions as the source and the custom domain, a `github-pages` environment that lets `main` deploy, and Actions settings that allow the actions the workflow uses, `actions/attest` among them.
-- To change the site's address, change the domain in the Pages settings, `kBetaSite` in the installer's core, and the address in the text a player reads: the installer's `mod.json` and `about.md`, and the docs. Installers that are out already keep asking the old address.
+- To change the site's address, change the domain in the Pages settings, `kBetaSite` in the installer's core, `site_url` in `docs/zensical.toml`, and the address in the text a player reads: the README, the mods' `mod.json` and `about.md`, and the docs. Installers that are out already keep asking the old address.
 
 ### Make a test build
 

@@ -118,7 +118,7 @@ SpanStats rangeStats(const Analysis& analysis, int first, int last, const Config
 // Results of the most recent `window` attempts at sections `first` to `last`.
 Tally recentTally(const Analysis& analysis, int first, int last, int window);
 
-// passes[i][j] is how many counted runs passed sections i to j in one go.
+// passes[i][j] is how many counted runs passed sections i to j in one run.
 std::vector<std::vector<int>> rangePassCounts(const Analysis& analysis);
 
 } // namespace engram

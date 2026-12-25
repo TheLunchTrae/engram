@@ -10,7 +10,7 @@ std::string named(const ManagedMod& mod, const Version& version) {
     return std::string(mod.name) + " " + version.toString();
 }
 
-// "Engram Lab v0.2.0 needs Engram v0.3.0 or later", without a full stop.
+// "Engram Lab v0.2.0 needs Engram v0.3.0 or later", without a period.
 std::string needText(std::span<const ManagedMod> mods, std::size_t mod, const Version& version, const Need& need) {
     std::string text = named(mods[mod], version) + " needs " + std::string(mods[need.mod].name);
     if (need.requirement.atLeast) text += " " + need.requirement.atLeast->toString() + " or later";

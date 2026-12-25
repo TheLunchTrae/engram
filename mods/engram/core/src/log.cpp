@@ -62,7 +62,7 @@ public:
             return;
         }
         const double number = value->get<double>();
-        // Written this way round so that NaN fails too.
+        // Written this way around so that NaN fails too.
         if (!(number >= low && number <= high)) {
             m_ok = false;
             return;

@@ -35,9 +35,9 @@ enum class Scope {
 };
 
 // What to sweep, in the order to sweep it. A click of Engram's is the
-// recording's input of the same kind nearest the centre of the click's
+// recording's input of the same kind nearest the center of the click's
 // surviving timings. A chain of more than three clicks is swept as its three
-// neighbouring clicks with the most deaths.
+// neighboring clicks with the most deaths.
 std::vector<Target> planTargets(const Recording& recording, const ClickAnalysis& analysis, Scope scope);
 
 // Where one of a sweep's clicks was in a run that passed.
@@ -100,7 +100,7 @@ struct SweepResult {
 // Finds the shifts a recording still passes with, in three stages.
 //
 // It starts from the recording as it is, which passes, and tries the
-// neighbours a whole step away of every set of shifts that passed, so it
+// neighbors a whole step away of every set of shifts that passed, so it
 // covers the whole region of passing shifts joined to the recording, and its
 // edge, within `radius` steps.
 //

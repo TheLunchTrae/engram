@@ -81,7 +81,7 @@ Lines are in the order they were written. Imported attempts are older than the l
 | `start_pct`, `end_pct` | The game's percent, four decimals. A completion ends at 100. |
 | `outcome` | `died`, `completed` or `aborted`. |
 | `speedhack`, `noclip` | Flags. A flagged attempt is left out of statistics unless the player chooses otherwise. |
-| `playback` | `true` when Engram Lab played inputs back during the attempt. Written only when true. Such an attempt counts towards no anchor and no statistic, whatever the player chose for flagged attempts. |
+| `playback` | `true` when Engram Lab played inputs back during the attempt. Written only when true. Such an attempt counts toward no anchor and no statistic, whatever the player chose for flagged attempts. |
 | `source` | `live`, `death-tracker` or `gd-native`. |
 | `imported` | `true` when `source` is not `live`. |
 | `pct_res` | Width of the bucket the percents were rounded down into: 0 for exact values, 1 for whole percents. |
@@ -229,7 +229,7 @@ A pattern has `passes`, `deaths`, `shared_deaths`, `clicks`, `links` and `chains
 | `push`, `button`, `player` | The input. |
 | `pct`, `song_ms`, `speed` | The click's median percent, song time and x speed over the pattern's passes. |
 | `low_x`, `high_x` | The range of x the click has in passes. |
-| `centre_x` | The median x in passes: the centre of the surviving timings. |
+| `centre_x` | The median x in passes: the center of the surviving timings. |
 | `typical_x`, `spread_x`, `samples` | The median x over every run that got as far as the click on the pattern, the spread around it, and how many runs that is. |
 | `bias_x` | `typical_x` minus `centre_x`. Negative is early. |
 | `window_ms`, `spread_ms`, `bias_ms` | The range's width, the spread and the bias as times at `speed`. `null` when the speed is not known. |
@@ -237,7 +237,7 @@ A pattern has `passes`, `deaths`, `shared_deaths`, `clicks`, `links` and `chains
 | `death_share` | `deaths.total` over the section's `deaths`. |
 | `killer` | Whether the click is a killer click. |
 
-A link joins clicks `first` and `second`, which are neighbours. It has `low_gap` and `high_gap`, the range of the x between the two in passes; `correlation`, of the two clicks' x over the passes; `spread_gap` and `gap_samples`, the spread of that x over every run that made both clicks and how many runs that is; `in_range_deaths` and `off_gap_deaths`; and `dependent`. A chain has `first` and `last`, the indexes of its first and last click.
+A link joins clicks `first` and `second`, which are neighbors. It has `low_gap` and `high_gap`, the range of the x between the two in passes; `correlation`, of the two clicks' x over the passes; `spread_gap` and `gap_samples`, the spread of that x over every run that made both clicks and how many runs that is; `in_range_deaths` and `off_gap_deaths`; and `dependent`. A chain has `first` and `last`, the indexes of its first and last click.
 
 An entry of `click_tracks` has `attempt`, `truncated` and `clicks`. Each click has the values of the click log under their names: `step`, `push` (a boolean here), `button`, `player`, `time_ms`, `x`, `y`, `pct`, `song_ms` and `speed`. `song_ms` is what matches a click against the level's music outside the game.
 

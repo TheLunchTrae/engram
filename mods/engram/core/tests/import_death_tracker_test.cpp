@@ -147,7 +147,7 @@ TEST_CASE("a file that is not JSON is an error, an empty one is just empty") {
     CHECK(empty.empty());
 }
 
-TEST_CASE("the import marker summarises what was read") {
+TEST_CASE("the import marker summarizes what was read") {
     const ImportResult result = importDeathTracker(kCurrent, 77, 0);
 
     const ImportMarker marker = makeImportMarker(result, Source::DeathTracker, 123);

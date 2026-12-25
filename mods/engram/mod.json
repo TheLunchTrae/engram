@@ -8,7 +8,7 @@
 	"name": "Engram",
 	"version": "v0.2.0",
 	"developer": "TheLunchTrae",
-	"description": "Learns a level by sections and recommends what to practise next",
+	"description": "Finds the sections and clicks of a level that give you trouble",
 	"tags": ["gameplay", "utility", "offline"],
 	"links": {
 		"source": "https://github.com/TheLunchTrae/engram"
@@ -25,7 +25,7 @@
 		"show-practice-label": {
 			"type": "bool",
 			"name": "Show next anchor in practice mode",
-			"description": "Shows a small label naming the anchor to practise from next. It appears in practice mode on tracked levels only, never in normal mode.",
+			"description": "Shows a small label naming the anchor to practice from next. It appears in practice mode on tracked levels only, never in normal mode.",
 			"default": true
 		},
 		"scheduler-title": {
@@ -35,7 +35,7 @@
 		"scheduler-mode": {
 			"type": "string",
 			"name": "Default schedule",
-			"description": "The schedule a level uses until you pick one for it in the Engram panel.\n<cy>Blocked</c>: one section at a time, in level order.\n<cy>Interleaved review</c>: mixes learned sections, favouring weak, stale and late ones.\n<cy>Backward chain</c>: runs to the end whose start moves back one anchor when stable.\n<cy>Growing windows</c>: every window of one section, then two, and so on.",
+			"description": "The schedule a level uses until you pick one for it in the Engram panel.\n<cy>Blocked</c>: one section at a time, in level order.\n<cy>Interleaved review</c>: mixes learned sections, favoring weak, stale and late ones.\n<cy>Backward chain</c>: runs to the end whose start moves back one anchor when stable.\n<cy>Growing windows</c>: every window of one section, then two, and so on.",
 			"default": "Blocked",
 			"one-of": ["Blocked", "Interleaved review", "Backward chain", "Growing windows"]
 		},
@@ -278,7 +278,7 @@
 		"count-flagged": {
 			"type": "bool",
 			"name": "Count speedhack and noclip attempts",
-			"description": "Attempts made with a speedhack or noclip are always logged with a flag. Turn this on to let them count towards statistics and mastery too.",
+			"description": "Attempts made with a speedhack or noclip are always logged with a flag. Turn this on to let them count toward statistics and mastery too.",
 			"default": false
 		},
 		"detect-speedhack-timing": {

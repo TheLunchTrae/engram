@@ -1,6 +1,6 @@
 # Checkpoint mod API
 
-Engram recommends an anchor and the player switches to it. Switching by itself is out of scope, and it is also not possible today: the checkpoints a player practises from usually belong to [Practice Checkpoint Permanence](https://github.com/Kevadroz/PracticeCheckpointPermanence) (PCP), which has no public API. This page records what PCP would need to expose.
+Engram recommends an anchor and the player switches to it. Switching by itself is out of scope, and it is also not possible today: the checkpoints a player practices from usually belong to [Practice Checkpoint Permanence](https://github.com/Kevadroz/PracticeCheckpointPermanence) (PCP), which has no public API. This page records what PCP would need to expose.
 
 PCP is GPL-3.0. Its source was read to write this page, at version 2.0.0-prerelease.4; nothing from it is in Engram.
 

@@ -1,6 +1,8 @@
 # Engram
 
-Engram is a practice trainer. It learns a level by sections on the real level, measures how well each section sticks, and recommends what to practise next.
+Engram is a practice trainer, loosely inspired by [Blitzkrieg](https://github.com/ZhulinskiiDanil/blitzkrieg) and more dynamic. It needs no start positions, because it works out a level's sections from where you start your attempts, and it helps you identify the clicks and sections that give you trouble.
+
+The [user guide](https://engram.traejks.dev) explains how to use it and how it works.
 
 - **Opt-in per level.** Tracking is off until you turn it on from the level page or the pause menu. A level with tracking off logs nothing.
 - **Anchors are discovered.** Wherever you start attempts from again and again (a start position, a practice checkpoint, a saved checkpoint from another mod) becomes an anchor. Sections are the spans between anchors.

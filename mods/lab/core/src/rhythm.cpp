@@ -20,7 +20,7 @@ constexpr std::size_t kMostPresses = 400;
 // time in proportion to it, and a level keeps its beat from the start.
 constexpr double kMostSpanMs = 240'000.0;
 // How closely the presses keep a beat: the length of their mean direction
-// when each press is a point on a circle that one period goes round once.
+// when each press is a point on a circle that one period goes around once.
 // 1 when every press is on the beat, near 0 when they fall anywhere.
 constexpr double kFirmest = 0.8;
 // With `n` presses that fall anywhere, n times the square of that length
@@ -99,7 +99,7 @@ std::optional<Beat> findBeat(std::span<const double> songMs) {
     }
     if (best == periods.size()) return std::nullopt;
 
-    // Between its neighbours the fit has one top, which a search by thirds
+    // Between its neighbors the fit has one top, which a search by thirds
     // finds to well under a millisecond over the whole level.
     double low = periods[best > 0 ? best - 1 : best];
     double high = periods[best + 1 < periods.size() ? best + 1 : best];

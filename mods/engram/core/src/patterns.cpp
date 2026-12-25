@@ -12,10 +12,11 @@
 
 namespace engram {
 
+// The names are values of the export's schema: docs/developer/formats.md.
 std::string_view nameOf(ClickState state) {
     switch (state) {
         case ClickState::TooFewPasses: return "too_few_passes";
-        case ClickState::Backwards: return "backwards";
+        case ClickState::Backward: return "backwards";
         case ClickState::NoPattern: return "no_pattern";
         case ClickState::Ready: return "ready";
     }
@@ -74,12 +75,12 @@ double median(std::vector<double>& values) {
     return values.size() % 2 == 1 ? values[middle] : (values[middle - 1] + values[middle]) / 2;
 }
 
-// The median distance from `centre`, scaled so that it reads as a standard
+// The median distance from `center`, scaled so that it reads as a standard
 // deviation when the values are normally distributed.
-double spreadAround(double centre, const std::vector<double>& values) {
+double spreadAround(double center, const std::vector<double>& values) {
     std::vector<double> distances;
     distances.reserve(values.size());
-    for (const double value : values) distances.push_back(std::abs(value - centre));
+    for (const double value : values) distances.push_back(std::abs(value - center));
     return 1.4826 * median(distances);
 }
 
@@ -112,7 +113,7 @@ bool sameInputs(Inputs a, Inputs b) {
 }
 
 // x falls by more than rounding somewhere in the run of inputs.
-bool goesBackwards(Inputs inputs) {
+bool goesBackward(Inputs inputs) {
     constexpr double kSlack = 0.5;
     for (std::size_t i = 1; i < inputs.size(); ++i) {
         if (inputs[i].x < inputs[i - 1].x - kSlack) return true;
@@ -160,7 +161,7 @@ Verdict judge(const ClickPattern& pattern, const Entry& death) {
         if (input.kind != due.kind) {
             // The wrong input here is the next click when it sits where that
             // one belongs: the click that was due never came.
-            const bool skipped = next && input.kind == next->kind && nearer(input.x, next->centreX, due.centreX);
+            const bool skipped = next && input.kind == next->kind && nearer(input.x, next->centerX, due.centerX);
             return deviation(i, i, skipped ? DeathCause::Missing : DeathCause::Extra);
         }
         if (input.x < due.lowX) {
@@ -183,7 +184,7 @@ Verdict judge(const ClickPattern& pattern, const Entry& death) {
             for (int later = i + 1; later < count; ++later) {
                 const ClickStat& other = clicks[static_cast<std::size_t>(later)];
                 if (other.kind != due.kind) continue;
-                if (nearer(input.x, other.centreX, due.centreX)) return deviation(i, i, DeathCause::Missing);
+                if (nearer(input.x, other.centerX, due.centerX)) return deviation(i, i, DeathCause::Missing);
                 break;
             }
             return mistimed(i, DeathCause::Late, input.x - due.highX);
@@ -217,7 +218,7 @@ int belongs(const Verdict& a, const Verdict& b, int shared) {
 }
 
 // The passes' side of a pattern: every click's surviving range and the gaps
-// between neighbours.
+// between neighbors.
 ClickPattern describe(const std::vector<const Entry*>& passes) {
     ClickPattern pattern;
     pattern.passes = static_cast<int>(passes.size());
@@ -250,7 +251,7 @@ ClickPattern describe(const std::vector<const Entry*>& passes) {
         }
 
         values = xs;
-        stat.centreX = median(values);
+        stat.centerX = median(values);
 
         values.clear();
         for (const Entry* pass : passes) values.push_back(pass->inputs[i].pct);
@@ -332,11 +333,11 @@ SectionClicks analyzeSection(const std::vector<Entry>& entries, const Config& co
     result.deaths = static_cast<int>(deaths.size());
     if (passes.empty() || result.passes < config.clickMinPasses) return result;
 
-    const auto backwards = std::count_if(passes.begin(), passes.end(), [](const Entry* pass) {
-        return goesBackwards(pass->inputs);
+    const auto backward = std::count_if(passes.begin(), passes.end(), [](const Entry* pass) {
+        return goesBackward(pass->inputs);
     });
-    if (backwards * 2 >= static_cast<std::ptrdiff_t>(passes.size())) {
-        result.state = ClickState::Backwards;
+    if (backward * 2 >= static_cast<std::ptrdiff_t>(passes.size())) {
+        result.state = ClickState::Backward;
         return result;
     }
 

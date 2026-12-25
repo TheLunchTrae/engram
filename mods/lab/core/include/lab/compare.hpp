@@ -67,7 +67,7 @@ struct Weights {
     // shows can be confident.
     int settledAttempts = 30;
     // How likely the leading pattern must be the easier one for the lab to
-    // lean towards it, and to be confident.
+    // lean toward it, and to be confident.
     double leaning = 0.8;
     double confident = 0.95;
 };
@@ -200,10 +200,10 @@ enum class Concession {
 // `minAttempts` on each pattern say so.
 enum class Split {
     None,
-    // The more practised pattern is clearly ahead by now, and was not after
+    // The more practiced pattern is clearly ahead by now, and was not after
     // as little practice as the other has had.
     AheadByPractice,
-    // The less practised pattern is clearly ahead of where the other was
+    // The less practiced pattern is clearly ahead of where the other was
     // after as little practice, and not of where the other is by now.
     CatchingUp,
 };

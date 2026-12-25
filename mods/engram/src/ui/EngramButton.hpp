@@ -4,7 +4,7 @@
 
 namespace engram::gd {
 
-// The round button that opens the panel: green on a tracked level, grey
+// The round button that opens the panel: green on a tracked level, gray
 // otherwise. It keeps no level and no page. On the level page it stands for
 // the level of the page above it, which can swap its level object while the
 // button is on it; anywhere else, for the level being played.
@@ -12,7 +12,7 @@ class EngramButton : public CCMenuItemSpriteExtra {
 public:
     static EngramButton* create();
 
-    // Matches the button's colour to the level's tracking choice. For when
+    // Matches the button's color to the level's tracking choice. For when
     // the button has been added to its menu, and when the choice changes
     // while it is on screen.
     void refresh();

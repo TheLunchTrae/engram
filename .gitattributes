@@ -180,3 +180,7 @@ cabal.project.freeze text linguist-generated=true
 
 # `bun.lockb` is binary. `bun.lock` is text and covered by `*.lock`.
 bun.lockb binary
+
+# Engram (project)
+# `uv pip compile` writes it from docs/requirements.in.
+docs/requirements.txt text linguist-generated=true

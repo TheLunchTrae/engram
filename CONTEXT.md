@@ -24,17 +24,17 @@ The words this repository uses, in the code, the files the mods write and the do
 - **Attempts to criterion**: the number of entries a section took to become acquired.
 - **Mastery state**: new (no entries), acquiring (entries, not yet acquired), review (acquired) or maintenance (acquired, and cold and warm rates both hold).
 - **Acquired**: a section reached its acquisition threshold once. It stays acquired.
-- **Schedule**: the rule that picks what to practise next: blocked, interleaved review, backward chain or growing windows.
+- **Schedule**: the rule that picks what to practice next: blocked, interleaved review, backward chain or growing windows.
 - **Recommendation**: the anchor to start from next and where to play to, with a reason.
 - **Flagged attempt**: an attempt made with a speedhack or noclip. It is logged with the flag and left out of statistics unless the player chooses otherwise.
-- **Playback attempt**: an attempt in which the lab played an input back. It is logged with the mark and counts towards no anchor and no statistic, whatever the player chooses.
+- **Playback attempt**: an attempt in which the lab played an input back. It is logged with the mark and counts toward no anchor and no statistic, whatever the player chooses.
 - **Click**: one press or release of a button, as the game applied it. Its **kind** is the button, the player, and whether it went down or up.
 - **Click track**: every click of one attempt, in order. The **click log** holds a level's click tracks.
 - **Click pattern**: the passes of a section that made the same clicks in the same order.
 - **Shared clicks**: the leading clicks two patterns of a section have in common: the same kind, with surviving ranges that meet. A death among them is a **shared death**: it does not say which pattern the player was on.
-- **Surviving range**: for a click of a pattern, the span of x it was at in passes. Its middle is the **centre**; where the player usually clicks is the **typical timing**, and the difference is the **bias**, early or late. How much the player's timing of the click varies is its **spread**.
+- **Surviving range**: for a click of a pattern, the span of x it was at in passes. Its middle is the **center**; where the player usually clicks is the **typical timing**, and the difference is the **bias**, early or late. How much the player's timing of the click varies is its **spread**.
 - **Killer click**: a click that a set share of a section's deaths is put down to.
-- **Chain**: neighbouring clicks of a pattern in which the later click's success depends on where the earlier one was.
+- **Chain**: neighboring clicks of a pattern in which the later click's success depends on where the earlier one was.
 - **Cue**: the marker line and the tick the cue helper gives a killer click in practice mode.
 - **Cue tag**: the player's own note on what a click is timed by: something seen, something heard, or neither. It is not a cue of the cue helper, and no mod works it out.
 - **Lab timing**: what the lab found for one click: the x it recommends and the window around it.
@@ -63,8 +63,8 @@ The words this repository uses, in the code, the files the mods write and the do
 - **Side**: one pattern in a comparison with another: the clicks it has after the shared clicks, and the runs that tell it from the other pattern.
 - **Estimate**: the chance that a side passes, worked out from the room and spread of its clicks, their number, and the strain of its fastest second. Its **quality** is how far it rests on measurement.
 - **Strain**: what fast clicking costs: the presses a second a side asks for above the rate the player finds comfortable.
-- **Matched practice**: two patterns read at the same amount of practice: each one's attempts up to the number the less practised one has.
-- **Split**: a duel that practice leaves open: the more practised pattern is ahead only by now, or the less practised one is level already and ahead of where the other was after as little practice.
+- **Matched practice**: two patterns read at the same amount of practice: each one's attempts up to the number the less practiced one has.
+- **Split**: a duel that practice leaves open: the more practiced pattern is ahead only by now, or the less practiced one is even with it already and ahead of where the other was after as little practice.
 - **Duel**: two patterns compared. Its **confidence** is too early to tell, close call, leaning or confident, and its **basis** is the estimate or the pass rates.
 - **Leading pattern**: the pattern of a section that loses to the fewest others. It is recommended when it leans ahead of every pattern there is enough to judge.
 - **New pattern**: a pattern with too few passes for Engram to read deaths against. It has an estimate and no pass rate.
@@ -76,13 +76,14 @@ The words this repository uses, in the code, the files the mods write and the do
 - **Release**: one published version of one mod: a GitHub release with the tag `<mod's directory>-<version>` and the mod's package. Its version has no suffix.
 - **Beta**: a build of a mod from the main branch, with a version such as `v0.2.1-beta.57`. It is never a release.
 - **Beta set**: the betas of every mod from one commit, published together on the **beta site**. The site holds one set at a time.
+- **User guide**: the docs for players, in `docs/user/`. It is published as a site at the beta site's address, in one deployment with the beta set.
 - **Build record**: an attestation that the repository holds on GitHub for a package: a signed statement, made by the `Build` workflow, that a run of it built a file with the package's SHA-256. Every package of a beta set has one, and the installer installs a beta only when GitHub lists one for it.
 - **Installer**: the mod that installs the mods of this repository, from their releases or the beta set, and keeps their versions together. Engram requires it.
 - **Catalog**: the installer's list of the mods it looks after, itself included. A mod in it is **installed by default** when the game offers it by itself while it is missing.
 - **Requirement**: what one mod needs of another: at least a version, within the same major number. It is the dependency in the mod's `mod.json`, and Geode loads the mod only while it is met.
 - **Check**: one reading of the repository's list of releases and, while betas are on, of the beta set's list.
 - **Offer**: the package the installer would install for a mod: the newest one that is newer than the installed version, or, with betas off and a beta installed, the newest release.
-- **Set**: the packages the installer installs together so that every requirement between the mods is met afterwards. It is installed whole or not at all.
+- **Set**: the packages the installer installs together so that every requirement between the mods is met afterward. It is installed whole or not at all.
 - **Blocked offer**: an offer with no set, because a requirement between the mods has no published version that meets it.
 - **Go back**: install an earlier version of a mod than the one installed. Mods that require the newer version go back with it.
 - **Startup offer**: an offer the game brings up by itself on the main menu, for a mod that is installed or installed by default.

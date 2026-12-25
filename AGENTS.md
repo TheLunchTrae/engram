@@ -1,14 +1,14 @@
 # Agent Guide
 
-Engram is a Geode mod for Geometry Dash: a practice trainer that learns a level by sections, measures retention, and recommends what to practise next. The repository is a workspace of mods, each in `mods/`: Engram, Engram Lab, which replays the player's practice runs to find how much room a click has and compares the click patterns of a section, and the installer that installs the mods here and keeps their versions together.
+Engram is a Geode mod for Geometry Dash: a practice trainer, loosely inspired by [Blitzkrieg](https://github.com/ZhulinskiiDanil/blitzkrieg) and more dynamic. It needs no start positions, because it works out a level's sections from where the player starts attempts, and it helps the player identify the clicks and sections that give trouble. The repository is a workspace of mods, each in `mods/`: Engram, Engram Lab, which replays the player's practice runs to find how much room a click has and compares the click patterns of a section, and the installer that installs the mods here and keeps their versions together.
 
 Read `CONTEXT.md` first. Then read the docs that own the change before changing architecture or domain language.
 
 ## Project
 
-`README.md` stays minimal, and agent context goes in this file. Docs live in `docs/`, in two sets for two readers: `docs/user/` explains the mod in the player's terms with no implementation detail, and `docs/developer/` explains how it works and why. A change that affects both updates both.
+`README.md` stays minimal, and agent context goes in this file. Docs live in `docs/`, in two sets for two readers: `docs/user/` explains the mod in the player's terms with no implementation detail, and `docs/developer/` explains how it works and why. A change that affects both updates both. `docs/user/` is the only copy of the user guide and the source of the site at `https://engram.traejks.dev`.
 
-- [`docs/user/README.md`](docs/user/README.md): installing and using the mod.
+- [`docs/user/index.md`](docs/user/index.md): the user guide's home page. The guide has a page for each topic in the folders beside it, and [`docs/zensical.toml`](docs/zensical.toml) holds its navigation.
 - [`docs/developer/README.md`](docs/developer/README.md): repository layout, adding a mod, building, testing and releasing.
 - [`docs/developer/architecture.md`](docs/developer/architecture.md): the core and mod layers, the hooks, and how anchors, statistics and schedules are computed.
 - [`docs/developer/formats.md`](docs/developer/formats.md): the files Engram writes and the history formats it reads.
@@ -26,7 +26,7 @@ These hold for every change.
 - The only inputs a mod here makes are the lab's playback. The lab plays inputs back only while it is armed in practice mode, it checks practice mode on every step at the point where it applies an input, and it never holds back or changes an input of the player's. It is disarmed until the player arms it, and again on leaving the level or practice mode. Engram and the installer contain no input playback.
 - Click Between Frames is optional. The lab's hooks for it are on only while it is loaded, and no mod here requires it. The lab splits no step that Click Between Frames is splitting.
 - While it plays back, the lab restarts the level between replays and pauses it when it is done or stops, and starting a sweep from its panel resumes the game. No other mod here restarts, pauses or resumes a level.
-- Every attempt in which the lab played an input back is a playback attempt. Engram counts it towards no anchor and no statistic.
+- Every attempt in which the lab played an input back is a playback attempt. Engram counts it toward no anchor and no statistic.
 - Outside practice mode, which includes normal mode and a start position without practice mode, no mod here draws anything during play or on the end screen, plays a sound, or answers a key. Engram logs, and only on a tracked level; its cue helper and the lab do not exist there. The pause menu has Engram's button, which opens its panel, and nothing of the lab.
 - In practice mode the in-level nodes are Engram's practice-mode label, the cue helper's marker lines, and the lab's indicator, which is on screen exactly while the lab is armed. The only sound is the cue helper's tick, the only key the lab's, and the pause menu also has the lab's button. The lab reports a failure to arm, or to hand its timings to Engram, with a Geode notification. Click statistics show in the panel, never during play.
 - A level with tracking off is not logged, and tracking is off until the player turns it on.
@@ -43,7 +43,8 @@ These hold for every change.
 - The lab is not installed by default: the installer installs it only when the player asks for it in the list.
 - A mod is published as one package for Windows and macOS. The `Build` workflow merges the platforms' builds, and a beta set or a release never holds the package of one platform.
 - Every mod in `mods/` is in the installer's catalog and in the `mod` options of the `Build` workflow. A release of a mod has the tag `<directory>-<version>` and a version without a suffix. A `mod.json` never holds a beta version: the `Build` workflow stamps betas and commits nothing.
-- Only a push to `main` attests packages and publishes the beta set. Only the `Build` workflow's `Build records` job has permission to attest, and only its publishing job has permission to write to GitHub Pages.
+- The user guide and the beta set are one site, and a deployment replaces the whole site. Only the `Build` workflow deploys it, with both in one artifact, and no page of the guide is at `beta.json` or under `beta/`. The guide's scripts ask the site itself for the beta set's list and no other site for anything.
+- Only a push to `main` attests packages and publishes the site. A pull request builds the guide with `--strict` and publishes nothing. Only the `Build` workflow's `Build records` job has permission to attest, and only its publishing job has permission to write to GitHub Pages.
 
 ## Commands
 
@@ -53,6 +54,7 @@ A change is done when the core tests pass and the mods cross-compile to `.geode`
 - The `core-sanitize` preset does the same with AddressSanitizer and UndefinedBehaviorSanitizer on Linux. CI runs this one.
 - `geode build` in the repository root builds every mod on Windows. `geode build -p windows` cross-compiles them from Linux. Both need the Geode SDK and CLI, and both write each mod's package into `mods/<mod>/` under the build directory.
 - The macOS binaries are built in CI: the `Build` workflow builds every mod for Windows, for Apple Silicon and for Intel, and merges each mod's builds into one package.
+- `zensical build --config-file docs/zensical.toml --clean --strict` builds the user guide into `docs/site/`, with Zensical installed from `docs/requirements.txt`, and `python3 .github/scripts/guide-pages.py` then checks the built site for what the build does not: the navigation, every other link, and that no built page names a file on another site for the browser to load. A change to `docs/user/` or to the site's configuration is done when both pass.
 
 The game does not run in CI or in a Linux container. A change to hooks or UI adds what a person must verify to `docs/developer/in-game-checks.md`, and the handoff lists those checks. A check made on one platform does not confirm a fact about the game for the other.
 
@@ -92,7 +94,9 @@ The repository holds current contracts: the code, the tests that defend it, and 
 - Executable config is the source of truth; docs point at it rather than restate it.
 - Write in the present tense. Do not date text or narrate history, as in "now uses", "no longer", "previously", or "the new parser".
 - Follow the [Google developer documentation style guide](https://developers.google.com/style) for docs and commit prose.
+- Write U.S. English everywhere: in docs, interface text, identifiers, comments and commit prose. It is *practice* for the verb too, *color*, *center*, *analyze* and *toward*. A name that another project or the game owns keeps its spelling. So does a name that saved data holds: a setting ID, a saved key, and a field or a value of a versioned format, such as `centre_x` and `backwards` in the export.
 - Interface text follows Windows conventions: sentence case for buttons, labels and titles.
+- A page of the user guide is plain Markdown that reads the same on GitHub as on the site, and is in `nav` in `docs/zensical.toml`. The one exception is the table of beta builds, which a script fills in on the site. It links to another page of the guide by relative path, and to anything else in the repository by its address on GitHub.
 
 ## Testing
 

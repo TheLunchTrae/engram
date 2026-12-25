@@ -52,7 +52,7 @@ struct Attempt {
     bool speedhack = false;
     bool noclip = false;
     // The lab played inputs back during the attempt, so the run is not the
-    // player's own. It is logged and counts towards nothing.
+    // player's own. It is logged and counts toward nothing.
     bool playback = false;
     Source source = Source::Live;
 
@@ -67,8 +67,8 @@ struct Attempt {
 // reader refuses more.
 inline constexpr int kMaxAggregateCount = 1'000'000'000;
 
-// Imported runs that carry a count but no timestamps. They count towards
-// anchor support and a tally of their own, and never towards pass rates, cold
+// Imported runs that carry a count but no timestamps. They count toward
+// anchor support and a tally of their own, and never toward pass rates, cold
 // rates or mastery.
 struct Aggregate {
     std::int64_t levelId = 0;

@@ -36,6 +36,6 @@ Engram Lab replays an input inside a step the way Click Between Frames applies o
 - [doctest](https://github.com/doctest/doctest), MIT License: the core's test framework. It is not part of the mod.
 - [Geode SDK](https://github.com/geode-sdk/geode), Boost Software License 1.0: the mod loader the mod is built against.
 
-## Read for behaviour only
+## Read for behavior only
 
 Practice Checkpoint Permanence (GPL-3.0) and Death Tracker (no license) were read to learn how they behave and what Death Tracker's save files contain. gd-click-trainer, SYNC and Frameing (no license) were read to learn how the game times and applies inputs. The mods here contain no code from any of them. [`docs/developer/prior-art.md`](docs/developer/prior-art.md) has the details.

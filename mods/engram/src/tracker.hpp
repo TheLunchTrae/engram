@@ -30,7 +30,7 @@ struct Guidance {
     std::vector<Cue> cues;      // one per killer click, before any fading
 };
 
-// Analyses a level's records with the current settings and the level's own
+// Analyzes a level's records with the current settings and the level's own
 // schedule. `levelLength` is the level's length in world units when known.
 Guidance computeGuidance(const LevelRecords& records, const LevelRef& level, std::optional<double> levelLength);
 
@@ -57,7 +57,7 @@ public:
     // Follows the level's opt-in. Turning tracking on reads the log and opens
     // it for appending; the first attempt recorded is the next spawn. Turning
     // it off drops the attempt in progress and closes the log. Tracking stays
-    // off when the log cannot be read or opened: ask tracking() afterwards.
+    // off when the log cannot be read or opened: ask tracking() afterward.
     void setTracking(bool on);
     bool tracking() const { return m_file.isOpen(); }
 
@@ -98,12 +98,12 @@ public:
     // Attempts that could not be written since the log was opened.
     int lostAttempts() const { return m_file.lostAttempts(); }
 
-    // Analysed afresh on every call, with the settings and the schedule as
+    // Analyzed afresh on every call, with the settings and the schedule as
     // they are now: for the panel.
     const Guidance& guidance();
-    // For the practice label at every respawn. A log short enough to analyse
-    // unnoticed is analysed here as often as refreshWhileIdle would. A longer
-    // one is left to refreshWhileIdle, and analysed here only when there is
+    // For the practice label at every respawn. A log short enough to analyze
+    // unnoticed is analyzed here as often as refreshWhileIdle would. A longer
+    // one is left to refreshWhileIdle, and analyzed here only when there is
     // nothing to show yet, or when the last analysis lies five times as far
     // back as an idle refresh waits: a player who only restarts by hand never
     // dies.

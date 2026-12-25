@@ -50,7 +50,7 @@ double intervalMs(const ClickPattern& pattern, std::size_t i) {
     if (i == 0) return kSlowMs;
     const ClickStat& click = pattern.clicks[i];
     const ClickStat& before = pattern.clicks[i - 1];
-    const auto ms = toMs(click.centreX - before.centreX, click.speed > 0 ? click.speed : before.speed);
+    const auto ms = toMs(click.centerX - before.centerX, click.speed > 0 ? click.speed : before.speed);
     return ms && *ms > 0 ? std::min(*ms, kSlowMs) : kSlowMs;
 }
 
@@ -81,7 +81,7 @@ double cueFactor(CueSense sense, const Weights& weights) {
     return 1;
 }
 
-// A spread measured over `samples`, pulled towards an assumed one that is
+// A spread measured over `samples`, pulled toward an assumed one that is
 // worth `assumedSamples`. Spreads are scales, so the two meet on a
 // logarithmic one: twice the assumed spread and half of it are as far off.
 // A measured spread below `least`, which is all that whole steps can show,
@@ -109,7 +109,7 @@ ClickRating rateClick(const ClickPattern& pattern, std::size_t i, const Evidence
     const double step = click.speed > 0 ? click.speed / kStepsPerSecond : 0;
     const bool chained = i > 0 && i - 1 < pattern.links.size() && pattern.links[i - 1].dependent;
     const bool leadsChain = i < pattern.links.size() && pattern.links[i].dependent;
-    // A sweep moves one click while its neighbours stand still, so for a
+    // A sweep moves one click while its neighbors stand still, so for a
     // click that others depend on it measures the distance to them, which
     // their own ratings count already.
     const bool sweepCounts = chained || !leadsChain;
@@ -213,7 +213,7 @@ void rateStrain(const ClickPattern& pattern, std::size_t first, const Weights& w
         const ClickStat& click = pattern.clicks[i];
         if (i > 0) {
             const ClickStat& before = pattern.clicks[i - 1];
-            const auto ms = toMs(click.centreX - before.centreX, click.speed > 0 ? click.speed : before.speed);
+            const auto ms = toMs(click.centerX - before.centerX, click.speed > 0 ? click.speed : before.speed);
             // Without a speed there is no time, and no strain to rate.
             if (!ms) return;
             at += std::max(0.0, *ms);
@@ -333,7 +333,7 @@ Duel duel(const Candidate& a, const Candidate& b, const Evidence& evidence, cons
     second.practice = static_cast<int>(secondRuns.size());
 
     // Two readings of the runs: each pattern's latest attempts, and each
-    // pattern's attempts when it had as much practice as the less practised
+    // pattern's attempts when it had as much practice as the less practiced
     // one has by now.
     const Tally firstLatest = tally(firstRuns, firstRuns.size(), weights.recentAttempts);
     const Tally secondLatest = tally(secondRuns, secondRuns.size(), weights.recentAttempts);
@@ -347,7 +347,7 @@ Duel duel(const Candidate& a, const Candidate& b, const Evidence& evidence, cons
 
     // The two estimates count as far as both rest on measurement. A
     // measured estimate against a guess compares nothing: it would only
-    // pull the one side towards its estimate and leave the other at even
+    // pull the one side toward its estimate and leave the other at even
     // odds.
     const double measured = std::min(first.quality, second.quality);
     // Attempts take the estimate's place. Once both sides have enough of
@@ -369,11 +369,11 @@ Duel duel(const Candidate& a, const Candidate& b, const Evidence& evidence, cons
     // The chance that the first pattern is the easier one, by each side's
     // latest attempts and by its attempts at matched practice: with the
     // estimate, and by the pass rates alone.
-    const bool practised = matchedAt > 0;
+    const bool practiced = matchedAt > 0;
     const auto chances = [&](double estimateWorth) {
         const double latest =
             ahead(rated(first, firstLatest, estimateWorth), rated(second, secondLatest, estimateWorth));
-        const double matched = practised
+        const double matched = practiced
             ? ahead(rated(first, firstMatched, estimateWorth), rated(second, secondMatched, estimateWorth))
             : latest;
         return std::pair{latest, matched};
@@ -423,7 +423,7 @@ Duel duel(const Candidate& a, const Candidate& b, const Evidence& evidence, cons
         result.basis = resultsLean ? Basis::Results : Basis::Estimate;
     } else {
         // What the pass rates differ by may be practice. Each chance is
-        // that the more practised pattern passes more often, by the pass
+        // that the more practiced pattern passes more often, by the pass
         // rates alone: an estimate says nothing about practice, and neither
         // do fewer attempts than say anything by themselves.
         const auto forOlder = [&](double chance) { return morePractice ? forLeader(chance) : 1 - forLeader(chance); };
@@ -498,7 +498,7 @@ Duel duel(const Candidate& a, const Candidate& b, const Evidence& evidence, cons
         result.leaderAttempts = std::max(0, target - leader.attempts);
         result.otherAttempts = std::max(0, target - other.attempts);
         if (result.split != Split::None) {
-            // The less practised pattern has to catch up before the two
+            // The less practiced pattern has to catch up before the two
             // readings can agree.
             int& less = morePractice ? result.otherAttempts : result.leaderAttempts;
             less = std::max(less, std::min(std::abs(leader.practice - other.practice), weights.recentAttempts));

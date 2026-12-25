@@ -19,7 +19,7 @@ The installer follows the idea of Mega Hack's in-game installer: a small mod ins
 
 ## Blitzkrieg and blitztrainer
 
-Both split a level at start positions and work through stages: stage *k* is every run of *k* neighbouring sections, sliding by one, and the last stage is the whole level. A range is done after one pass in Blitzkrieg, and after a configurable number in blitztrainer, one by default.
+Both split a level at start positions and work through stages: stage *k* is every run of *k* neighboring sections, sliding by one, and the last stage is the whole level. A range is done after one pass in Blitzkrieg, and after a configurable number in blitztrainer, one by default.
 
 Engram's growing-windows schedule is this progression over discovered anchors instead of declared start positions, with `windowPasses` as the pass count.
 

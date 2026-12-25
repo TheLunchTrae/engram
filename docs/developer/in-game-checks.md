@@ -57,8 +57,8 @@ What the cores compute is the same on both: the same code builds for both, and C
 ## Buttons and panel
 
 - The level page shows the **E** button in the left column, and the pause menu shows it in the left menu, without overlapping other buttons. With other mods that add buttons there, the menus still lay out.
-- The button is grey on an untracked level and green on a tracked one. It is absent on platformer levels.
-- The button changes colour as soon as tracking is switched in the panel, on the level page and in the pause menu. After turning tracking on in the pause menu and leaving the level, the level page's button is green.
+- The button is gray on an untracked level and green on a tracked one. It is absent on platformer levels.
+- The button changes color as soon as tracking is switched in the panel, on the level page and in the pause menu. After turning tracking on in the pause menu and leaving the level, the level page's button is green.
 - On the level page, after the game has updated the level to a newer version (**Update** on a level you have an old copy of), the button still opens the panel for that level and an import reads its counts.
 - With tracking off, the panel shows the title, the **Track this level** check box, and a short note. Nothing else.
 - With tracking on, the panel shows the schedule selector, the recommendation, the totals line, the section table and four buttons. No text overlaps or leaves the panel, including with long reasons and with twenty or more sections.
@@ -97,7 +97,7 @@ For each case, check the last line of `attempts.jsonl`.
 - **Session**: all attempts of one visit share a `session`; leaving and re-entering the level gives a new one.
 - **Turning tracking on in the pause menu**: the attempt in progress is not recorded; the next respawn is. Turning it off stops recording at once and drops the attempt in progress.
 - **No hitching**: no visible stall at death or respawn, including on a level with several thousand recorded attempts.
-- **A very long log**: on a level with two or more anchors besides the level start, copy `attempts.jsonl` onto itself until it holds 50,000 lines or more, select **Interleaved review**, and practise the level. A respawn does not stall. Die three times from the anchor the label names: within a few more deaths the label names another anchor, and on pause it matches the recommendation at the top of the panel. Repeat with an instant-respawn mod. Then keep starting from the anchor the label names and restarting by hand without dying: within a minute or two a restart shows another anchor on the label. Opening the panel can take a moment.
+- **A very long log**: on a level with two or more anchors besides the level start, copy `attempts.jsonl` onto itself until it holds 50,000 lines or more, select **Interleaved review**, and practice the level. A respawn does not stall. Die three times from the anchor the label names: within a few more deaths the label names another anchor, and on pause it matches the recommendation at the top of the panel. Repeat with an instant-respawn mod. Then keep starting from the anchor the label names and restarting by hand without dying: within a minute or two a restart shows another anchor on the label. Opening the panel can take a moment.
 
 ## Click log
 
@@ -109,7 +109,7 @@ For each case, play on a tracked level and read the last lines of `levels/<level
 - **Platformer buttons do not apply**; in a two-player level with two-player mode on, the second player's inputs have `player` 2.
 - **Step**: for two clicks about a second apart at normal speed, note the difference of their `step` values. It shows whether the counter advances by 1 or by 2 per step of 1/240 second; write the result into [Architecture](architecture.md#click-logging).
 - **Timestamp**: `time_ms` is a number for keyboard and mouse inputs, rises through the attempt, and is close to the attempt's elapsed real time at each click. If it is `null` for every click, the game's inputs do not carry Geode's input clock, and the page says so.
-- **Position**: `x` and `pct` of a click made at a recognisable spot match where the player was. A jump made as late as possible before a spike has an `x` just before the spike's.
+- **Position**: `x` and `pct` of a click made at a recognizable spot match where the player was. A jump made as late as possible before a spike has an `x` just before the spike's.
 - **Song time**: in normal mode, compare `song_ms` of a click made on a clear beat with that beat's time in the song file, for a level without a song offset and for one with an offset. Past a time warp trigger the value is expected to drift.
 - **x speed**: `speed` is about 311.6 at normal speed and changes at a speed portal. It is 0 only for a click in the first frames after a spawn or a pause.
 - **A held button at a respawn**: hold the jump button through a death and the respawn in practice mode, then release. Note whether the new attempt's track starts with a release or with a press and a release.
@@ -177,14 +177,14 @@ For each case, play on a tracked level and read the last lines of `levels/<level
 
 ## Import
 
-- On a level with Death Tracker data: **Import history** names Death Tracker, and afterwards the log holds `attempt` lines with `source` `death-tracker`, `aggregate` lines, and one `import` line. The counts in the message match the file.
+- On a level with Death Tracker data: **Import history** names Death Tracker, and afterward the log holds `attempt` lines with `source` `death-tracker`, `aggregate` lines, and one `import` line. The counts in the message match the file.
 - With Death Tracker's save path changed in its settings, the import still finds the file.
 - On a level without Death Tracker data: the import names Geometry Dash and writes `aggregate` lines with `source` `gd-native`.
 - **Completions in the game's own data**: on a level you have completed, compare the imported `0` to `100` aggregate's `count` with the number of completions you know of. This settles how the game stores completed runs; see [Formats](formats.md).
 - **Import history** works from the pause menu while the level is being played and from the level page; each ends with the lines in the file. These are two write paths.
 - **An import that did not finish**: after an import, close the game and delete the `import` line of `attempts.jsonl`. **Import history** is offered again, names the same source as before, and adds an `import` line and no record that is already in the file. On a level imported from Geometry Dash that has a Death Tracker file by then, the prompt still names Geometry Dash. On a level imported from Death Tracker, delete the line once more, rename Death Tracker's `general.dt` for the level, and import from the level page without entering the level: the import says that Death Tracker's file is missing and writes nothing.
 - After an import the button reads **History imported** and does nothing. It stays that way after restarting the game.
-- The result message's **OK** button responds, and afterwards the panel behind it has rebuilt: the section list scrolls and the buttons respond.
+- The result message's **OK** button responds, and afterward the panel behind it has rebuilt: the section list scrolls and the buttons respond.
 - On a level with no history, the import says so and the button stays available.
 - Importing a level that Engram has already recorded for a while skips Death Tracker runs dated after Engram's first attempt, and the message says how many.
 
@@ -303,7 +303,7 @@ When a run does not repeat, the panel says that the run did not replay the same 
 
 - Every replay's line in `attempts.jsonl` has `playback` `true`. The attempt you play after the sweeps has none.
 - After a sweep, the section's pass counts, **Last 10**, mastery state and click statistics in Engram's panel are the same as before it. The totals show the same number of attempts as before and name the replays apart, as **lab replays**.
-- After a trusted sweep, `levels/<level key>/lab.json` holds a timing for each swept click, the result in the lab's panel says **Sent to Engram**, the click's row in Engram's click list says **cue from the lab**, and the cue helper's line stands at the recommended timing instead of the centre of your own.
+- After a trusted sweep, `levels/<level key>/lab.json` holds a timing for each swept click, the result in the lab's panel says **Sent to Engram**, the click's row in Engram's click list says **cue from the lab**, and the cue helper's line stands at the recommended timing instead of the center of your own.
 - A sweep with an untrusted replay shows **Not trusted** in the lab's panel and adds nothing to `lab.json`.
 - **A timing Engram cannot save**: put a folder named `lab.json` where the level's `lab.json` belongs and sweep a click. A notice says that Engram could not save the lab's timings, and the result in the lab's panel says **Engram did not save it**.
 
@@ -327,8 +327,8 @@ These checks need a tracked level with a section that has click statistics and t
 - **A tag is kept**: tag a click, leave the level, enter it again and open Cue tags. The tag is there, and `levels/<level key>/lab.json` has it under `cue_tags`. A tag set back to not set has no entry in the file.
 - **A tag after more passes**: tag a click of a pattern with few passes, pass the section with that pattern several more times, and open Cue tags again. The click still has its tag, four presses of **Cue** bring it back to **Cue: not set**, and `lab.json` then has no entry for it.
 - **A tag on a click two patterns have in common**: on a section with three patterns where two of them have a click in common that the third does not, tag that click in one of the two. Its row in the other shows the same tag, and `lab.json` has one entry for it, with `place`, `low_x`, `high_x`, `first_low_x` and `first_high_x`.
-- **Tags on neighbouring clicks**: in a ship part where the same two presses are made anywhere over a stretch, so that their ranges overlap, tag the first press visual and the second audio. Each row keeps its own tag, and taking the second one's tag away leaves the first one's. Tag the second again, pass the section several more times with the presses in other places, and open Cue tags again: each press still has its own tag.
-- **A tag after a new anchor**: in a section with a jump and then a ship part where two presses are made anywhere over a stretch, tag both presses. Place a practice checkpoint between the jump and the ship part and start from it until the checkpoint is an anchor. Both presses read **Cue: not set**, no other click of the ship part shows a tag, and tagging a press again keeps the tag. A checkpoint placed inside the ship part itself is the case in [What the comparison cannot know](lab.md#what-the-comparison-cannot-know): a press can show its neighbour's tag there.
+- **Tags on neighboring clicks**: in a ship part where the same two presses are made anywhere over a stretch, so that their ranges overlap, tag the first press visual and the second audio. Each row keeps its own tag, and taking the second one's tag away leaves the first one's. Tag the second again, pass the section several more times with the presses in other places, and open Cue tags again: each press still has its own tag.
+- **A tag after a new anchor**: in a section with a jump and then a ship part where two presses are made anywhere over a stretch, tag both presses. Place a practice checkpoint between the jump and the ship part and start from it until the checkpoint is an anchor. Both presses read **Cue: not set**, no other click of the ship part shows a tag, and tagging a press again keeps the tag. A checkpoint placed inside the ship part itself is the case in [What the comparison cannot know](lab.md#what-the-comparison-cannot-know): a press can show its neighbor's tag there.
 - **A tag does not wait**: on a level of two minutes or more with click statistics, opening Patterns can take a moment, and each press of **Cue** after that changes the tag without a pause.
 - **A tag moves a thin estimate only**: tagging a click of a new pattern that has a sweep or a marked range changes that pattern's estimate in the Patterns view. Tagging a click with 20 samples or more changes it by a point or two at most.
 - **The beat hint**: on a level whose clicks follow its song, an untagged click's second line reads **On the beat your clicks keep: try an audio cue.** for clicks on the beat and **Cue: not set.** for clicks off it. On a level with no steady rhythm no click has the hint.
@@ -416,7 +416,7 @@ These need a beta set on the beta site, which a push to `main` publishes.
 - **Update** in Engram's row while the installer is still on a release asks first and lists the betas of Engram and the installer. **Update** in the installer's own row installs its beta without asking first.
 - **Turning the setting off in the middle**: select **Update** for a set of betas, and while it downloads, open the installer's page in Geode with **i** and turn **Install betas** off. Back in the list, no row is downloading, and no beta was installed: the packages in `geode/mods` are the ones from before, and the folder has no `.part` or `.old` file.
 - After another push to `main` is published, the next start offers the newer set.
-- **Without the beta site**: add a line to the `hosts` file that points `engram.traejks.dev` at `127.0.0.1`. With the setting on, **Check again** leaves a note in the list that the betas could not be read, and the list still shows the releases and offers no step back. With the setting off, **Check again** shows no such note. Remove the line afterwards.
+- **Without the beta site**: add a line to the `hosts` file that points `engram.traejks.dev` at `127.0.0.1`. With the setting on, **Check again** leaves a note in the list that the betas could not be read, and the list still shows the releases and offers no step back. With the setting off, **Check again** shows no such note. Remove the line afterward.
 - **Without GitHub's answer about a beta**: with the setting on and a beta offered in the list, add a line to the `hosts` file that points `api.github.com` at `127.0.0.1`, and select **Update**. The row ends with a reason that can be read and a **Try again** button, without showing a percentage above 0. The packages in `geode/mods` are the ones from before, and the folder has no `.part` file. After removing the line, **Try again** installs the set.
 - After turning the setting off, the installer's list shows each mod that has a beta with its latest release and a **Go back** button, without a restart of the game.
 - At the next start, the main menu asks whether to go back to the releases, lists every mod that goes back, and has the warning about saved data. **Not now** keeps the betas, and the question does not come again, also after a restart. **Install** and a restart put the releases back, and Geode reports no problem.
@@ -480,14 +480,17 @@ These need a beta set on the beta site, which a push to `main` publishes.
 - A release run for Engram while the installer has no release that meets Engram's requirement fails, names the installer, and tags nothing.
 - The latest-release link leads to the installer's newest release, also right after a release of Engram.
 
-### Publishing betas
+### Publishing the site
 
 These are checked on GitHub, not in the game.
 
 - Once, before the first push to `main` that publishes: the repository's Pages settings have **GitHub Actions** as the source, the custom domain `engram.traejks.dev` with HTTPS enforced, and the `github-pages` environment allows deployments from `main`. The Actions settings allow `actions/upload-pages-artifact`, `actions/deploy-pages` and `actions/attest`.
 
-- A push to `main` starts a `Build` run whose **Build records** and **Publish betas** jobs succeed. The beta site's list then names that push's commit, and the run's summary links the attestation of its packages.
+- A push to `main` starts a `Build` run whose **Build records** and **Publish the site** jobs succeed. The beta site's list then names that push's commit, and the run's summary links the attestation of its packages.
+- After that run, `https://engram.traejks.dev` shows the user guide's home page, the navigation leads to every page, and the search finds a word from a page. An address the site does not have, such as `https://engram.traejks.dev/nothing`, shows the guide's page for a page that is not found. `https://engram.traejks.dev/beta.json` shows the beta set's list.
+- The guide's **Beta builds** page shows that list as a table: a row for each mod with its version and size, and above it the commit of the push. It does so when the page is opened by its address and when it is reached from another page of the guide. A package's link in the table downloads the package.
 - `https://api.github.com/repos/TheLunchTrae/engram/attestations/sha256:<sha256>` in a browser, with a `sha256` from the beta site's list in place of `<sha256>`, shows a list with an attestation.
-- A pull request's `Build` run has the **Beta set** job and skips **Build records** and **Publish betas**. The site is unchanged, and nothing is attested. A `Build` run started by hand, without a release, does the same.
-- Running an earlier `Build` run of `main` again, or only its **Publish betas** job, publishes nothing: the job gives a notice that `main` has moved on, and the site is unchanged.
-- A release run skips **Beta set**, **Build records** and **Publish betas**, and its packages have versions without a suffix.
+- A pull request's `Build` run has the **User guide** and **Site** jobs and skips **Build records** and **Publish the site**. The site is unchanged, and nothing is attested. A `Build` run started by hand, without a release, does the same.
+- A pull request that links, in a page of `docs/user/`, to a page that is not there fails the **User guide** job. So does one that adds a page without adding it to `nav` in `docs/zensical.toml`.
+- Running an earlier `Build` run of `main` again, or only its **Publish the site** job, publishes nothing: the job gives a notice that `main` has moved on, and the site is unchanged.
+- A release run skips **User guide**, **Site**, **Build records** and **Publish the site**, and its packages have versions without a suffix.

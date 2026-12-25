@@ -86,7 +86,7 @@ Json clickStat(const ClickStat& stat, std::size_t index) {
     json["speed"] = stat.speed;
     json["low_x"] = stat.lowX;
     json["high_x"] = stat.highX;
-    json["centre_x"] = stat.centreX;
+    json["centre_x"] = stat.centerX;
     json["typical_x"] = stat.typicalX;
     json["spread_x"] = stat.spreadX;
     json["bias_x"] = stat.biasX();

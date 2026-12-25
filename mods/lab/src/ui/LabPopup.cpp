@@ -165,12 +165,12 @@ void LabPopup::head(const std::string& line, const std::string& note) {
 }
 
 void LabPopup::list(const std::vector<Row>& rows, const std::string& empty) {
-    const CCPoint listCentre = {kWidth / 2.f, kListBottom + kListHeight / 2.f};
-    this->place(darkPanel({kListWidth + 4.f, kListHeight + 4.f}, 60), listCentre);
+    const CCPoint listCenter = {kWidth / 2.f, kListBottom + kListHeight / 2.f};
+    this->place(darkPanel({kListWidth + 4.f, kListHeight + 4.f}, 60), listCenter);
     if (rows.empty()) {
         auto* text = paragraph(empty, kListWidth - 30.f, 0.6f);
         text->setColor({200, 200, 200});
-        this->place(text, listCentre);
+        this->place(text, listCenter);
         return;
     }
 
@@ -231,7 +231,7 @@ void LabPopup::list(const std::vector<Row>& rows, const std::string& empty) {
         const float top = kListHeight - contentHeight;
         scroll->m_contentLayer->setPositionY(std::clamp(-selectedY, top, 0.f));
     }
-    this->place(scroll, listCentre);
+    this->place(scroll, listCenter);
 }
 
 const Comparison* LabPopup::shown() const {

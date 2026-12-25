@@ -195,7 +195,7 @@ TEST_CASE("a buffered input is replayed before one whole update") {
     CHECK(repeats(bench.allParts.at(1), recorded));
     // Where inside its step the press landed is not known, so it moves by
     // whole steps only, and its window is known to a step: two replays to
-    // verify and one for each neighbouring step.
+    // verify and one for each neighboring step.
     const SweepResult& result = bench.session.findings().at(0).result;
     CHECK_FALSE(result.clicks[0].fine);
     CHECK(result.clicks[0].low == 0);

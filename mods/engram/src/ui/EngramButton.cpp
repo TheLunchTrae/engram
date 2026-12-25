@@ -34,7 +34,7 @@ EngramButton* EngramButton::create() {
 }
 
 bool EngramButton::setUp() {
-    // Grey until refresh(): where the button stands is not known before it
+    // Gray until refresh(): where the button stands is not known before it
     // is in a menu.
     if (!CCMenuItemSpriteExtra::init(
             buttonSprite(false), nullptr, this, menu_selector(EngramButton::onOpen)
@@ -73,7 +73,7 @@ void EngramButton::onOpen(CCObject*) {
     auto* level = this->level();
     if (!isSupported(level)) return;
     // The panel can outlive the page. A button that has left the screen is
-    // left alone; it matches its colour again when it comes back.
+    // left alone; it matches its color again when it comes back.
     auto* popup = EngramPopup::create(level, [self = Ref(this)] {
         if (self->isRunning()) self->refresh();
     });

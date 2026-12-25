@@ -102,10 +102,43 @@ jobs:
           path: ${{ runner.temp }}/packages/*.geode
           if-no-files-found: error
 
-  betas:
-    name: Beta set
+  # The user guide, built from docs/user/. A pull request builds it too:
+  # --strict fails the build on a link to a page or a heading that is not
+  # there, and guide-pages.py checks the built site for what the build does
+  # not: the navigation, every other link, and that no built page names a
+  # file on another site to load. What pip installs runs in this job only,
+  # which has no part in the packages.
+  guide:
+    name: User guide
     if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.release) }}
-    needs: packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # docs/requirements.txt names Zensical and everything it needs, each
+      # with its SHA-256, and pip installs nothing else.
+      - name: Install Zensical
+        run: |
+          python3 -m venv "$RUNNER_TEMP/zensical"
+          "$RUNNER_TEMP/zensical/bin/pip" install --require-hashes --requirement docs/requirements.txt
+      - name: Build the guide
+        run: |
+          "$RUNNER_TEMP/zensical/bin/zensical" build --config-file docs/zensical.toml --clean --strict
+      - name: Check the built site's navigation and links
+        run: python3 .github/scripts/guide-pages.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: guide
+          path: docs/site
+          if-no-files-found: error
+
+  # The site is one directory: the user guide, and the beta set that
+  # beta-site.sh adds to it. A deployment replaces the whole site, so the two
+  # are always published together.
+  site:
+    name: Site
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.release) }}
+    needs: [packages, guide]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -114,7 +147,11 @@ jobs:
         with:
           name: packages
           path: ${{ runner.temp }}/package
-      - name: Write the beta site
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: guide
+          path: ${{ runner.temp }}/site
+      - name: Add the beta set to the site
         run: .github/scripts/beta-site.sh "$RUNNER_TEMP/package" "$GITHUB_SHA" "$RUNNER_TEMP/site"
       # The installer's own reader and planner take the list, so one that the
       # script writes and the installer cannot use never reaches the site.
@@ -135,7 +172,7 @@ jobs:
   records:
     name: Build records
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: betas
+    needs: site
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -173,9 +210,10 @@ jobs:
           done <<<"$listed"
 
   # The only job that may write to GitHub Pages. It replaces the whole site,
-  # so the site holds one beta set at a time.
+  # so the site holds one beta set at a time, with the guide of the same
+  # commit.
   publish:
-    name: Publish betas
+    name: Publish the site
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: records
     runs-on: ubuntu-latest

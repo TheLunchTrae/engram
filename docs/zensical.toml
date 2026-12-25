@@ -1,0 +1,98 @@
+# The player's guide at https://engram.traejks.dev, built from docs/user/.
+# The Build workflow builds it with --strict and publishes it in one site with
+# the installer's beta set. The addresses beta.json and beta/ are the set's,
+# so docs/user/ has no beta.md, beta.json or beta/ of its own.
+# installer/beta-builds.md lists the set: javascripts/beta-builds.js fills
+# in its table from beta.json in the reader's browser.
+[project]
+site_name = "Engram"
+site_description = "A practice trainer for Geometry Dash that finds the sections and clicks that give you trouble."
+site_url = "https://engram.traejks.dev/"
+docs_dir = "user"
+site_dir = "site"
+extra_javascript = ["javascripts/beta-builds.js"]
+nav = [
+  { "Home" = "index.md" },
+  { "Get started" = [
+    "get-started/install.md",
+    "get-started/first-level.md",
+  ] },
+  { "Practice with Engram" = [
+    "engram/tracking.md",
+    "engram/anchors.md",
+    "engram/panel.md",
+    "engram/mastery.md",
+    "engram/schedules.md",
+    "engram/killer-clicks.md",
+    "engram/cue-helper.md",
+    "engram/history.md",
+  ] },
+  { "Engram Lab" = [
+    "lab/index.md",
+    "lab/measure.md",
+    "lab/click-between-frames.md",
+    "lab/patterns.md",
+  ] },
+  { "Installer" = [
+    "installer/updates.md",
+    "installer/versions.md",
+    "installer/betas.md",
+    "installer/beta-builds.md",
+    "installer/manage.md",
+  ] },
+  { "Reference" = [
+    "reference/settings.md",
+    "reference/troubleshooting.md",
+    "reference/limits.md",
+    "reference/glossary.md",
+  ] },
+]
+
+[project.theme]
+# System fonts, and no repo_url: with one, the theme asks GitHub's API for the
+# repository's stars and latest release on every visit. The footer links to
+# the repository instead. A page then asks no other site for anything, as
+# long as it has none of what the theme's script loads from another site: a
+# Mermaid diagram, an image that opens in a lightbox, or a code block that
+# runs in the page. .github/scripts/guide-pages.py fails on a built page that
+# has one, that has the repository's box, or that names a file on another
+# site to load.
+font = false
+features = [
+  # Each group of the navigation is a heading in the sidebar with its pages
+  # under it, so every page is one click away from any other.
+  "navigation.sections",
+  # Previous and next links at the foot of a page: the guide reads in order.
+  "navigation.footer",
+  "navigation.top",
+  # Load pages in place instead of full reloads, and prefetch them on hover.
+  # Instant navigation relies on site_url for its sitemap.
+  "navigation.instant",
+  "navigation.instant.prefetch",
+  "navigation.instant.progress",
+  "search.highlight",
+]
+
+# The first palette follows the system appearance. The header toggle cycles
+# system -> light -> dark and remembers the choice in the browser.
+[[project.theme.palette]]
+media = "(prefers-color-scheme)"
+toggle.icon = "lucide/sun-moon"
+toggle.name = "Switch to light mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to system preference"
+
+[[project.extra.social]]
+icon = "fontawesome/brands/github"
+link = "https://github.com/TheLunchTrae/engram"
+name = "Engram on GitHub"

@@ -9,6 +9,7 @@ using namespace engram;
 using test::ClickScene;
 using test::LogBuilder;
 using test::press;
+using test::release;
 using Json = nlohmann::json;
 
 namespace {
@@ -157,6 +158,19 @@ TEST_CASE("a level export carries click statistics, cues, lab timings, cue tags 
     CHECK(json["attempts"][0]["id"] == "a1");
     CHECK(json["click_tracks"][0]["clicks"][0]["song_ms"] == 400);
     CHECK(json["click_tracks"][0]["clicks"][0]["time_ms"].is_null());
+}
+
+TEST_CASE("the export names a section that runs backward as its schema does") {
+    ClickScene scene;
+    scene.pass({press(100), release(200)}, 4);
+    scene.pass({press(300), release(200)}, 4);
+    Config config;
+    config.clickMinPasses = 5;
+
+    const Json json = Json::parse(exportLevel({scene.log, scene.clicks, kNoTimings, kNoTags}, config, info()));
+
+    REQUIRE(json["click_sections"].size() == 1);
+    CHECK(json["click_sections"][0]["state"] == "backwards");
 }
 
 TEST_CASE("a session export holds that session's click tracks and no click statistics") {

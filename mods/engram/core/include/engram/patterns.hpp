@@ -41,11 +41,11 @@ struct ClickStat {
     ClickKind kind;
 
     // Over the passes that follow the pattern: the range the click survived
-    // in and the middle of it, which is the median and so the centre of the
+    // in and the middle of it, which is the median and so the center of the
     // surviving timings.
     double lowX = 0;
     double highX = 0;
-    double centreX = 0;
+    double centerX = 0;
     // The click's median percent, song time and x speed in those passes. The
     // speed is 0 when no pass knew it.
     double pct = 0;
@@ -64,16 +64,16 @@ struct ClickStat {
     double deathShare = 0;      // of the section's deaths that have a click track
     bool killer = false;
 
-    // Negative when the player typically clicks before the centre of the
+    // Negative when the player typically clicks before the center of the
     // surviving timings: early.
-    double biasX() const { return typicalX - centreX; }
+    double biasX() const { return typicalX - centerX; }
 };
 
 // A distance in x as milliseconds at `speed` units a second. Nothing when
 // the speed is not known.
 std::optional<double> toMs(double distance, double speed);
 
-// Two neighbouring clicks of a pattern, taken together.
+// Two neighboring clicks of a pattern, taken together.
 struct ClickLink {
     // The x from the first click to the second, over the passes.
     double lowGap = 0;
@@ -136,7 +136,7 @@ int sharedClicks(const ClickPattern& a, const ClickPattern& b);
 
 enum class ClickState {
     TooFewPasses,   // nothing is shown yet
-    Backwards,      // x does not rise through the section, so x is no clock
+    Backward,       // x does not rise through the section, so x is no clock
     NoPattern,      // enough passes, and no pattern that enough of them share
     Ready,
 };

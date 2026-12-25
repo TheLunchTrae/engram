@@ -109,10 +109,10 @@ Recommendation interleaved(const Analysis& analysis, const Config& config, std::
     Recommendation result = span(analysis, SchedulerMode::Interleaved, std::max(best, 0), std::max(best, 0));
     const SpanStats& section = analysis.sections[static_cast<std::size_t>(std::max(best, 0))];
     if (section.all.total == 0) {
-        result.reason = format("Section %d has not been practised yet.", best + 1);
+        result.reason = format("Section %d has not been practiced yet.", best + 1);
     } else {
         result.reason = format(
-            "Section %d: cold %d of %d, last practised %.1f days ago.",
+            "Section %d: cold %d of %d, last practiced %.1f days ago.",
             best + 1, section.cold.passes, section.cold.total, std::max(0.0, bestDays)
         );
     }

@@ -231,3 +231,5 @@ __pycache__/
 # cross-compiling.
 /build-*/
 *.geode
+# `zensical build` writes the user guide's site here.
+/docs/site/

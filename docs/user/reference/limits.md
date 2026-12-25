@@ -1,0 +1,37 @@
+# Limits
+
+What the mods do not do, and where their numbers stop being exact.
+
+## Levels
+
+- Platformer levels are not supported. The **E** button does not appear for them, and the lab does not arm on them.
+- A level made in the editor is known by its name. Renaming it starts a new record, and two editor levels with the same name share one.
+- A copy of a level is a separate level with its own record.
+
+## Attempts and anchors
+
+- The mode of an attempt is the mode it started in.
+- A place that only imported counts point to stays an anchor, because counts have no dates to judge it by.
+- Engram only recommends. It does not switch checkpoints or start positions for you.
+- On a level with tens of thousands of recorded attempts, the practice label can be a few attempts behind the panel.
+
+## Clicks
+
+- Click statistics measure a click by where the player was in the level. A part of a level that runs backward gets none.
+- Past a time warp trigger, the song time recorded for a click drifts from what you hear.
+- Two ways through a section that make the same presses and releases in the same order count as one click pattern, wherever the clicks are made.
+- What Engram's own click statistics know about a click stays in whole steps, also when your clicks land inside steps with Click Between Frames. Only Engram Lab's sweep measures finer.
+
+## Engram Lab
+
+- The lab measures only a run that replays exactly. A level with random triggers cannot be swept.
+- A recorded run can be up to a minute long and must end before the level does.
+- A sweep finds one window around the timing you recorded. It does not find a second window further away.
+- The pattern comparison rates what you have played, and its estimate is built from starting values that have not been tuned on real play. [What the comparison does not know](../lab/patterns.md#what-the-comparison-does-not-know) has the full list.
+
+## The installer
+
+- Engram is not on the Geode index, so the installer is installed by hand, once, and again after a Geometry Dash update.
+- The installer reads the 100 most recent releases.
+- An earlier beta cannot be gone back to: the beta site holds only the newest one.
+- The installer does not disable, enable or uninstall mods. Geode does.
