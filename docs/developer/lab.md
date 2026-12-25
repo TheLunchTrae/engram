@@ -57,7 +57,7 @@ While the lab is disarmed, each hook on `GJBaseGameLayer` and on the random and 
 
 The lab applies an input by calling `GJBaseGameLayer::handleButton` on the play layer, the function the game itself applies inputs through. Every hook on it runs, so Engram logs a played-back input like any other. The one call that does not start at the first hook is the release of playback's buttons when the player takes over: the lab makes it from inside its own hook on `handleButton`, and such a call goes on to the hooks after the lab's only ([What must hold](#what-must-hold)). The lab therefore asks Geode for a priority just ahead of Engram's hook on the function, by Engram's ID, so that Engram logs those releases too, ahead of the player's input. A hook of another mod that runs before the lab's does not see them.
 
-The hooks are the same on Windows and on macOS. [Architecture](architecture.md#windows-and-macos) says what was read about the game for each.
+The hooks are the same on Windows and on macOS, except that `updateShipRotation` and the function at `0x84c80` are hooked on Windows only. [Architecture](architecture.md#windows-and-macos) says what was read about the game for each.
 
 ## Steps
 

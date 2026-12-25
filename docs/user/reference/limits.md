@@ -2,6 +2,8 @@
 
 What the mods do not do, and where their numbers stop being exact.
 
+The mods are new. How the game behaves was read from its published bindings and from other mods, and not all of it has been tried in the game yet, on a Mac least of all. If something here does not match what you see, [report it](troubleshooting.md#report-a-problem).
+
 ## Levels
 
 - Platformer levels are not supported. The **E** button does not appear for them, and the lab does not arm on them.
