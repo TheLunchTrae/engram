@@ -122,7 +122,7 @@ When a click falls on the beat that your own clicks keep through the level, the 
 
 - It rates what you have played. It cannot say that a way you never tried would be better.
 - Two patterns differ in their clicks: how many there are, which button they are on, or whether you come into the section already holding. Two ways through a section that use the same clicks at other moments count as one pattern, with a wide room and a wide spread, and are not compared.
-- The estimate can be well off your real pass rate. When it breaks a close call, it points to the harder pattern about one time in four.
+- The estimate can be well off your real pass rate. When one of two patterns is harder and the estimate breaks a close call, it points to the harder one about one time in four.
 - Where two patterns start with the same clicks, those clicks are left out, even if one pattern needs them placed more exactly.
 - The estimate assumes that you aim at the middle of a click's room. If you are early or late by habit, the cue helper is the tool for that.
 - The numbers the estimate is built from, such as how much a tag counts or what each press a second costs, are starting values that have not been tuned on real play.
