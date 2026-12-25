@@ -1,3 +1,5 @@
+#include "PlayLayer.hpp"
+
 #include "../level.hpp"
 #include "../ui/EngramButton.hpp"
 
@@ -36,5 +38,15 @@ class $modify(EngramPauseLayer, PauseLayer) {
         menu->addChild(button);
         button->refresh();
         this->addChild(menu, 10);
+    }
+
+    // The pause menu's way out of practice mode. A build of the game can
+    // have PlayLayer::togglePracticeMode inlined into the pause menu's
+    // functions, where the hook on it does not run, so the way out is
+    // hooked here as well. Where both hooks run, the second finds nothing
+    // left to do.
+    void onNormalMode(CCObject* sender) {
+        leavingPracticeMode();
+        PauseLayer::onNormalMode(sender);
     }
 };

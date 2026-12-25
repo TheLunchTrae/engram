@@ -86,3 +86,5 @@ Mega Hack's source is not public. Whether it writes the random state, and when, 
 ## Practice Checkpoint Permanence and the lab
 
 Integrated Normal Mode switches a session between practice and normal mode in the middle of a level. It does so from a key or a button, between two frames, by calling `PlayLayer::togglePracticeMode` and then resetting the level. The lab disarms in a hook on that function, before the original runs, and checks the mode again on every step.
+
+PCP's own hook on `PlayLayer::togglePracticeMode` carries a note that the game's build for Windows has the function inlined in `PauseLayer::onPracticeMode`, the pause menu's button into practice mode, and PCP hooks that function on Windows too. A hook on `togglePracticeMode` therefore does not see every change of mode. Nothing here rests on seeing one: the lab and Engram read `m_isPracticeMode` where they act ([Architecture](architecture.md#leaving-practice-mode)).

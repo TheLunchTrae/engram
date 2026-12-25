@@ -8,4 +8,10 @@ namespace engram::gd {
 // the player resumes.
 void refreshPracticeLabel();
 
+// For a hook outside the play layer that sees practice mode about to be left
+// while the game is still in it: ends the lab's hold on the seed and leaves
+// no fixed seed behind, as the play layer's own hook on togglePracticeMode
+// does. It reads the mode itself and writes nothing outside practice mode.
+void leavingPracticeMode();
+
 } // namespace engram::gd
