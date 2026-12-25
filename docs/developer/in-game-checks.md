@@ -87,6 +87,7 @@ For each case, check the last line of `attempts.jsonl`.
 - **Restart** (the restart key or button) after moving: one line with `outcome` `aborted`, ending where the player was.
 - **Switching checkpoints** several times in a row, in the pause menu and while playing, with PCP and with a start position switcher: no line for a switch during which the player did not move.
 - **Leaving the level** mid-attempt: one `aborted` line. Leaving while dead adds no line.
+- **A level made in the editor**: track one whose name has capitals, spaces and punctuation, and die once. The line is in `levels/editor-<slug>-<hash>/attempts.jsonl`, with the slug that [Formats](formats.md) describes, and the level is still tracked after restarting the game.
 - **Leaving for the editor**: on a tracked level made in the editor, pause mid-attempt and select the edit button. The log gains one `aborted` line, ending where the player was.
 - **Closing the game** mid-attempt on a tracked level, with the window's close button and with Alt+F4: the game closes without a crash report. An `aborted` line for the attempt may or may not be there.
 - **A mod that respawns at once** (an instant-respawn or fast-reset mod): each death is still one line with `outcome` `died`, not `aborted`, and the attempt after it has `noclip` `false`. The same holds in dual mode when the second player is the one that is hit.

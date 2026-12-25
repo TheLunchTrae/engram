@@ -32,7 +32,7 @@ When a format's version is raised, an earlier Engram does this with a file of th
 
 The installer cannot tell which case a step back is, so it warns before every one that an earlier version may not read everything a newer one saved. A change that raises `v` of `levels.json` says so in the mod's changelog.
 
-A level key is the level's ID for an online level, `main-<id>` for a main level, and `editor-<slug>-<hash>` for an editor level, where the slug and the FNV-1a hash come from the level's name.
+A level key is the level's ID for an online level, `main-<id>` for a main level, and `editor-<slug>-<hash>` for an editor level, where the slug and the FNV-1a hash come from the level's name. The slug is the name's ASCII letters, in lowercase, and digits, with one hyphen for every run of other bytes, cut at 40 characters. The hash is of every byte of the name. A key is ASCII whatever the name holds and whatever locale the game runs under: it names a folder and an entry of `levels.json`.
 
 ## The attempt log
 
