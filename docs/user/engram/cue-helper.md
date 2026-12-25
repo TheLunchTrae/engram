@@ -3,7 +3,7 @@
 In practice mode, the cue helper marks each [killer click](killer-clicks.md) in the level, so that you can see and hear where the click belongs.
 
 - **A marker line.** A thin vertical line stands in the level at the click's place. It is white for a press and orange for a release.
-- **A tick.** A short tick plays at the moment you reach the line.
+- **A tick.** A short tick plays at the moment you reach the line. Within two blocks after a speed portal it can be up to 10 milliseconds off, and more after a portal that skips speeds. The line is exact everywhere.
 
 The cue helper exists only in practice mode on a tracked level. It never changes an input: you still make every click yourself.
 
@@ -11,7 +11,7 @@ The cue helper exists only in practice mode on a tracked level. It never changes
 
 A section has cues once it has [click statistics](killer-clicks.md#open-the-click-list), for the killer clicks of the pattern you use most there.
 
-A cue stands at the middle of the timings you survived with. When [Engram Lab](../lab/measure.md) has measured the click, the cue stands at the timing the lab recommends, and the click's row in the click list says "cue from the lab".
+A cue stands at the middle of the range you survived in, once you have died on both sides of the click. Until then it stands at the middle one of the timings you survived with. When [Engram Lab](../lab/measure.md) has measured the click, the cue stands at the timing the lab recommends, and the click's row in the click list says "cue from the lab".
 
 ## The cues fade as you improve
 

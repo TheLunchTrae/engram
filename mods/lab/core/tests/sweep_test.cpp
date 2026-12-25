@@ -268,6 +268,14 @@ TEST_CASE("a killer click is swept at the input that is at its place in the sect
     // Without a place to go by, or with one in another section, the nearest.
     CHECK(swept(std::nullopt, std::nullopt) == 0);
     CHECK(swept(2, 0, 40) == 0);
+
+    // A place counts the player's own clicks: the first of the second
+    // player's is the pattern's second click.
+    const ClickKind other{true, 1, 2};
+    const ClickAnalysis together = analysisOf({stat(press(), 20, 28), stat(other, 20, 28, true)});
+    Recording recording = recordingOf({{press(), 24}, {other, 24}, {release(), 28}, {other, 31}}, 60);
+    recording.places = {ClickPlace{0, 0, 24}, ClickPlace{0, 1, 24}, ClickPlace{0, 1, 24}, ClickPlace{0, 0, 24}};
+    CHECK(planTargets(recording, together, Scope::Flagged) == std::vector<Target>{{{3}}});
 }
 
 TEST_CASE("the chains Engram flags are swept first, then its killer clicks") {
@@ -303,6 +311,17 @@ TEST_CASE("a chain is swept whole or not at all, with its clicks in the run's or
     // after it, and is still not the chain's.
     const Recording ordered = recordingOf({{press(), 0}, {release(), 9}, {press(), 10}, {release(), 32}}, 60);
     CHECK(planTargets(ordered, analysis, Scope::Flagged) == std::vector<Target>{{{2, 3}}});
+}
+
+TEST_CASE("a chain of both players' clicks is swept whichever of them came first in the run") {
+    const ClickKind other{true, 1, 2};
+    const ClickAnalysis analysis = analysisOf({stat(press(), 20, 28), stat(other, 20, 28)}, {{0, 1}});
+
+    for (const Recording& recording : {
+             recordingOf({{press(), 23}, {other, 24}}, 60), recordingOf({{other, 23}, {press(), 24}}, 60),
+         }) {
+        CHECK(planTargets(recording, analysis, Scope::Flagged) == std::vector<Target>{{{0, 1}}});
+    }
 }
 
 TEST_CASE("a killer click inside a flagged chain is swept with the chain only") {

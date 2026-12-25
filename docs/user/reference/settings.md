@@ -61,8 +61,8 @@ These belong to [Killer clicks](../engram/killer-clicks.md).
 | --- | --- | --- |
 | **Log clicks in normal mode** | Off | Records clicks in normal-mode attempts from the start of the level too. Clicks in practice mode and from start positions are always recorded. |
 | **Passes before click statistics show** | 20 | A section shows no click statistics until this many of its passes have recorded clicks. |
-| **Killer click: share of deaths (%)** | 15 | A click is a killer click when at least this share of its section's deaths is put down to it. |
-| **Killer click: deaths** | 3 | A killer click also needs at least this many deaths. |
+| **Killer click: share of deaths (%)** | 15 | A click is a killer click when at least this share of its section's latest 50 deaths is put down to it. |
+| **Killer click: deaths** | 3 | A killer click also needs at least this many of those deaths. Above 50, the latest deaths counted are this many. |
 
 ### Cue helper
 

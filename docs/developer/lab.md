@@ -151,7 +151,7 @@ Frames are compared after whole steps. With inputs inside steps the comparison i
 
 ## Sweeps
 
-What to sweep comes from Engram's click statistics ([Architecture](architecture.md#click-statistics)): first the chains it flags, each as one joint sweep, then its killer clicks that are in no swept chain, each on its own. A click of Engram's is the recording's input of the same kind nearest the center of the click's surviving range, within ten units of the range. A chain of more than three clicks is swept as its three neighboring clicks with the most deaths. **Sweep every click** takes each input of the recording on its own instead.
+What to sweep comes from Engram's click statistics ([Architecture](architecture.md#click-statistics)): first the chains it flags, each as one joint sweep, then its killer clicks that are in no swept chain, each on its own. A click of Engram's is the recording's input of the same kind nearest the center of the click's surviving range, within ten units of the range. A chain of more than three clicks is swept as its three neighboring clicks with the most of the section's latest deaths. **Sweep every click** takes each input of the recording on its own instead.
 
 A sweep moves its clicks by whole steps first. A set of shifts is a run only when every input stays inside the recording and behind the input before it on its own button, so a press never passes its release. An input inside a step also stays where the game updates the players, and an input between steps that moves stays a whole step clear of an input inside a step on its button, because the order of the two inside one step is not the plan's to say.
 
@@ -214,7 +214,7 @@ The lab calls Engram through `engram/api.hpp` ([Architecture](architecture.md#th
 
 ## Comparing click patterns
 
-A section can often be passed in more than one way: with fewer clicks, with a hold in place of two taps, with a click on the other player's button. Engram groups a section's passes into [click patterns](architecture.md#click-statistics) by their inputs in order, so two patterns of a section always differ in their inputs: in how many there are, in a button or a player, or in whether the section begins with a press or with the release of a button held on the way in. The lab compares the patterns the player has passed a section with and says which one to play, why, how sure it is, and what would settle it. It compares only patterns that are in the player's own passes: it invents none.
+A section can often be passed in more than one way: with fewer clicks, with a hold in place of two taps, with a click on the other player's button. Engram groups a section's passes into [click patterns](architecture.md#click-statistics) by each player's inputs in order, so two patterns of a section always differ in their inputs: in how many there are, in a button or a player, or in whether the section begins with a press or with the release of a button held on the way in. The lab compares the patterns the player has passed a section with and says which one to play, why, how sure it is, and what would settle it. It compares only patterns that are in the player's own passes: it invents none.
 
 The comparison is `compare` in `mods/lab/core/src/compare.cpp`. It reads Engram's records and plays nothing back, so it needs no armed lab. Every number it weighs with is a member of `Weights` in `mods/lab/core/include/lab/compare.hpp`, and [Weights](#weights) says which of them are judgment calls.
 

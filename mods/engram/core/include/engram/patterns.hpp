@@ -5,6 +5,7 @@
 #include "engram/config.hpp"
 #include "engram/types.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -21,7 +22,7 @@ namespace engram {
 enum class DeathCause {
     Early,      // the click came before every click of a pass
     Late,       // the click came after every click of a pass
-    Missing,    // the click never came
+    Missing,    // the click never came, or the run was dead before it did
     Extra,      // an input came where the pattern has none
     InRange,    // nothing was out of range and this was the last input
 };
@@ -42,8 +43,9 @@ struct ClickStat {
     ClickKind kind;
 
     // Over the passes that follow the pattern: the range the click survived
-    // in and the middle of it, which is the median and so the center of the
-    // surviving timings.
+    // in and its center. The center is the middle of the range where deaths
+    // mark both of its ends, and the median of the surviving timings
+    // otherwise: an end that no death marks is only where the player clicks.
     double lowX = 0;
     double highX = 0;
     double centerX = 0;
@@ -62,11 +64,14 @@ struct ClickStat {
     int samples = 0;
 
     DeathTally deaths;
-    double deathShare = 0;      // of the section's deaths that have a click track
+    // Those of them among the section's latest deaths, which is as many as
+    // `Config::killerWindow`, and their share of all of those. They make a
+    // killer click, so that one the player has mastered stops being one.
+    DeathTally latestDeaths;
+    double deathShare = 0;
     bool killer = false;
 
-    // Negative when the player typically clicks before the center of the
-    // surviving timings: early.
+    // Negative when the player typically clicks before the center: early.
     double biasX() const { return typicalX - centerX; }
 };
 
@@ -120,7 +125,8 @@ struct PatternOutcome {
     bool operator==(const PatternOutcome&) const = default;
 };
 
-// Passes of a section with the same inputs in the same order.
+// Passes of a section in which each player made the same inputs in the same
+// order. The clicks are in the order of the first of those passes.
 struct ClickPattern {
     std::vector<ClickStat> clicks;
     std::vector<ClickLink> links;       // links[i] joins clicks i and i + 1
@@ -182,7 +188,8 @@ struct ClickAnalysis {
     // The one case the statistics are of. Nothing for the level as the game
     // deals it: every attempt that is not on a fixed seed.
     std::optional<CaseKey> ofCase;
-    // Every click a death was put down to, most deaths first.
+    // Every click that one of its section's latest deaths was put down to,
+    // most of them first.
     std::vector<ClickRef> ranked;
 
     const ClickStat& at(const ClickRef& ref) const;
@@ -190,16 +197,25 @@ struct ClickAnalysis {
 
 // Where one input of a run is among the clicks that click statistics count:
 // the section it belongs to, by the percent of the section's anchor, and its
-// place among the run's inputs in that section, counted from 0.
+// place among the inputs that its player made in that section, counted from 0.
 struct ClickPlace {
     double anchorPct = 0;
     int place = 0;
-    // Where the run's first input in the section was, which says where the
-    // places are counted from.
+    // Where the first of those inputs was, which says where the places are
+    // counted from.
     double firstX = 0;
 
     bool operator==(const ClickPlace&) const = default;
 };
+
+// The same of a click of a pattern: its place among the clicks of its
+// player, and which click of the pattern the first of those is.
+struct ClickOrder {
+    int place = 0;
+    std::size_t first = 0;
+};
+
+ClickOrder orderOf(std::span<const ClickStat> clicks, std::size_t click);
 
 // The places of a run's `inputs`, one for each, for a run that started at
 // `startPct`. Nothing for an input before the first section that the run
@@ -211,9 +227,10 @@ std::vector<std::optional<ClickPlace>> placesOf(
 
 // Click statistics for every section of `analysis`, from the attempts that
 // count toward statistics and have a click track. Statistics cover the whole
-// log. With `only`, they are the statistics of that one case instead: from
-// the attempts that ran it and that anchors count, whatever set their seed.
-// Attempts on different cases are never read together that way.
+// log, apart from killer clicks, which follow the latest deaths. With `only`,
+// they are the statistics of that one case instead: from the attempts that
+// ran it and that anchors count, whatever set their seed. Attempts on
+// different cases are never read together that way.
 ClickAnalysis analyzeClicks(
     const LevelLog& log, const ClickLog& clicks, const Analysis& analysis, const Config& config,
     const CaseKey* only = nullptr

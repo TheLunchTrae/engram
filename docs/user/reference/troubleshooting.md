@@ -102,7 +102,7 @@ Raise **Visits that keep an anchor**, so that fewer hand-placed checkpoints stay
 
 ### The practice label is behind or missing
 
-The label shows in practice mode on a tracked level only, and only while **Show next anchor in practice mode** is on. On a level with tens of thousands of recorded attempts it can take a few attempts to follow what you just did. The panel is always up to date.
+The label shows in practice mode on a tracked level only, and only while **Show next anchor in practice mode** is on. On a level with a few thousand recorded attempts or more it can take a few attempts to follow what you just did. The panel is always up to date.
 
 ### A kept seed or a saved case does not repeat the case
 

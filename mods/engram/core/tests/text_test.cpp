@@ -204,5 +204,8 @@ TEST_CASE("a death breakdown names only what happened") {
     deaths.inRange = 1;
 
     CHECK(deathBreakdown(deaths) == "9 late, 2 early, 1 in range");
+    // A run that was dead before a late press looks like one without it.
+    deaths.missing = 3;
+    CHECK(deathBreakdown(deaths) == "9 late, 2 early, 3 missing or too late, 1 in range");
     CHECK(deathBreakdown({}).empty());
 }

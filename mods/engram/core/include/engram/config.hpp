@@ -65,10 +65,12 @@ struct Config {
     // passes followed it.
     int clickMinPasses = 20;
     int clickPatternMinPasses = 3;
-    // A killer click took at least this share of the section's deaths, and at
-    // least this many.
+    // A killer click took at least this share of the section's latest deaths,
+    // and at least this many of them. The latest are this many, or
+    // killerMinDeaths when that is more.
     double killerShare = 0.15;
     int killerMinDeaths = 3;
+    int killerWindow = 50;
     // Two neighboring clicks are a chain once this many deaths had both
     // clicks inside their own surviving ranges and a gap between them that no
     // pass has.

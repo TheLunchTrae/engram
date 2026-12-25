@@ -12,7 +12,7 @@ A section gets click statistics once you have passed it 20 times with your click
 
 ## The list
 
-The list has one row for each click that deaths are put down to, with the most deaths first.
+The list has one row for each click that deaths are put down to, with the most deaths first. It is about the section's latest 50 deaths, so a click you have mastered leaves the list as you go on, and the one that stops you now comes up.
 
 | Column | Meaning |
 | --- | --- |
@@ -20,40 +20,46 @@ The list has one row for each click that deaths are put down to, with the most d
 | Section | The section the click is in. |
 | Click | The click's number in the section, and whether it is a press or a release. |
 | At | Where in the level it is. |
-| Deaths | Deaths put down to this click, and their share of the section's deaths, as in 7 (41%). |
-| Typical | Whether you usually make the click early or late, against the middle of the timings you survived with. **On time** when there is no difference worth naming. |
+| Deaths | How many of the section's latest deaths are put down to this click, and their share of those deaths, as in 7 (14%). |
+| Typical | Whether you usually make the click early or late, against the middle of the range you survived in. **On time** when there is no difference worth naming. |
 | Spread | How much your timing of the click varies. |
 
-The second line of a row says what the deaths were: late, early, missing, extra, or in range. It also gives the width of the range you survived within, and says when the click is a killer click, when it belongs to a [chain](#chains), and when its cue comes from Engram Lab.
+The second line of a row says what the deaths were: late, early, missing or too late, extra, or in range. It also gives the width of the range you survived within, and says when the click is a killer click, when it belongs to a [chain](#chains), and when its cue comes from Engram Lab.
 
-A click with 15% of a section's deaths or more, and at least three deaths, is a **killer click**. Its row is tinted. Both numbers are [settings](../reference/settings.md#clicks).
+A click with 15% of a section's latest deaths or more, and at least three of them, is a **killer click**. Its row is tinted. Both numbers are [settings](../reference/settings.md#clicks). If you ask for more than 50 deaths there, the list looks back over that many.
 
 ## How a death is put down to a click
 
 Engram works from your passes, because a pass shows clicks that worked.
 
-1. **Passes show how you click the section.** Passes that make the same presses and releases in the same order form a **click pattern**. If you play a section in two ways, for example with and without an extra tap, you have two patterns, and Engram keeps them apart.
-2. **Each click gets a surviving range.** For every click of a pattern, Engram notes where the player was when you made it, in each pass. The earliest and the latest of those places are the ends of the range you survived in.
-3. **Each death is read against the pattern it follows the longest**, click by click. The first click that leaves the pattern gets the death:
+1. **Passes show how you click the section.** Passes that make the same presses and releases in the same order form a **click pattern**. If you play a section in two ways, for example with and without an extra tap, you have two patterns, and Engram keeps them apart. In two-player mode only each player's own order counts: which of two clicks made together came first does not matter.
+2. **Each click gets a surviving range.** For every click of a pattern, Engram notes where the player was when you made it, in each pass. The earliest and the latest of those places are the ends of the range you survived in. A run that dies right after the next anchor, before any click is due there, is left out: its last click may be what killed it. This works once the next section has enough passes for a click list of its own.
+3. **Each death is read against the pattern it follows the longest**, click by click. The first click that is wrong or far out of its range gets the death:
 
     | Verdict | The click |
     | --- | --- |
     | Early | Came before its surviving range. |
     | Late | Came after its surviving range. |
-    | Missing | Was left out. |
+    | Missing or too late | Never came. Either you left it out, or the run was dead before you made it. |
     | Extra | Is one the pattern does not have. |
     | In range | Every click was where it has worked before. The death goes to the last click before it. |
 
-4. **A click's share is its deaths out of the section's.** Only deaths with recorded clicks count.
+    No two runs are the same, so with few passes most runs have a click or two a little outside its range that did no harm. When every click is right or only a little out, the death goes to the one that is furthest out for how much you vary it.
+
+4. **A click's share is its deaths out of the section's**, over the latest 50. Only deaths with recorded clicks count.
+
+With 20 passes the list is usually right about the click that stops you, and the counts are still rough, most of all in a section of many clicks. They settle as you pass the section more often.
 
 Engram measures a click by where the player was in the level, not by the time since the respawn. A place in the level is the same whether you started on the section's anchor or ran in from further back, and at any speed. The list shows distances as milliseconds, worked out from the player's speed at the click.
 
 ## Reading a row
 
-- **Typical** is your aim. "12 ms early" means that you usually make the click 12 milliseconds before the middle of the timings you survived with. Compare it with the deaths on the second line: an early habit with early deaths says to make the click later.
+- **Typical** is your aim. "12 ms early" means that you usually make the click 12 milliseconds before the middle of the range you survived in. Compare it with the deaths on the second line: an early habit with early deaths says to make the click later.
+- **Typical is a lower bound**: your real habit can be larger. A click so late that the run was already dead is not recorded, so it does not count toward it. And until you have died on both sides of a click, Engram does not know where the range ends. It then compares with the middle one of your surviving timings, which lean the same way as your habit.
 - **Spread** is your consistency. A wide spread on a click with a narrow surviving range means deaths on both sides.
 - **In range** deaths happened although the click was where it has worked before. Either the click needs a tighter timing than your passes have shown so far, or it depends on the click before it. See [Chains](#chains). Engram Lab can [measure the real window](../lab/measure.md).
-- **Missing** and **extra** are slips: a click left out, or a tap too many.
+- **Missing or too late** deaths have no click to show. At an obstacle that you jump late, you are dead before the press, and the record looks the same as if you had left it out. With late deaths beside them, take them for late ones too.
+- **Extra** is a tap too many.
 
 ## Chains
 

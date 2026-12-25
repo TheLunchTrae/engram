@@ -69,7 +69,7 @@ struct CueTag {
     // section that starts at another anchor counts the places of its clicks
     // from another click, and the tag is for none of them.
     double anchorPct = 0;
-    // The click's place among the clicks of its pattern, counted from 0,
+    // The click's place among its player's clicks of the pattern, from 0,
     // and its surviving range when it was tagged. Within the section they
     // say which click the tag is for: the click of the tag's kind at that
     // place of a pattern, where its surviving range meets this one. A range
@@ -79,7 +79,7 @@ struct CueTag {
     int place = 0;
     double lowX = 0;
     double highX = 0;
-    // The surviving range that the first click of the pattern had then. It
+    // The surviving range that the player's first click of it had then. It
     // says where the places are counted from. Starts on both sides of a
     // click can be one anchor's, and the runs from the later one are then a
     // pattern of the section that begins with a later click. A pattern
@@ -195,7 +195,7 @@ std::vector<Cue> cuesForAttempt(
 // The delay to hand a cue's tick to the mixer with, in seconds, for a player
 // `distance` units before the cue and advancing `speed` units a second.
 // `offsetSeconds` moves the tick: negative is earlier. Nothing while the
-// player is more than 0.1 seconds from the cue, or from the tick's own
+// player is more than 0.04 seconds from the cue, or from the tick's own
 // moment when the offset moves it earlier, and nothing when the speed is not
 // known.
 std::optional<double> tickDelay(double distance, double speed, double offsetSeconds);

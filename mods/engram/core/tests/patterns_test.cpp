@@ -4,7 +4,10 @@
 
 #include <doctest/doctest.h>
 
+#include <cmath>
+#include <numbers>
 #include <optional>
+#include <random>
 #include <span>
 #include <string>
 #include <utility>
@@ -43,6 +46,12 @@ std::string outcomesOf(const ClickPattern& pattern, int other) {
 Click pressOf(int button, int player, double x) {
     Click click = press(x);
     click.kind = {true, button, player};
+    return click;
+}
+
+Click releaseOf(int button, int player, double x) {
+    Click click = pressOf(button, player, x);
+    click.kind.push = false;
     return click;
 }
 
@@ -105,16 +114,42 @@ TEST_CASE("passes are one pattern when they have the same inputs in the same ord
     CHECK(section.otherPasses == 1);
 }
 
-TEST_CASE("the same clicks in another order are another pattern") {
+TEST_CASE("each player's own order of clicks makes a pattern, and not which player came first") {
+    // Both players tap together, and the game takes now the one first and now
+    // the other. In the last three passes the second player lets go first.
+    const auto tap = [](double lead) {
+        return std::vector<Click>{
+            pressOf(1, 1, 100), pressOf(1, 2, 100 + lead), releaseOf(1, 2, 130), releaseOf(1, 1, 130.5),
+        };
+    };
+    const auto swapped = [&](double lead) {
+        std::vector<Click> inputs = tap(lead);
+        std::swap(inputs[0], inputs[1]);
+        std::swap(inputs[2], inputs[3]);
+        return inputs;
+    };
     ClickScene scene;
-    scene.pass({pressOf(1, 1, 100), pressOf(1, 2, 120)}, 3);
-    scene.pass({pressOf(1, 2, 100), pressOf(1, 1, 120)}, 3);
+    scene.pass(tap(0.5), 3);
+    scene.pass(swapped(-0.5), 3);
+    scene.pass({pressOf(1, 1, 100), releaseOf(1, 2, 110), pressOf(1, 2, 120), releaseOf(1, 1, 130)}, 3);
+    // The second player's press is late, whichever player's came first.
+    scene.death(125, {pressOf(1, 1, 100), pressOf(1, 2, 110)});
+    scene.death(125, {pressOf(1, 2, 110), pressOf(1, 1, 100)});
 
     const SectionClicks section = analyzeScene(scene).sections[0];
 
     REQUIRE(section.patterns.size() == 2);
-    CHECK(section.patterns[0].clicks[0].kind == ClickKind{true, 1, 1});
-    CHECK(section.patterns[1].clicks[0].kind == ClickKind{true, 1, 2});
+    const ClickPattern& together = section.patterns[0];
+    CHECK(together.passes == 6);
+    // In the order of the first pass, with every pass's click at its place.
+    CHECK(together.clicks[0].kind == ClickKind{true, 1, 1});
+    CHECK(together.clicks[1].kind == ClickKind{true, 1, 2});
+    CHECK(together.clicks[1].lowX == 99.5);
+    CHECK(together.clicks[1].highX == 100.5);
+    CHECK(together.links[0].lowGap == -0.5);
+    CHECK(together.links[0].highGap == 0.5);
+    CHECK(together.clicks[1].deaths.late == 2);
+    CHECK(section.patterns[1].passes == 3);
 }
 
 TEST_CASE("enough passes that share no inputs are no pattern") {
@@ -151,17 +186,55 @@ TEST_CASE("a click's range and center come from passes, its typical timing from 
     CHECK(click.spreadX == doctest::Approx(1.4826 * 4));
 }
 
+TEST_CASE("a click's center is the middle of its range once deaths mark both ends") {
+    // A player who aims late: most passes are near the late end.
+    ClickScene scene;
+    for (const double x : {100.0, 106.0, 107.0, 108.0, 110.0}) scene.pass({press(x)});
+    scene.death(130, {press(118)});
+    const ClickStat oneEnd = analyzeScene(scene).sections[0].patterns[0].clicks[0];
+    scene.death(130, {press(92)});
+    const ClickStat bothEnds = analyzeScene(scene).sections[0].patterns[0].clicks[0];
+
+    CHECK(oneEnd.centerX == 107);
+    CHECK(bothEnds.centerX == 105);
+    CHECK(bothEnds.biasX() == 2);
+
+    // A run that was dead before a late press marks the late end too.
+    ClickScene unmade;
+    for (const double x : {100.0, 106.0, 107.0, 108.0, 110.0}) unmade.pass({press(x)});
+    unmade.death(120, {});
+    unmade.death(130, {press(92)});
+    CHECK(analyzeScene(unmade).sections[0].patterns[0].clicks[0].centerX == 105);
+}
+
+TEST_CASE("the center of an even number of passes is between the two in the middle") {
+    ClickScene scene;
+    for (const double x : {100.0, 102.0, 106.0, 108.0}) scene.pass({press(x)});
+
+    CHECK(analyzeScene(scene).sections[0].patterns[0].clicks[0].centerX == 104);
+}
+
+TEST_CASE("passes whose x speed is not known do not lower a click's speed") {
+    ClickScene scene;
+    Click unknown = press(100);
+    unknown.speed = 0;
+    scene.pass({unknown}, 3);
+    scene.pass({press(100)}, 2);
+
+    CHECK(analyzeScene(scene).sections[0].patterns[0].clicks[0].speed == 300);
+}
+
 TEST_CASE("a distance in x is a time only where the x speed is known") {
     CHECK(toMs(3, 300).value() == doctest::Approx(10));
     CHECK_FALSE(toMs(3, 0));
 }
 
-TEST_CASE("a death is put down to the first click outside the range seen in passes") {
+TEST_CASE("a death is put down to the first click far outside the range seen in passes") {
     ClickScene scene = threeTaps();
-    scene.death(150, {press(99)});                                          // first press early
-    scene.death(260, {press(104), release(134), press(209.5)}, 2);         // second press late
-    // The first click out of range answers, whatever came after it.
-    scene.death(400, {press(104), release(139), press(250), release(260), press(304)});
+    scene.death(150, {press(95)});                                          // first press early
+    scene.death(260, {press(104), release(134), press(213)}, 2);            // second press late
+    // The first click far out of range answers, whatever came after it.
+    scene.death(400, {press(104), release(143), press(250), release(260), press(304)});
 
     const ClickPattern pattern = analyzeScene(scene).sections[0].patterns[0];
 
@@ -172,6 +245,165 @@ TEST_CASE("a death is put down to the first click outside the range seen in pass
     CHECK(pattern.clicks[1].deaths.late == 1);
     CHECK(pattern.clicks[2].deaths.total() == 2);
     CHECK(pattern.clicks[1].deathShare == doctest::Approx(0.25));
+}
+
+TEST_CASE("a click a little outside its range answers only when no click is further out for how much it varies") {
+    // The press survived from 100 to 108 and the release from 130 to 146.
+    ClickScene passes;
+    for (const double shift : {0.0, 2.0, 4.0, 6.0, 8.0}) {
+        passes.pass({press(100 + shift), release(130 + 2 * shift), press(300)});
+    }
+    const auto after = [&](double pressX, double releaseX) {
+        ClickScene scene = passes;
+        scene.death(200, {press(pressX), release(releaseX)});
+        return analyzeScene(scene).sections[0].patterns[0];
+    };
+
+    // One unit is more for the press than for the release, and two are not
+    // more for the release than one is for the press.
+    CHECK(after(109, 147).clicks[0].deaths.late == 1);
+    CHECK(after(109, 148.5).clicks[1].deaths.late == 1);
+    // Alone, a click a little out of range answers.
+    CHECK(after(99, 138).clicks[0].deaths.early == 1);
+}
+
+TEST_CASE("a click a little outside its range answers before one that never came") {
+    // After a press gone wrong the player stops clicking: the run ends past
+    // the release's range, and the press is what killed it.
+    ClickScene scene = threeTaps();
+    scene.death(180, {press(109)});
+    // With the press in range, nothing but the missing release explains it.
+    scene.death(180, {press(104)});
+
+    const ClickPattern pattern = analyzeScene(scene).sections[0].patterns[0];
+
+    CHECK(pattern.clicks[0].deaths.late == 1);
+    CHECK(pattern.clicks[1].deaths.missing == 1);
+}
+
+TEST_CASE("a click that never came answers before one that was next to in range") {
+    // Both runs end without the release. The press before it was late by a
+    // fifth of its spread, or by more than half of it.
+    ClickScene scene = threeTaps();
+    scene.death(180, {press(108.6)});
+    scene.death(180, {press(110)});
+
+    const ClickPattern pattern = analyzeScene(scene).sections[0].patterns[0];
+
+    CHECK(pattern.clicks[1].deaths.missing == 1);
+    CHECK(pattern.clicks[0].deaths.late == 1);
+}
+
+TEST_CASE("two patterns share clicks whichever of the two players came first in each") {
+    const ClickStat one = {.kind = {true, 1, 1}, .lowX = 100, .highX = 104};
+    const ClickStat other = {.kind = {true, 1, 2}, .lowX = 100, .highX = 104};
+    const ClickStat after = {.kind = {false, 1, 1}, .lowX = 130, .highX = 134};
+    const ClickStat apart = {.kind = {false, 1, 1}, .lowX = 160, .highX = 164};
+    const auto shared = [](std::vector<ClickStat> a, std::vector<ClickStat> b) {
+        ClickPattern first;
+        ClickPattern second;
+        first.clicks = std::move(a);
+        second.clicks = std::move(b);
+        return sharedClicks(first, second);
+    };
+
+    CHECK(shared({one, other, after}, {other, one, after}) == 3);
+    CHECK(shared({one, other, after}, {other, one, apart}) == 2);
+    CHECK(shared({one, other, after}, {one, after, other}) == 3);
+    // The first two clicks of one hold a release that the other lacks.
+    CHECK(shared({one, other}, {one, after, other}) == 1);
+}
+
+TEST_CASE("the click that kills is found among clicks that vary as much, at the first twenty passes") {
+    // Every click of a run varies by 3 units, as a normal distribution does.
+    // Only the one at place `hard` kills, when it is more than 3 units off,
+    // and the run dies `delay` clicks after it. With `twoWays`, every other
+    // run has one more tap halfway, before the hard click.
+    constexpr int kRuns = 30;
+    struct Found {
+        double share = 0;       // of the deaths, put down to the hard click
+        int first = 0;          // runs in which it is first in the list
+        int innocent = 0;       // runs in which another click is a killer click
+    };
+    const auto find = [](int inputs, int hard, int delay, bool twoWays = false) {
+        std::mt19937 random(static_cast<unsigned>(inputs * 100 + hard * 10 + delay));
+        // A normal distribution by hand: the library's own differs from one
+        // standard library to the next.
+        const auto vary = [&] {
+            const auto uniform = [&] { return (random() + 0.5) / 4294967296.0; };
+            const double size = std::sqrt(-2 * std::log(uniform()));
+            return 3 * size * std::cos(2 * std::numbers::pi * uniform());
+        };
+        Found found;
+        for (int run = 0; run < kRuns; ++run) {
+            ClickScene scene;
+            for (int passes = 0; passes < (twoWays ? 40 : 20);) {
+                std::vector<Click> clicks;
+                const bool tapped = twoWays && random() % 2 == 0;
+                int last = inputs - 1;
+                bool dead = false;
+                for (int i = 0; i <= last; ++i) {
+                    const double off = vary();
+                    const double at = 20 + (twoWays ? 60 : 15) * i;
+                    if (tapped && i == inputs / 2) {
+                        clicks.push_back(press(at - 40 + vary()));
+                        clicks.push_back(release(at - 20 + vary()));
+                    }
+                    const double x = at + off;
+                    clicks.push_back(i % 2 == 0 ? press(x) : release(x));
+                    if (i == hard && std::abs(off) > 3) {
+                        dead = true;
+                        last = std::min(last, i + delay);
+                    }
+                }
+                if (dead) {
+                    const double x = clicks.back().x + 4;
+                    scene.death(x, std::move(clicks));
+                } else {
+                    scene.pass(std::move(clicks));
+                    ++passes;
+                }
+            }
+            const ClickAnalysis analysis = analyzeScene(scene, Config{});
+            const SectionClicks& section = analysis.sections[0];
+            int blamed = 0;
+            bool innocent = false;
+            for (const ClickPattern& pattern : section.patterns) {
+                const std::size_t killing = static_cast<std::size_t>(hard) + pattern.clicks.size()
+                    - static_cast<std::size_t>(inputs);
+                blamed += pattern.clicks[killing].deaths.total();
+                for (std::size_t i = 0; i < pattern.clicks.size(); ++i) {
+                    innocent = innocent || (i != killing && pattern.clicks[i].killer);
+                }
+                const bool first = &analysis.at(analysis.ranked.front()) == &pattern.clicks[killing];
+                found.first += first ? 1 : 0;
+            }
+            found.share += static_cast<double>(blamed) / section.deaths / kRuns;
+            found.innocent += innocent ? 1 : 0;
+        }
+        return found;
+    };
+
+    // Blaming the first click outside its range gives the hard click a third
+    // to a half of these deaths.
+    for (const std::pair<int, int> killer : {std::pair{11, 0}, std::pair{6, 0}, std::pair{6, 1}, std::pair{6, 4}}) {
+        CAPTURE(killer.first);
+        CAPTURE(killer.second);
+        const Found found = find(12, killer.first, killer.second);
+        CHECK(found.share > 0.7);
+        CHECK(found.first >= 27);
+        CHECK(found.innocent <= 6);
+    }
+    const Found longer = find(30, 15, 0);
+    CHECK(longer.share > 0.55);
+    CHECK(longer.first >= 25);
+
+    // A run that is a little out before the two ways part is still on the
+    // way it took: the click where they part is not to blame.
+    const Found either = find(12, 10, 0, true);
+    CHECK(either.share > 0.7);
+    CHECK(either.first >= 27);
+    CHECK(either.innocent <= 4);
 }
 
 TEST_CASE("a death with every input in range is put down to the last input before it") {
@@ -248,6 +480,11 @@ TEST_CASE("a late input nearer the next click of its kind means the click betwee
     CHECK(late.deaths.missing == 0);
     CHECK(missing.deaths.missing == 1);
     CHECK(missing.deaths.late == 0);
+
+    // Nearer the release that comes next, and not another press: still late.
+    ClickScene nearRelease = threeTaps();
+    nearRelease.death(350, {press(104), release(134), press(225)});
+    CHECK(analyzeScene(nearRelease).sections[0].patterns[0].clicks[2].deaths.late == 1);
 }
 
 TEST_CASE("an input of another kind than the click that was due is extra, or shows that click as missing") {
@@ -268,6 +505,11 @@ TEST_CASE("an input of another kind than the click that was due is extra, or sho
 
     CHECK(extra.deaths.extra == 1);
     CHECK(missing.deaths.missing == 1);
+
+    // The next click's kind where the due click belongs is one too many.
+    ClickScene there = passes();
+    there.death(180, {pressOf(1, 1, 103), release(152)});
+    CHECK(analyzeScene(there).sections[0].patterns[0].clicks[1].deaths.extra == 1);
 }
 
 TEST_CASE("an input after the pattern's last click is extra on that click") {
@@ -321,6 +563,64 @@ TEST_CASE("a killer click took enough of the section's deaths, by share and by c
     CHECK_FALSE(analyzeScene(scene, config).sections[0].patterns[0].clicks[2].killer);
 }
 
+TEST_CASE("exactly the share and the count of the settings make a killer click") {
+    ClickScene scene;
+    scene.pass({press(100), release(130)}, 20);
+    scene.death(150, {press(100), release(140)}, 17);
+    scene.death(150, {press(90)}, 2);
+    CHECK_FALSE(analyzeScene(scene, Config{}).sections[0].patterns[0].clicks[0].killer);
+
+    scene.death(150, {press(90)});
+    CHECK(analyzeScene(scene, Config{}).sections[0].patterns[0].clicks[0].killer);
+}
+
+TEST_CASE("a click's death share is of the section's deaths, whichever pattern they were on") {
+    ClickScene scene;
+    scene.pass({press(100)}, 4);
+    scene.pass({pressOf(1, 2, 100)}, 4);
+    scene.death(150, {press(90)});
+    scene.death(150, {pressOf(1, 2, 90)}, 9);
+
+    const SectionClicks section = analyzeScene(scene).sections[0];
+
+    REQUIRE(section.patterns.size() == 2);
+    CHECK(section.patterns[0].clicks[0].deathShare == doctest::Approx(0.1));
+    CHECK(section.patterns[1].clicks[0].deathShare == doctest::Approx(0.9));
+}
+
+TEST_CASE("killer clicks and the list follow the section's latest deaths, and ranges the whole log") {
+    // The player used to die at the first press, and dies at the second one
+    // since then.
+    ClickScene scene = threeTaps();
+    scene.death(110, {press(90)}, 200);
+    Config config = smallConfig();
+    config.killerWindow = 20;
+    scene.death(260, {press(104), release(134), press(215)}, 3);
+    const ClickAnalysis early = analyzeScene(scene, config);
+    scene.death(260, {press(104), release(134), press(215)}, 17);
+    const ClickAnalysis later = analyzeScene(scene, config);
+
+    const std::vector<ClickStat>& first = early.sections[0].patterns[0].clicks;
+    CHECK(first[2].killer);
+    CHECK(first[2].deathShare == doctest::Approx(0.15));
+    CHECK(first[0].killer);
+    CHECK(first[0].latestDeaths.early == 17);
+    REQUIRE(early.ranked.size() == 2);
+    CHECK(early.ranked[0].click == 0);
+
+    const std::vector<ClickStat>& then = later.sections[0].patterns[0].clicks;
+    CHECK(then[2].deathShare == 1);
+    CHECK_FALSE(then[0].killer);
+    CHECK(then[0].deaths.early == 200);
+    CHECK(then[0].samples == 225);
+    REQUIRE(later.ranked.size() == 1);
+    CHECK(later.ranked[0].click == 2);
+
+    // A player who asks for more deaths than that has them counted.
+    config.killerMinDeaths = 21;
+    CHECK(analyzeScene(scene, config).sections[0].patterns[0].clicks[0].latestDeaths.early == 1);
+}
+
 TEST_CASE("two clicks are a chain when deaths keep both in range with a gap no pass has") {
     // In both scenes each click survived anywhere in a range 10 wide. In the
     // first the release always follows the press by 30; in the second the
@@ -363,10 +663,17 @@ TEST_CASE("a chain needs enough deaths, and most in-range deaths at its second c
     config.chainMinDeaths = 2;
     CHECK(analyzeScene(scene, config).sections[0].patterns[0].links[0].dependent);
 
-    // Deaths after the release with a gap passes have too: once they
-    // outnumber the others two to one, the gap is not what kills.
-    scene.death(160, {press(104), release(134)}, 5);
+    // Deaths after the release with a gap passes have too: once they are
+    // more than half, the gap is not what kills.
+    ClickScene half = scene;
+    half.death(160, {press(104), release(134)}, 2);
+    CHECK(analyzeScene(half, config).sections[0].patterns[0].links[0].dependent);
+    scene.death(160, {press(104), release(134)}, 3);
     CHECK_FALSE(analyzeScene(scene, config).sections[0].patterns[0].links[0].dependent);
+
+    // A release at the wrong time says nothing about the gap before it.
+    half.death(200, {press(104), release(150)}, 7);
+    CHECK(analyzeScene(half, config).sections[0].patterns[0].links[0].inRangeDeaths == 4);
 }
 
 TEST_CASE("dependent links that share a click are one chain") {
@@ -414,6 +721,47 @@ TEST_CASE("a click belongs to the section its percent lies in") {
     CHECK(analysis.sections[1].patterns[0].clicks[0].centerX == 600);
 }
 
+TEST_CASE("a click exactly on an anchor belongs to the section it starts, and one at 100% to the last") {
+    ClickScene scene;
+    for (int i = 0; i < 4; ++i) scene.add(50, 100, Outcome::Completed, {press(600)});
+    scene.pass({press(100), press(500), press(1000)}, 4);
+    // Entering running, the click on the anchor is the section's too.
+    for (int i = 0; i < 4; ++i) scene.add(20 + i, 100, Outcome::Completed, {press(400), press(500), press(1000)});
+
+    const ClickAnalysis analysis = analyzeScene(scene);
+
+    REQUIRE(analysis.sections.size() == 2);
+    CHECK(analysis.sections[0].patterns[0].clicks.size() == 1);
+    CHECK(analysis.sections[1].patterns[0].passes == 8);
+    CHECK(analysis.sections[1].patterns[0].clicks.size() == 2);
+}
+
+TEST_CASE("a run that dies in the next section before a click is due there is no pass of the click before it") {
+    // Anchors at the start and 50%. The press just before the second one
+    // survives at 480, and the next click is at 600.
+    const auto scene = [](double deathX) {
+        ClickScene result;
+        for (int i = 0; i < 4; ++i) result.add(50, 100, Outcome::Completed, {press(600)});
+        result.pass({press(480), press(600)}, 5);
+        result.death(deathX, {press(470)}, 3);
+        return result;
+    };
+
+    // Dead at 510: what the run did before the anchor killed it.
+    const ClickAnalysis before = analyzeScene(scene(510));
+    REQUIRE(before.sections.size() == 2);
+    CHECK(before.sections[1].unattributed == 3);
+    CHECK(before.sections[0].passes == 5);
+    CHECK(before.sections[0].patterns[0].clicks[0].lowX == 480);
+
+    // Dead at 610: the next section's click never came, and the one before
+    // the anchor did its work.
+    const ClickAnalysis after = analyzeScene(scene(610));
+    CHECK(after.sections[1].patterns[0].clicks[0].deaths.missing == 3);
+    CHECK(after.sections[0].passes == 8);
+    CHECK(after.sections[0].patterns[0].clicks[0].lowX == 470);
+}
+
 TEST_CASE("an attempt that started on an anchor keeps the inputs it made just before the anchor's percent") {
     ClickScene scene;
     for (int i = 0; i < 3; ++i) scene.add(50, 100, Outcome::Completed, {press(600)});
@@ -445,6 +793,12 @@ TEST_CASE("only the player's own counted runs with a whole click track make clic
     scene.log.attempts.back().id.clear();
 
     CHECK(analyzeScene(scene).sections[0].passes == counted);
+
+    // Of two tracks of one attempt the newest is the one that counts.
+    ClickScene twice = onePress();
+    twice.clicks.tracks.push_back({"a1", {press(120)}, false});
+    CHECK(analyzeScene(twice).sections[0].patterns[0].clicks[0].lowX == 102);
+    CHECK(analyzeScene(twice).sections[0].patterns[0].clicks[0].highX == 120);
 
     Config counting = smallConfig();
     counting.countFlagged = true;
@@ -520,6 +874,11 @@ TEST_CASE("a section where x runs backward in half of its passes or more has no 
     CHECK(backward.state == ClickState::Backward);
     CHECK(backward.patterns.empty());
     CHECK(analyzeScene(fewer).sections[0].state == ClickState::Ready);
+
+    // x that falls by no more than rounding does not run backward.
+    ClickScene rounded;
+    rounded.pass({press(100), release(99.8)}, 4);
+    CHECK(analyzeScene(rounded).sections[0].state == ClickState::Ready);
 }
 
 TEST_CASE("a death that follows two patterns equally far goes to the one it does not leave, then to the most used") {
@@ -585,6 +944,25 @@ TEST_CASE("a death that two patterns explain equally well tells neither from the
     CHECK(outcomesOf(own.patterns[0], 1) == "PPPP");
 }
 
+TEST_CASE("a death without the next click is on the pattern whose click was due last before it") {
+    // The more used pattern presses at 100, the other one at 300. Nothing
+    // was pressed in runs that died where the later press was due.
+    ClickScene scene;
+    scene.pass({press(100), release(130)}, 5);
+    scene.pass({press(300)}, 3);
+    scene.death(305, {}, 2);
+    // Dead before the later press was due: no click answers for that one.
+    scene.death(200, {});
+
+    const SectionClicks section = analyzeScene(scene).sections[0];
+
+    REQUIRE(section.patterns.size() == 2);
+    CHECK(section.patterns[0].deaths == 0);
+    CHECK(section.patterns[1].clicks[0].deaths.missing == 2);
+    CHECK(section.unattributed == 1);
+    CHECK(outcomesOf(section.patterns[1], 0) == "PPPDDD");
+}
+
 TEST_CASE("a mistimed click past the shared part is a death of the pattern whose click it was nearer") {
     // The less used pattern presses at 200, the more used one at 300.
     ClickScene scene;
@@ -638,6 +1016,12 @@ TEST_CASE("a death among the clicks two patterns share is shared, and one past t
     REQUIRE(own.patterns.size() == 2);
     CHECK(own.patterns[1].sharedDeaths == 0);
     CHECK(outcomesOf(own.patterns[1], 0) == "PPPD");
+
+    // Nor is it shared when a shared click was a little out of the range of
+    // the pattern that the run was then on.
+    ClickScene out = scene();
+    out.death(320, {press(102), release(135), press(300)});
+    CHECK(outcomesOf(analyzeScene(out).sections[0].patterns[1], 0) == "PPPD");
 }
 
 TEST_CASE("a click mistimed among the shared clicks is the most used pattern's, however near the other's range") {
@@ -881,6 +1265,12 @@ TEST_CASE("an input's place is the one click statistics count it at") {
     CHECK_FALSE(inside[0].has_value());
     CHECK_FALSE(inside[1].has_value());
     CHECK(inside[2] == ClickPlace{70, 0, 800});
+
+    // Two players' inputs are counted apart.
+    const auto both = placesOf(analysis, 70, std::vector{pressOf(1, 2, 790), press(800), releaseOf(1, 2, 810)});
+    CHECK(both[0] == ClickPlace{70, 0, 790});
+    CHECK(both[1] == ClickPlace{70, 0, 800});
+    CHECK(both[2] == ClickPlace{70, 1, 790});
 
     CHECK(placesOf(ClickAnalysis{}, 0, inputs) == std::vector<std::optional<ClickPlace>>(6));
 }

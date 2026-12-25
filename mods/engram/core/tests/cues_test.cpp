@@ -2,6 +2,7 @@
 
 #include "engram/analysis.hpp"
 #include "engram/patterns.hpp"
+#include "engram/speed.hpp"
 
 #include "support.hpp"
 
@@ -13,6 +14,7 @@
 #include <fstream>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace engram;
@@ -216,27 +218,65 @@ TEST_CASE("an attempt has the cues of the sections whose share it falls in, in l
 }
 
 TEST_CASE("a tick is handed over once the player is the horizon away") {
-    // 300 units a second: 60 units is 0.2 s away, 15 units 0.05 s.
-    CHECK_FALSE(tickDelay(60, 300, 0).has_value());
-    CHECK(tickDelay(15, 300, 0).value() == doctest::Approx(0.05));
+    // 300 units a second: 15 units is 0.05 s away, 9 units 0.03 s.
+    CHECK_FALSE(tickDelay(15, 300, 0).has_value());
+    CHECK(tickDelay(9, 300, 0).value() == doctest::Approx(0.03));
     CHECK(tickDelay(0, 300, 0).value() == doctest::Approx(0));
 
     // Behind the player, or at a speed that is not known, there is no tick.
     CHECK_FALSE(tickDelay(-1, 300, 0).has_value());
     CHECK_FALSE(tickDelay(0, 0, 0).has_value());
-    CHECK_FALSE(tickDelay(15, -300, 0).has_value());
+    CHECK_FALSE(tickDelay(9, -300, 0).has_value());
 }
 
 TEST_CASE("a tick offset moves the tick without losing it") {
     // Later: handed over at the same moment, with the offset added. An
     // offset longer than the horizon still plays.
-    CHECK(tickDelay(15, 300, 0.2).value() == doctest::Approx(0.25));
-    CHECK_FALSE(tickDelay(60, 300, 0.2).has_value());
+    CHECK(tickDelay(9, 300, 0.2).value() == doctest::Approx(0.23));
+    CHECK_FALSE(tickDelay(15, 300, 0.2).has_value());
 
     // Earlier: handed over that much sooner, and never with a delay below 0.
-    CHECK(tickDelay(60, 300, -0.15).value() == doctest::Approx(0.05));
-    CHECK_FALSE(tickDelay(90, 300, -0.15).has_value());
+    CHECK(tickDelay(54, 300, -0.15).value() == doctest::Approx(0.03));
+    CHECK_FALSE(tickDelay(60, 300, -0.15).has_value());
     CHECK(tickDelay(15, 300, -0.15).value() == doctest::Approx(0));
+}
+
+TEST_CASE("a tick is on time at any frame rate, and near a speed portal nearly so") {
+    // A run frame by frame, over a portal at x 1000 and to a cue `past` units
+    // behind it: how many milliseconds after the player the tick comes.
+    const auto lateness = [](double before, double after, double fps, double past) {
+        constexpr double kStart = 700;
+        constexpr double kPortal = 1000;
+        const double atPortal = (kPortal - kStart) / before;
+        const double atCue = atPortal + past / after;
+        TravelSpeed travel;
+        for (int frame = 0;; ++frame) {
+            const double now = frame / fps;
+            const double x = now < atPortal ? kStart + before * now : kPortal + after * (now - atPortal);
+            travel.sample(1 / fps, x);
+            const auto delay = tickDelay(kPortal + past - x, travel.unitsPerSecond(), 0);
+            if (delay) return (now + *delay - atCue) * 1000;
+            REQUIRE(now < atCue);
+        }
+    };
+
+    // The x speeds of the game's portals.
+    const std::vector<double> speeds = {251.16, 311.58, 387.42, 468, 576};
+    for (const double fps : {60.0, 144.0, 240.0, 360.0}) {
+        CAPTURE(fps);
+        for (std::size_t i = 0; i < speeds.size(); ++i) {
+            CHECK(std::abs(lateness(speeds[i], speeds[i], fps, 30)) < 0.01);
+            if (i == 0) continue;
+            // At most a fourth of the 40 ms that a tick is handed over ahead:
+            // two speeds in a row differ by no more.
+            for (double past = 1; past < 100; ++past) {
+                CHECK(std::abs(lateness(speeds[i - 1], speeds[i], fps, past)) < 10.5);
+                CHECK(std::abs(lateness(speeds[i], speeds[i - 1], fps, past)) < 10.5);
+            }
+            CHECK(std::abs(lateness(speeds[i - 1], speeds[i], fps, 60)) < 0.01);
+            CHECK(std::abs(lateness(speeds[i], speeds[i - 1], fps, 60)) < 0.01);
+        }
+    }
 }
 
 TEST_CASE("lab timings survive a save and a reload") {
@@ -333,6 +373,24 @@ TEST_CASE("a lab timing is for the click at its place, also outside the click's 
     // The places of a run that began with another click are other clicks.
     CHECK(found(128, 140));
     CHECK_FALSE(found(128, 141));
+}
+
+TEST_CASE("a lab timing's place counts its own player's clicks") {
+    // Both players tap together. The lab replayed a run in which the second
+    // player came first, and the pattern has the first player first.
+    std::vector<ClickStat> clicks = {
+        stat(true, 100, 108, false), stat(true, 100, 108, false), stat(false, 130, 138, false),
+    };
+    clicks[1].kind.player = 2;
+    LabTiming second = timing(true, 104, 105, 1);
+    second.kind.player = 2;
+    second.place = ClickPlace{kStart, 0, 104};
+    LabTiming letGo = timing(false, 134, 135, 2);
+    letGo.place = ClickPlace{kStart, 1, 104};
+
+    CHECK(timingFor(clicks, 1, std::span(&second, 1)) != nullptr);
+    CHECK(timingFor(clicks, 0, std::span(&second, 1)) == nullptr);
+    CHECK(timingFor(clicks, 2, std::span(&letGo, 1)) != nullptr);
 }
 
 TEST_CASE("a lab timing without a place is for the click nearest to it that its window meets") {
@@ -450,7 +508,7 @@ TEST_CASE("cue tags survive a save and a reload beside the timings") {
     {
         LabNotes store = LabNotes::load(path);
         REQUIRE(store.add(timing(true, 105, 101, 1), kTolerance));
-        const std::vector<ClickStat> clicks = {tagged({true, 1, 1}, 100, 110), tagged({false, 2, 2}, 295, 305)};
+        const std::vector<ClickStat> clicks = {tagged({true, 1, 1}, 100, 110), tagged({false, 2, 1}, 295, 305)};
         REQUIRE(store.tag(0, kTolerance, clicks, 0, CueSense::Visual));
         REQUIRE(store.tag(62.5, kTolerance, clicks, 1, CueSense::None));
         REQUIRE(store.save());
@@ -466,7 +524,7 @@ TEST_CASE("cue tags survive a save and a reload beside the timings") {
     CHECK(store.cueTags()[0].lowX == 100);
     CHECK(store.cueTags()[0].highX == 110);
     CHECK(store.cueTags()[0].sense == CueSense::Visual);
-    CHECK(store.cueTags()[1].kind == ClickKind{false, 2, 2});
+    CHECK(store.cueTags()[1].kind == ClickKind{false, 2, 1});
     CHECK(store.cueTags()[1].anchorPct == 62.5);
     CHECK(store.cueTags()[1].place == 1);
     CHECK(store.cueTags()[1].firstLowX == 100);
@@ -832,8 +890,8 @@ TEST_CASE("patterns that have a click in common have its cue tag in common") {
     // A click at the same place of two patterns, with ranges that meet, is
     // one click where the patterns begin with the same click, and not where
     // they begin in different places.
-    const ClickStat second = tagged({true, 1, 2}, 302, 310);
-    const std::vector<ClickStat> begun = {tagged({true, 1, 1}, 20, 24), tagged({true, 1, 2}, 300, 306)};
+    const ClickStat second = tagged({true, 2, 1}, 302, 310);
+    const std::vector<ClickStat> begun = {tagged({true, 1, 1}, 20, 24), tagged({true, 2, 1}, 300, 306)};
     const std::vector<ClickStat> alike = {tagged({true, 1, 1}, 23, 30), second};
     const std::vector<ClickStat> elsewhere = {tagged({true, 1, 1}, 50, 54), second};
     REQUIRE(tag(store, begun, 1, CueSense::None));
@@ -845,6 +903,16 @@ TEST_CASE("patterns that have a click in common have its cue tag in common") {
     CHECK(cueSenseOf(begun, 1, store.cueTags()) == CueSense::None);
     REQUIRE(tag(store, elsewhere, 1, CueSense::Unset));
     CHECK(cueSenseOf(begun, 1, store.cueTags()) == CueSense::None);
+}
+
+TEST_CASE("a cue tag is for a player's click whichever player came first in the pattern") {
+    LabNotes store = LabNotes::load(scratchFile("players"));
+    const ClickStat one = tagged({true, 1, 1}, 100, 104);
+    const ClickStat other = tagged({true, 1, 2}, 101, 105);
+    REQUIRE(tag(store, std::vector{one, other}, 0, CueSense::Audio));
+
+    CHECK(cueSenseOf(std::vector{other, one}, 1, store.cueTags()) == CueSense::Audio);
+    CHECK(cueSenseOf(std::vector{other, one}, 0, store.cueTags()) == CueSense::Unset);
 }
 
 TEST_CASE("of two cue tags that are for a click, the one set last is its tag") {

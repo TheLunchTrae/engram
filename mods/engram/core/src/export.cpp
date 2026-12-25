@@ -66,6 +66,7 @@ Json thresholds(const Config& config) {
         {"click_pattern_min_passes", config.clickPatternMinPasses},
         {"killer_share", config.killerShare},
         {"killer_min_deaths", config.killerMinDeaths},
+        {"killer_window", config.killerWindow},
         {"chain_min_deaths", config.chainMinDeaths},
         {"cue_fade_from", config.cueFadeFrom},
         {"cue_fade_to", config.cueFadeTo},
@@ -78,6 +79,17 @@ Json kindFields(const ClickKind& kind) {
 
 Json orNull(const std::optional<double>& value) {
     return value ? Json(*value) : Json(nullptr);
+}
+
+Json deathTally(const DeathTally& deaths) {
+    return Json{
+        {"total", deaths.total()},
+        {"early", deaths.early},
+        {"late", deaths.late},
+        {"missing", deaths.missing},
+        {"extra", deaths.extra},
+        {"in_range", deaths.inRange},
+    };
 }
 
 Json clickStat(const ClickStat& stat, std::size_t index) {
@@ -97,14 +109,8 @@ Json clickStat(const ClickStat& stat, std::size_t index) {
     json["spread_ms"] = orNull(toMs(stat.spreadX, stat.speed));
     json["bias_ms"] = orNull(toMs(stat.biasX(), stat.speed));
     json["samples"] = stat.samples;
-    json["deaths"] = Json{
-        {"total", stat.deaths.total()},
-        {"early", stat.deaths.early},
-        {"late", stat.deaths.late},
-        {"missing", stat.deaths.missing},
-        {"extra", stat.deaths.extra},
-        {"in_range", stat.deaths.inRange},
-    };
+    json["deaths"] = deathTally(stat.deaths);
+    json["latest_deaths"] = deathTally(stat.latestDeaths);
     json["death_share"] = stat.deathShare;
     json["killer"] = stat.killer;
     return json;
@@ -246,7 +252,7 @@ std::string build(
                 {"section", ref.section},
                 {"pattern", ref.pattern},
                 {"click", ref.click},
-                {"deaths", clicks.at(ref).deaths.total()},
+                {"deaths", clicks.at(ref).latestDeaths.total()},
                 {"killer", clicks.at(ref).killer},
             });
         }

@@ -73,14 +73,17 @@ void TravelSpeed::sample(double realDelta, double x) {
 }
 
 double TravelSpeed::unitsPerSecond() const {
-    // The time between the oldest frame held and the newest is the sum of
-    // every delta but the oldest frame's own.
     constexpr double kMinSpan = 0.02;
+    constexpr double kSpan = 0.05 - 1e-9;
     if (m_count < 2) return 0;
-    const std::size_t oldest = (m_next + kWindow - m_count) % kWindow;
     const std::size_t newest = (m_next + kWindow - 1) % kWindow;
+    // Back from the newest frame, a frame's delta at a time.
+    std::size_t oldest = newest;
     double span = 0;
-    for (std::size_t i = 1; i < m_count; ++i) span += m_frames[(oldest + i) % kWindow].real;
+    for (std::size_t held = 1; held < m_count && span < kSpan; ++held) {
+        span += m_frames[oldest].real;
+        oldest = (oldest + kWindow - 1) % kWindow;
+    }
     if (span < kMinSpan) return 0;
     const double speed = (m_frames[newest].x - m_frames[oldest].x) / span;
     return speed > 0 ? speed : 0;

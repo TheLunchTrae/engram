@@ -58,8 +58,8 @@ bool isTimingOf(const LabTiming& timing, std::span<const ClickStat> clicks, std:
     const ClickStat& due = clicks[click];
     if (timing.kind != due.kind || !withinReach(timing.baselineX, due)) return false;
     if (timing.place) {
-        return static_cast<std::size_t>(timing.place->place) == click
-            && withinReach(timing.place->firstX, clicks.front());
+        const ClickOrder order = orderOf(clicks, click);
+        return timing.place->place == order.place && withinReach(timing.place->firstX, clicks[order.first]);
     }
     // Every x of the window passes. One unit covers rounding.
     if (timing.lowX > due.highX + 1 || timing.highX < due.lowX - 1) return false;
@@ -79,13 +79,14 @@ bool sameClick(const LabTiming& a, const LabTiming& b, double tolerancePct) {
 
 // Whether the tag, one of its section's, is for click number `click` of a
 // pattern's `clicks`: at the tag's place, of its kind, with a surviving
-// range that meets the tag's, in a pattern whose first click is where the
-// tag's pattern began. Those are the terms on which two patterns have a
+// range that meets the tag's, in a pattern where the player's first click is
+// where it was in the tag's. Those are the terms on which two patterns have a
 // click in common.
 bool isTagOf(const CueTag& tag, std::span<const ClickStat> clicks, std::size_t click) {
     const ClickStat& tagged = clicks[click];
-    const ClickStat& first = clicks.front();
-    return static_cast<std::size_t>(tag.place) == click && tag.kind == tagged.kind && tag.lowX <= tagged.highX
+    const ClickOrder order = orderOf(clicks, click);
+    const ClickStat& first = clicks[order.first];
+    return tag.place == order.place && tag.kind == tagged.kind && tag.lowX <= tagged.highX
         && tag.highX >= tagged.lowX && tag.firstLowX <= first.highX && tag.firstHighX >= first.lowX;
 }
 
@@ -279,9 +280,10 @@ bool LabNotes::tag(
     if (click >= clicks.size() || click > static_cast<std::size_t>(kMaxPlace)) return false;
     if (!std::isfinite(tolerancePct) || tolerancePct < 0) return false;
     const ClickStat& tagged = clicks[click];
-    const ClickStat& first = clicks.front();
+    const ClickOrder order = orderOf(clicks, click);
+    const ClickStat& first = clicks[order.first];
     const CueTag tag{
-        tagged.kind, anchorPct, static_cast<int>(click), tagged.lowX, tagged.highX, first.lowX, first.highX, sense,
+        tagged.kind, anchorPct, order.place, tagged.lowX, tagged.highX, first.lowX, first.highX, sense,
     };
     const bool known = sense == CueSense::Unset || cueSenseFromString(nameOf(sense)) == sense;
     if (!usable(tag) || !known) return false;
@@ -384,9 +386,10 @@ bool cueShown(int attempt, double share) {
 }
 
 // How far ahead of its moment a tick is handed to the mixer. Longer than a
-// frame at any frame rate worth playing at, and short enough that the speed
-// measured now still holds.
-constexpr double kTickHorizon = 0.1;
+// frame at any frame rate worth playing at. A speed portal on the way there
+// moves the tick by the part of this time that is left behind it, so it is
+// no longer than it has to be.
+constexpr double kTickHorizon = 0.04;
 
 } // namespace
 

@@ -545,13 +545,13 @@ void EngramPopup::buildClickList(const Guidance& guidance) {
         );
         cell(formatPct(click.pct), kColumnAt, true, white);
         cell(
-            fmt::format("{} ({:.0f}%)", click.deaths.total(), click.deathShare * 100.0), kColumnDeaths, true, white
+            fmt::format("{} ({:.0f}%)", click.latestDeaths.total(), click.deathShare * 100.0), kColumnDeaths, true, white
         );
         cell(formatOffset(click.biasX(), click.speed), kColumnTypical, true, white, 62.f);
         cell(formatSpan(click.spreadX, click.speed), kColumnSpread, true, white, 50.f);
 
         // The second line: what the deaths were, and what else is known.
-        std::string detail = deathBreakdown(click.deaths);
+        std::string detail = deathBreakdown(click.latestDeaths);
         detail += "    survived within " + formatSpan(click.highX - click.lowX, click.speed);
         if (click.killer) detail += "    killer click";
         for (const ClickChain& chain : pattern.chains) {

@@ -37,9 +37,10 @@ private:
     bool m_detected = false;
 };
 
-// How fast the player's x advances in real time, over the last few frames.
-// Click statistics use it to turn a distance in x into milliseconds. It runs
-// every frame, so it never allocates.
+// How fast the player's x advances in real time, over the last twentieth of
+// a second: long enough to even out frames, and short enough to follow a
+// speed portal at any frame rate. Click statistics use it to turn a distance
+// in x into milliseconds. It runs every frame, so it never allocates.
 class TravelSpeed {
 public:
     // Start of an attempt, or a stall: earlier frames say nothing about the
@@ -58,7 +59,7 @@ private:
         double x = 0;
     };
 
-    static constexpr std::size_t kWindow = 12;
+    static constexpr std::size_t kWindow = 32;
 
     std::array<Frame, kWindow> m_frames{};
     std::size_t m_next = 0;

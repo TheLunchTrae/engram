@@ -126,7 +126,11 @@ For each case, play on a tracked level and read the last lines of `levels/<level
 - The panel has a **Clicks** button beside the title on the level page, and in the pause menu in practice mode and from a start position. It switches the list to clicks and back with **Sections**.
 - With no section at 20 passes with logged clicks, the list says that statistics show once a section has enough passes.
 - After 20 passes of one section with logged clicks and some deaths in it, the list shows a row for each click a death is put down to, most deaths first: section, the click's number and kind, percent, deaths with their share, typical timing as early or late, and spread. The second line names what the deaths were.
-- A click that takes 15% of the section's deaths or more, with at least three deaths, is marked as a killer click and its row is tinted.
+- A click that takes 15% of the section's latest 50 deaths or more, with at least three of them, is marked as a killer click and its row is tinted.
+- **The click that kills**: pass a section of ten clicks or more 20 times, and die there about ten times at one jump that you know to be the hard one. Its row is first in the list. Note how many killer clicks it has beside that one.
+- **A press that comes too late**: run into the obstacle of a jump without pressing, a few times. The jump's row says **missing or too late** for them.
+- **A mastered click**: once 50 deaths of the section have followed the last one at a click, the click has no row.
+- **Two players**: in two-player mode, pass a section at least 20 times in which both players tap together. The section has click statistics, and the list has one row for each player's click and no second pattern for the order the two came in.
 - The rows fit the list at every row count, the list scrolls, and long second lines shrink instead of leaving the panel.
 - **Passes before click statistics show**, **Killer click: share of deaths** and **Killer click: deaths** change the list the next time the panel opens.
 - The level export has `click_sections`, `ranked_clicks`, `cues`, `lab_timings` and `click_tracks`, and each click in `click_tracks` has `song_ms`. A pattern in `click_sections` has `shared_deaths`, and each of its links has `spread_gap` and `gap_samples`. Once a click is tagged in the lab, the export has `cue_tags`.
@@ -136,6 +140,7 @@ For each case, play on a tracked level and read the last lines of `levels/<level
 
 - In practice mode on a tracked level with a killer click, a thin vertical line stands in the level at the click: white for a press, orange for a release. It scrolls with the level, crosses the whole screen at any camera zoom, and is above the level's objects.
 - A tick sounds as the player reaches the line. With the game at 60 FPS and at a high frame rate the tick is equally on time. **Tick offset** moves it earlier and later, and **Tick volume** changes its loudness. At the offset's two ends, -200 and 200, every cue still ticks.
+- **A speed portal before a cue**: with a cue 1 to 3 blocks behind a speed portal, the tick sounds as the player reaches the line, at 60 FPS and at a high frame rate, and on macOS too. Note where it is off by ear.
 - A death just before a line leaves its tick out: no tick sounds between a death and the respawn.
 - With **Tick offset** at 200, a restart by hand just before a line leaves its tick out too, and so does a death there with a mod that respawns at once. The next attempt's ticks sound on time.
 - With **Show a marker line at killer clicks** off there is no line, and with **Play a tick at killer clicks** off there is no tick.
