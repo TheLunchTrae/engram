@@ -463,14 +463,18 @@ TEST_CASE("a cue tag is for the clicks of the section that starts at its anchor,
         tagged({true, 1, 1}, 150, 220),
     };
     const std::span<const ClickStat> onePressOn = std::span(ship).subspan(2);
+    REQUIRE(store.tag(40, kTolerance, ship, 0, CueSense::None));
     REQUIRE(store.tag(40, kTolerance, ship, 2, CueSense::Audio));
 
-    // The third press is at the tag's place there, and its range meets the
-    // tag's. Only the anchor tells the two sections apart.
+    // The third press is at the second one's place there, and its range
+    // meets the tag's. Only the anchor tells the two sections apart.
     for (std::size_t click = 0; click < onePressOn.size(); ++click) {
         CHECK(senseIn(41, onePressOn, click, store) == CueSense::Unset);
     }
     CHECK(senseIn(40, onePressOn, 2, store) == CueSense::Audio);
+    // What is left of the first section ends before that anchor, and its
+    // click is where it was.
+    CHECK(senseIn(40, std::span(ship).first(2), 0, store) == CueSense::None);
 
     // A click of that section is tagged by itself, and untagged.
     REQUIRE(store.tag(41, kTolerance, onePressOn, 2, CueSense::Visual));
@@ -481,7 +485,7 @@ TEST_CASE("a cue tag is for the clicks of the section that starts at its anchor,
 
     // With the section starting at its own anchor again, the tag is its
     // click's as it was.
-    CHECK(store.cueTags().size() == 1);
+    CHECK(store.cueTags().size() == 2);
     CHECK(senseIn(40, ship, 2, store) == CueSense::Audio);
     CHECK(senseIn(40, ship, 4, store) == CueSense::Unset);
 }
