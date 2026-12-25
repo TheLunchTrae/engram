@@ -200,6 +200,23 @@ TEST_CASE("a death from 0% that was saved a run after the mod's last attempt is 
     CHECK(savedAt(1766400060 + 3600).skippedOverlap == 0);
 }
 
+TEST_CASE("a run that began right after the mod's last attempt is not the mod's") {
+    // The attempts overlap and are out of order, as after a change of the
+    // system's clock.
+    LevelLog log;
+    log.attempts = {liveAttempt(1766400100, 10), liveAttempt(1766400000, 200)};
+    const auto beganAt = [&](std::int64_t seconds) {
+        const std::string began = std::to_string(seconds);
+        return importDeathTracker(
+            R"({"runs": {"entries": [{"endUnits": 63000000, "deaths": 1, "startUnits": 50000000,
+                "occurrences": [{"runStartTimestamp": )" + began + R"(, "runEndTimestamp": )" + began + "}]}]}}", 77, log
+        );
+    };
+
+    CHECK(beganAt(1766400150).skippedOverlap == 1);
+    CHECK(beganAt(1766400201).attempts.size() == 1);
+}
+
 TEST_CASE("the run that began in the second of a live attempt's start is that attempt") {
     // Death Tracker keeps whole seconds; the mod logged this run at 100.5 s.
     const char* file = R"({"runs": {"entries": [

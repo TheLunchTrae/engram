@@ -822,13 +822,16 @@ void EngramPopup::onImport() {
         FLAlertLayer::create("Import history", offer.problem, "OK")->show();
         return;
     }
-    const std::string body = offer.source == Source::DeathTracker
+    std::string body = offer.source == Source::DeathTracker
         ? "Import this level's history from <cy>Death Tracker</c>?\n"
           "Runs it stored with a time become attempts. The rest are kept as totals.\n"
           "This can be done <cr>once</c> per level."
         : "Import this level's death counts from <cy>Geometry Dash</c>?\n"
           "They have no times, so they are kept as totals.\n"
           "This can be done <cr>once</c> per level.";
+    if (offer.source == Source::GdNative && records && records->log.hasLiveAttempts()) {
+        body += "\nThe counts also include the attempts Engram has recorded.";
+    }
     createQuickPopup(
         "Import history", body, "Cancel", "Import",
         [self = Ref(this)](FLAlertLayer*, bool confirmed) {

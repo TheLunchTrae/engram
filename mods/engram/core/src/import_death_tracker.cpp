@@ -124,15 +124,9 @@ std::optional<double> number(std::string_view text) {
 class RecordedTimes {
 public:
     explicit RecordedTimes(const LevelLog& log) {
-        // Death Tracker stamps a death from 0% when it saves it: at the next
-        // pause, or when the level is completed or left. That can be most of
-        // a run after the last attempt the mod logged, when tracking was
-        // turned off in that pause.
-        constexpr std::int64_t kSavedWithinSeconds = 5 * 60;
         for (const auto& attempt : log.attempts) {
             if (attempt.imported()) continue;
-            const std::int64_t end = (attempt.timeMs + attempt.durationMs) / 1000 + kSavedWithinSeconds;
-            m_spans.push_back({attempt.timeMs / 1000, end});
+            m_spans.push_back({attempt.timeMs / 1000, (attempt.timeMs + attempt.durationMs) / 1000});
         }
         std::sort(m_spans.begin(), m_spans.end());
         // Joined where they meet, so that of the spans that begin before a
@@ -148,15 +142,23 @@ public:
         if (!m_spans.empty()) m_spans.resize(kept + 1);
     }
 
-    bool hold(std::int64_t unixSeconds) const {
+    bool holdStart(std::int64_t unixSeconds) const { return this->hold(unixSeconds, 0); }
+
+    // Death Tracker stamps a death from 0% when it saves it: at the next
+    // pause, or when the level is completed or left. That can be most of a
+    // run after the last attempt the mod logged, when tracking was turned
+    // off in that pause.
+    bool holdSave(std::int64_t unixSeconds) const { return this->hold(unixSeconds, 5 * 60); }
+
+private:
+    bool hold(std::int64_t unixSeconds, std::int64_t slackSeconds) const {
         const auto after = std::upper_bound(
             m_spans.begin(), m_spans.end(), unixSeconds,
             [](std::int64_t time, const Span& span) { return time < span.first; }
         );
-        return after != m_spans.begin() && unixSeconds <= std::prev(after)->second;
+        return after != m_spans.begin() && unixSeconds <= std::prev(after)->second + slackSeconds;
     }
 
-private:
     using Span = std::pair<std::int64_t, std::int64_t>;     // first and last second
     std::vector<Span> m_spans;
 };
@@ -214,8 +216,7 @@ struct Reader {
                 }
                 const auto began = timestamp(occurrence, "runStartTimestamp");
                 const auto ended = timestamp(occurrence, "runEndTimestamp");
-                const auto stamp = began ? began : ended;
-                if (stamp && recorded.hold(*stamp)) {
+                if (began ? recorded.holdStart(*began) : ended && recorded.holdSave(*ended)) {
                     ++result.skippedOverlap;
                     continue;
                 }

@@ -322,7 +322,8 @@ How Engram maps it:
 | --- | --- |
 | An occurrence with `runStartTimestamp` | An attempt with mode `unknown`: the file does not separate start positions from practice. |
 | An occurrence with `cheated: true` | Skipped and counted. |
-| An occurrence dated during one of Engram's own attempts, from the second it started, or up to five minutes after its end | Skipped and counted: Engram was recording. The five minutes are for a death from 0 that is saved most of a run later, when tracking is turned off in the pause that saves it. |
+| An occurrence that started during one of Engram's own attempts, from the second the attempt started | Skipped and counted: Engram was recording. |
+| An occurrence with no start time that was saved during one of Engram's own attempts, or up to five minutes after its end | Skipped and counted. A death from 0 can be saved most of a run later, when tracking is turned off in the pause that saves it. |
 | An occurrence that is not an object, or whose time is not a Unix time between 1970 and the year 3000 | Left in the entry's count, so it becomes part of an aggregate. |
 | An entry whose percents or count are missing, not numbers or out of range | Skipped and counted as unreadable. |
 | `deaths` or `runs` in another shape, or a file with neither | Counted as unreadable. |
