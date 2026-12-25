@@ -10,7 +10,7 @@ Engram then looks at the starts of all your attempts on the level:
 
 1. **Starts that are close together are one place.** A start belongs to a place when it is within three blocks of the start you used most there. Three blocks are about 0.3 seconds at normal speed, so a checkpoint you place again a little earlier or later stays the same anchor.
 2. **A place needs three attempts.** When at least three attempts have started from a place, it can be an anchor.
-3. **The anchor sits on the start you used most.** For your own attempts it is always a real spawn point, never an average of several. An anchor that only [imported](history.md) whole-percent totals point to sits in the middle of its percent, as in 47.5%.
+3. **The anchor sits on the start you used most**, among those you came back to on separate visits if there are any. For your own attempts it is always a real spawn point, never an average of several. An anchor that only [imported](history.md) whole-percent totals point to sits in the middle of its percent, as in 47.5%.
 4. **The place must be in use, or proven.** An anchor either [stays for good](#anchors-that-stay-and-anchors-that-go) or is there while you practice from it.
 
 The start of the level is always an anchor.

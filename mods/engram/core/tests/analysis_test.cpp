@@ -320,6 +320,21 @@ TEST_CASE("maintenance is kept one warm pass under the bar and lost two under it
     CHECK(notYet.mastery == Mastery::Review);
 }
 
+TEST_CASE("maintenance and stable runs do not outlast the last pass, however low their bar") {
+    Config config;
+    config.warmPasses = 1;
+    config.stablePasses = 1;
+    LogBuilder builder;
+    builder.completed(0, 10).nextDay().completed(0, 10);
+    REQUIRE(analyze(builder.log, config).sections[0].mastery == Mastery::Maintenance);
+
+    builder.died(0, 10, 10);
+    const Analysis analysis = analyze(builder.log, config);
+    CHECK(analysis.sections[0].rolling.passes == 0);
+    CHECK(analysis.sections[0].mastery == Mastery::Review);
+    CHECK_FALSE(runStability(analysis, 0, 0, config).stable);
+}
+
 TEST_CASE("a missed cold day ends maintenance whatever the warm rate") {
     LogBuilder builder;
     builder.completed(0, 10).nextDay().completed(0, 10);

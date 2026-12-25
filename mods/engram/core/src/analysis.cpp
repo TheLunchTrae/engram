@@ -186,7 +186,7 @@ void summarize(const std::vector<Entry>& entries, const Config& config, SpanStat
         const int warmPasses = warm.tally().passes;
         if (holdsCold && warmPasses >= config.warmPasses) {
             maintained = true;
-        } else if (!holdsCold || warmPasses < config.warmPasses - kKeepSlack) {
+        } else if (!holdsCold || warmPasses < std::max(1, config.warmPasses - kKeepSlack)) {
             maintained = false;
         }
     }
@@ -322,7 +322,7 @@ RunStability runStability(const Analysis& analysis, int first, int last, const C
         const int passes = window.tally().passes;
         if (passes >= config.stablePasses) {
             stable = true;
-        } else if (passes < config.stablePasses - kKeepSlack) {
+        } else if (passes < std::max(1, config.stablePasses - kKeepSlack)) {
             stable = false;
         }
     }
