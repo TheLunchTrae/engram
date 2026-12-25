@@ -2,7 +2,7 @@
 
 Engram is a practice trainer for Geometry Dash, built as a [Geode](https://geode-sdk.org) mod. It is loosely inspired by [Blitzkrieg](https://github.com/ZhulinskiiDanil/blitzkrieg) and more dynamic: it needs no start positions, because it works out a level's sections from where you start your attempts, and it helps you identify the clicks and sections that give you trouble.
 
-Engram never changes how the game plays: none of your inputs and no physics, speed or hitbox is touched.
+Engram never changes how the game plays: none of your inputs and no physics, speed or hitbox is touched. The one thing it can set is the seed of a level's random triggers, in practice mode only and only when you ask for it.
 
 ## What Engram does
 
@@ -11,6 +11,7 @@ Engram never changes how the game plays: none of your inputs and no physics, spe
 - **Says what to practice next.** Four [schedules](engram/schedules.md) pick the anchor to start from and where to play to, and give the reason.
 - **Shows the clicks that kill you.** In practice mode and from start positions, Engram logs every press and release. It ranks the [clicks your deaths are put down to](engram/killer-clicks.md), and says whether you make each one early or late.
 - **Marks where a click belongs.** In practice mode, the [cue helper](engram/cue-helper.md) draws a thin line and plays a tick at a killer click. The cues fade as you improve.
+- **Repeats a random case.** On a level with random triggers, Engram can [keep the seed](engram/seeds.md) in practice mode, so that you practice one case until you know it, or deal you a new one at every attempt.
 - **Keeps your data yours.** Attempts and clicks are plain text files on your computer, and you can [export](engram/history.md) a level's record as JSON.
 
 Tracking is off for every level until you turn it on. Outside practice mode, Engram draws nothing during play and plays no sound.
@@ -28,7 +29,7 @@ Tracking is off for every level until you turn it on. Outside practice mode, Eng
 1. [Install](get-started/install.md) the installer and let it install Engram.
 2. Follow [Your first level](get-started/first-level.md): turn tracking on, practice, and read what the panel says.
 
-After that, each page of this guide covers one topic. The pages under **Practice with Engram** follow the order in which a level's record fills up: tracking, anchors, the panel, mastery, schedules, and then clicks.
+After that, each page of this guide covers one topic. The pages under **Practice with Engram** follow the order in which a level's record fills up: tracking, anchors, the panel, mastery, schedules, and then clicks. [Seeds](engram/seeds.md) is for levels with random parts.
 
 ## What you need
 

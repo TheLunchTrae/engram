@@ -8,14 +8,14 @@ On a level with tracking off, the panel has only the **Track this level** switch
 - **Schedule**, with arrows that switch between the four [schedules](schedules.md). Each level remembers its own.
 - **What to practice next**: the anchor to start from, where to play to, and under it the reason. For example, "Start at 47% (anchor 3 of 5) and play to 71%."
 - **One line of totals.**
-- **The section table**, or your clicks after you select **Clicks**.
+- **The section table**, or your clicks after you select **Clicks**. **Seeds** shows the level's [seed options](seeds.md) in place of everything below the schedule.
 - **Import history**, **Export level**, **Export session** and **Open folder**. [Import and export](history.md) covers all four.
 
 Engram only recommends. You switch to the anchor yourself, with whatever you normally use: a start position, a practice checkpoint, or a checkpoint mod.
 
 ## The totals
 
-The totals read, for example, "5 anchors    312 attempts    4 flagged (not counted)    120 imported runs    36 lab replays".
+The totals read, for example, "5 anchors    312 attempts    4 flagged (not counted)    18 on a fixed seed    120 imported runs    36 lab replays".
 
 | Part | Meaning |
 | --- | --- |
@@ -24,6 +24,7 @@ The totals read, for example, "5 anchors    312 attempts    4 flagged (not count
 | flagged | Attempts made with a [speedhack or noclip](tracking.md#speedhack-and-noclip). They are not counted unless you choose so in the settings. |
 | imported runs | Runs that [Import history](history.md#import-earlier-history) brought in. |
 | lab replays | Attempts in which Engram Lab played your inputs back. They are never among the attempts and count toward nothing. |
+| on a fixed seed | Attempts on a [kept seed or a saved case](seeds.md#what-these-attempts-count-for). They are among the attempts, and count toward anchors only. |
 | not saved | Attempts that could not be written to the level's record. See [Troubleshooting](../reference/troubleshooting.md#the-totals-show-attempts-as-not-saved). |
 
 A part with nothing to show is left out.
@@ -51,6 +52,12 @@ The **Last 10** column is named after the setting **Maintenance: recent attempts
 **Clicks** beside the panel's title switches the table to your clicks, and **Sections** switches back. The button is there on the level page, and in the pause menu in practice mode and from a start position. It is not there while you play in normal mode.
 
 [Killer clicks](killer-clicks.md) explains the list.
+
+## The seeds page
+
+**Seeds** beside the panel's title shows what Engram does with the seed of the level's random triggers in practice mode, and the cases you saved. The button is there on the level page, and in the pause menu in practice mode. It is not there while you play in any other mode.
+
+[Seeds](seeds.md) explains the page.
 
 ## When the panel shows a message instead
 

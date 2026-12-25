@@ -15,6 +15,14 @@ What the mods do not do, and where their numbers stop being exact.
 - Engram only recommends. It does not switch checkpoints or start positions for you.
 - On a level with tens of thousands of recorded attempts, the practice label can be a few attempts behind the panel.
 
+## Seeds
+
+- Engram sets the seed in practice mode on a tracked level only, never in normal mode.
+- A seed repeats a case only from the same starting point.
+- A level that makes its own randomness from item counters, as Limbo does, follows no seed.
+- Where your clicks decide when a random trigger fires, the same seed can give more than one case.
+- Engram does not list the cases a level can have. You save the ones you meet.
+
 ## Clicks
 
 - Click statistics measure a click by where the player was in the level. A part of a level that runs backward gets none.

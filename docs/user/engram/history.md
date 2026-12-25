@@ -53,6 +53,7 @@ A notification names the file, as in "Saved exports/12345678/level-…json". Eng
 | `levels/<level>/attempts.jsonl` | One level's attempts, one line for each. |
 | `levels/<level>/clicks.jsonl` | One level's recorded clicks. |
 | `levels/<level>/lab.json` | The timings Engram Lab measured for the level, and your cue tags. |
+| `levels/<level>/seeds.json` | The level's [seed option and saved cases](seeds.md). |
 | `exports/<level>/` | Your exports of the level. |
 
 `<level>` is the level's ID for an online level, `main-` and the number for a main level, and `editor-` with the level's name and a short code for a level made in the editor.

@@ -8,6 +8,7 @@
 - For Engram Lab's pattern comparison: a death past the clicks two patterns share goes to the pattern whose click was mistimed, and cue tags are kept with the lab's timings.
 - A lab timing says how finely its window is known, so that a window Engram Lab measured inside steps with Click Between Frames counts for what it is.
 - The export carries click statistics, cues, lab timings and every click with its song time.
+- Seed options: in practice mode on a tracked level, every attempt can start from a new random seed, from a kept seed, or from a case saved under a name for its starting point. The panel has a Seeds page for them. Attempts on a kept seed or a saved case count toward anchors and toward no statistic.
 - Requires the Engram Installer, which installs Engram and keeps its version in step with Engram Lab's.
 
 # v0.1.0

@@ -236,3 +236,20 @@ TEST_CASE("playback marks the open attempt only") {
     CHECK(played->playback);
     CHECK_FALSE(own->playback);
 }
+
+TEST_CASE("an attempt carries the seed its spawn was given, and the next one its own") {
+    AttemptRecorder recorder(42, "s1");
+    AttemptRecorder::Start start = startAt(3000, 10, 1000, Mode::Practice);
+    start.seed = {SeedSource::Kept, 77, {}};
+    recorder.begin(start);
+    const auto kept = recorder.die({9000, 30}, 4500);
+    recorder.begin(startAt(3000, 10, 5000, Mode::Practice));
+    const auto plain = recorder.die({9000, 30}, 6000);
+
+    REQUIRE(kept);
+    CHECK(kept->seed.source == SeedSource::Kept);
+    CHECK(kept->seed.state == 77);
+    REQUIRE(plain);
+    CHECK(plain->seed.source == SeedSource::Game);
+    CHECK_FALSE(plain->seed.state);
+}

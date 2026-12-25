@@ -80,6 +80,7 @@ This is the progression that [Blitzkrieg](https://github.com/ZhulinskiiDanil/bli
 In practice mode on a tracked level, a small label in the bottom-left corner gives the recommendation in short: "Engram: go to 47% (anchor 3 of 5)", or "Engram: stay at 47% (anchor 3 of 5)" when your last respawn was on that anchor already.
 
 - The label is never shown outside practice mode.
+- While a [kept seed or a saved case](seeds.md) decides your attempt, the label ends in "kept seed" or in "case" and the case's name.
 - You can turn it off with **Show next anchor in practice mode** in the [settings](../reference/settings.md#interface).
 - On a level with tens of thousands of recorded attempts, the label can take a few attempts to follow what you just did. The panel is always up to date.
 

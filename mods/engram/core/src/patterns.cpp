@@ -464,10 +464,11 @@ SectionClicks analyzeSection(const std::vector<Entry>& entries, const Config& co
 } // namespace
 
 ClickAnalysis analyzeClicks(
-    const LevelLog& log, const ClickLog& clicks, const Analysis& analysis, const Config& config
+    const LevelLog& log, const ClickLog& clicks, const Analysis& analysis, const Config& config, const CaseKey* only
 ) {
     ClickAnalysis result;
     result.tolerancePct = config.anchorTolerancePct;
+    if (only) result.ofCase = *only;
     const int sectionCount = analysis.sectionCount();
     if (sectionCount == 0) return result;
 
@@ -478,7 +479,10 @@ ClickAnalysis analyzeClicks(
 
     std::vector<std::vector<Entry>> entries(static_cast<std::size_t>(sectionCount));
     for (const Attempt& attempt : log.attempts) {
-        if (attempt.id.empty() || !attempt.counted(config.countFlagged)) continue;
+        const bool taken = only
+            ? attempt.counted(config.countFlagged) && attempt.onCase(*only, config.anchorTolerancePct)
+            : attempt.countedInStatistics(config.countFlagged);
+        if (attempt.id.empty() || !taken) continue;
         const auto found = tracks.find(attempt.id);
         if (found == tracks.end() || found->second->truncated) continue;
 

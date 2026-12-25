@@ -104,6 +104,16 @@ Raise **Visits that keep an anchor**, so that fewer hand-placed checkpoints stay
 
 The label shows in practice mode on a tracked level only, and only while **Show next anchor in practice mode** is on. On a level with tens of thousands of recorded attempts it can take a few attempts to follow what you just did. The panel is always up to date.
 
+### A kept seed or a saved case does not repeat the case
+
+- The seed is set in practice mode on a tracked level only, and a saved case only for attempts that start from the case's starting point. The practice label ends in "kept seed" or in "case" and the name while one decides your attempt.
+- Another mod with a seed option of its own may be setting the seed after Engram. Turn that option off.
+- The level may not follow a seed there. [Where a seed cannot be relied on](../engram/seeds.md#where-a-seed-cannot-be-relied-on) lists the reasons.
+
+### The seeds page says that it could not read or understand the seeds file
+
+The level's `seeds.json` in Engram's data folder is damaged or cannot be opened. A file that Engram could not understand is kept beside it as `seeds.json.corrupt`, and the list starts empty. A file that it could not read is left alone, and what you choose on the page lasts until you leave the level. [Report a problem](#report-a-problem) with the file if you did not edit it yourself.
+
 ## Clicks and cues
 
 ### The Clicks button is not in the panel

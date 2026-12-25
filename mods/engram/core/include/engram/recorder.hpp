@@ -28,6 +28,8 @@ public:
         std::optional<double> levelLength;
         // Whether the attempt keeps a click track.
         bool logClicks = false;
+        // The seed the attempt starts from.
+        AttemptSeed seed;
     };
 
     // An attempt that ends without a death or a completion is only a record if

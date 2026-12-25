@@ -2,6 +2,7 @@
 
 #include <fstream>
 #include <istream>
+#include <string>
 #include <system_error>
 
 namespace engram {
@@ -45,6 +46,18 @@ bool replaceFile(const std::filesystem::path& path, std::string_view content) {
     }
     std::filesystem::rename(temporary, path, error);
     return !error;
+}
+
+bool setAside(const std::filesystem::path& path) {
+    for (int attempt = 1; attempt <= 100; ++attempt) {
+        auto aside = path;
+        aside += attempt == 1 ? ".corrupt" : ".corrupt." + std::to_string(attempt);
+        std::error_code error;
+        if (std::filesystem::exists(aside, error) || error) continue;
+        std::filesystem::rename(path, aside, error);
+        return !error;
+    }
+    return false;
 }
 
 } // namespace engram

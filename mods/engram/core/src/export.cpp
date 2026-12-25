@@ -267,6 +267,10 @@ std::string build(
         Json tags = Json::array();
         for (const CueTag& tag : records.cueTags) tags.push_back(toJson(tag));
         root["cue_tags"] = std::move(tags);
+
+        Json cases = Json::array();
+        for (const SavedCase& saved : records.savedCases) cases.push_back(toJson(saved));
+        root["saved_cases"] = std::move(cases);
     }
 
     Json attempts = Json::array();

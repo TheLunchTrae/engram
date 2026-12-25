@@ -41,6 +41,8 @@ In normal mode Engram only records. Nothing is drawn on screen, no sound is play
 
 In practice mode on a tracked level, Engram adds two things to the screen: the [practice label](schedules.md#the-practice-label) and the [cue helper](cue-helper.md)'s marker lines, with its tick as the only sound. You can turn each of them off.
 
+Practice mode on a tracked level is also the only place where Engram sets anything in the game: the [seed](seeds.md) of the level's random triggers, and only once you choose a seed option. In normal mode the seed is the game's own.
+
 ## Speedhack and noclip
 
 Attempts made with a speedhack or with noclip are recorded with a flag and left out of every statistic. The panel's totals show how many attempts were flagged.

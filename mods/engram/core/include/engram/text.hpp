@@ -4,6 +4,7 @@
 #include "engram/config.hpp"
 #include "engram/patterns.hpp"
 #include "engram/scheduler.hpp"
+#include "engram/seeds.hpp"
 
 #include <string>
 #include <string_view>
@@ -23,9 +24,12 @@ std::string_view masteryLabel(Mastery mastery);
 std::string headline(const Analysis& analysis, const Recommendation& recommendation);
 
 // The practice-mode label. `spawnPct` is where the current attempt started:
-// when that is already the recommended anchor the label says to stay.
+// when that is already the recommended anchor the label says to stay. An
+// attempt on a seed the player fixed says so at the end, "- kept seed" or
+// "- case Left path", so that a fixed seed is never on unseen.
 std::string practiceLabel(
-    const Analysis& analysis, const Recommendation& recommendation, double spawnPct, const Config& config
+    const Analysis& analysis, const Recommendation& recommendation, double spawnPct, const Config& config,
+    const AttemptSeed& seed
 );
 
 // An input by name: "Press", "Release". The button and the player are named
@@ -44,11 +48,40 @@ std::string formatOffset(double distance, double speed);
 std::string deathBreakdown(const DeathTally& deaths);
 
 // The panel's line of totals: "9 anchors    120 attempts    3 flagged (not
-// counted)    40 imported runs    12 lab replays    2 not saved". The
-// attempts are the player's own in this installation. Attempts the lab
-// played in are named apart, flagged attempts are named so that a detector
-// gone wrong hides nothing, and a part that is zero is left out. `lost` is
-// the attempts the log refused.
+// counted)    15 on a fixed seed    40 imported runs    12 lab replays    2
+// not saved". The attempts are the player's own in this installation.
+// Attempts the lab played in are named apart, flagged attempts are named so
+// that a detector gone wrong hides nothing, attempts on a fixed seed are
+// named because no section statistic counts them, and a part that is zero is
+// left out. `lost` is the attempts the log refused.
 std::string totalsLine(const Analysis& analysis, const LevelLog& log, const Config& config, int lost);
+
+// A seed option as the panel's button names it: "Game's own", "New every
+// attempt", "Keep seed", "Saved case".
+std::string_view seedOptionLabel(SeedOption option);
+
+// What the seed option in effect does, in one sentence for the panel.
+std::string seedOptionSummary(const SeedBook& book);
+
+// What is known of the seed of the attempt in progress, in one sentence for
+// the panel: "This attempt started at 12.3% from seed 42, the game's own."
+// `seed` is null when no attempt has started since the level was entered or
+// tracking was turned on, and `startPct` is where the attempt started.
+// `labHolds` says that the lab is setting the seed for its replays.
+// `tolerancePct` is how far from a case's starting point its seed is still
+// set: a selected case that the attempt did not start at is named, because
+// the seed is then not the case's.
+std::string attemptSeedSummary(
+    const SeedBook& book, const AttemptSeed* seed, double startPct, bool labHolds, double tolerancePct
+);
+
+// What else the seeds page has to say. A book whose file could not be read
+// or understood says that first. Otherwise, with a kept seed or a saved case
+// in use: what a fixed seed cannot promise, and that its attempts are left
+// out of statistics. Otherwise: what a seed is, and what does not follow it.
+std::string seedNote(const SeedBook& book);
+
+// Why a case was not saved, as a sentence. Empty for no error.
+std::string describe(CaseError error);
 
 } // namespace engram

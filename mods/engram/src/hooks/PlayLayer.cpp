@@ -9,6 +9,7 @@
 #include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 
+#include <engram/seeds.hpp>
 #include <engram/speed.hpp>
 #include <engram/text.hpp>
 
@@ -23,9 +24,10 @@ using namespace geode::prelude;
 using namespace engram;
 using namespace engram::gd;
 
-// Every hook in this file only reads the game. Each one calls the original
-// with the arguments it was given and returns what the original returned:
-// input, physics, speed and hitboxes are never changed.
+// Each hook in this file calls the original with the arguments it was given
+// and returns what the original returned: input, physics, speed and hitboxes
+// are never changed. They only read the game, with one exception: writeSeed
+// sets the game's random state, in practice mode on a tracked level.
 class $modify(EngramPlayLayer, PlayLayer) {
     struct Fields {
         std::unique_ptr<Tracker> tracker;
@@ -50,6 +52,9 @@ class $modify(EngramPlayLayer, PlayLayer) {
         double spawnPct = 0;
         bool speedArmed = false;
         bool timingDetection = true;
+
+        // Whether the last seed Engram gave the game was a fixed one.
+        bool fixedSeedWritten = false;
 
         // Noclip watch. The object is compared by address only.
         GameObject* firstHit = nullptr;
@@ -81,6 +86,51 @@ class $modify(EngramPlayLayer, PlayLayer) {
         if (m_isPracticeMode) return Mode::Practice;
         if (m_isTestMode) return Mode::StartPos;
         return Mode::Normal;
+    }
+
+    // The one place where a mod of this repository writes the game's random
+    // state, which the level's random triggers draw from. Its two callers
+    // run in practice mode on a tracked level. `fixed` says that the seed is
+    // one that Engram repeats from attempt to attempt.
+    void writeSeed(std::uint64_t seed, bool fixed) {
+        GameToolbox::fast_srand(seed);
+        m_fields->fixedSeedWritten = fixed;
+    }
+
+    // Gives the attempt that has just spawned the seed that the player's
+    // seed option or the lab's replay asks for, or a new random one when it
+    // is the first after a fixed seed, and says what the attempt starts from. It runs after the game's own reset has returned, so that
+    // nothing the reset does to the state comes after it. Outside practice
+    // mode the state is not even read.
+    AttemptSeed seedAttempt(Tracker& tracker, Mode mode, double startPct) {
+        AttemptSeed seed;
+        const SeedPlan plan = tracker.planSeed(mode, startPct, m_levelLength, m_fields->fixedSeedWritten);
+        if (mode != Mode::Practice) return seed;
+        seed.source = plan.source;
+        seed.caseName = plan.caseName;
+        if (plan.seed) this->writeSeed(*plan.seed, seed.fixed());
+        seed.state = GameToolbox::getfast_srand();
+        return seed;
+    }
+
+    // For the moments the seed stops being Engram's to set, while the level
+    // is still tracked and in practice mode: practice mode or the level is
+    // about to be left, or tracking is about to be turned off. Nothing here
+    // is needed to keep a seed from being set outside practice mode: every
+    // write reads the mode itself.
+    //
+    // The lab's hold ends. And a fixed seed is for practice attempts alone:
+    // whether the game seeds an attempt outside practice mode itself is not
+    // known, so a state that a fixed seed decided is not left behind for
+    // one. The game gets a new random seed instead.
+    void endSeedWork() {
+        auto& fields = *m_fields.self();
+        auto* tracker = fields.tracker.get();
+        if (!tracker || !tracker->tracking()) return;
+        tracker->releaseSeed();
+        if (!fields.fixedSeedWritten || !m_isPracticeMode) return;
+        this->writeSeed(freshSeed(), false);
+        log::info("A fixed seed ends: the game has a new random seed");
     }
 
     bool init(GJGameLevel* level, bool dontCreateObjects) {
@@ -146,7 +196,8 @@ class $modify(EngramPlayLayer, PlayLayer) {
             // label is right if tracking is turned on before the next spawn.
             fields.spawnPct = at.pct;
             if (tracker->tracking()) {
-                tracker->spawn(this->mode(), at, m_levelLength);
+                const Mode mode = this->mode();
+                tracker->spawn(mode, at, m_levelLength, this->seedAttempt(*tracker, mode, at.pct));
 
                 fields.spawns += 1;
                 fields.speed.reset();
@@ -261,7 +312,13 @@ class $modify(EngramPlayLayer, PlayLayer) {
 
     void onQuit() {
         if (auto* tracker = m_fields->tracker.get()) this->endOpenAttempt(*tracker);
+        this->endSeedWork();
         PlayLayer::onQuit();
+    }
+
+    void togglePracticeMode(bool practiceMode) {
+        if (!practiceMode) this->endSeedWork();
+        PlayLayer::togglePracticeMode(practiceMode);
     }
 
     void updateTimeWarp(float timeWarp) {
@@ -286,6 +343,8 @@ class $modify(EngramPlayLayer, PlayLayer) {
         if (fields.cues.active() && !(m_isPracticeMode && tracker && tracker->tracking())) {
             fields.cues.clear();
         }
+        // And for the seed the lab holds for its replays.
+        if (!m_isPracticeMode && tracker && tracker->seedHeld()) tracker->releaseSeed();
         if (!tracker || !tracker->attemptOpen()) return;
 
         // Kept for the ways out of a level that end the layer without a call
@@ -363,8 +422,10 @@ class $modify(EngramPlayLayer, PlayLayer) {
             if (fields.label) fields.label->setVisible(false);
             return;
         }
+        const auto* spawned = tracker->spawned();
         const auto text = practiceLabel(
-            guidance.analysis, guidance.recommendation, fields.spawnPct, guidance.config
+            guidance.analysis, guidance.recommendation, fields.spawnPct, guidance.config,
+            spawned ? spawned->seed : AttemptSeed{}
         );
 
         if (!fields.label) {
@@ -431,4 +492,8 @@ class $modify(EngramBaseGameLayer, GJBaseGameLayer) {
 
 void engram::gd::refreshPracticeLabel() {
     if (auto* layer = PlayLayer::get()) static_cast<EngramPlayLayer*>(layer)->refreshLabel();
+}
+
+void engram::gd::endSeedWork() {
+    if (auto* layer = PlayLayer::get()) static_cast<EngramPlayLayer*>(layer)->endSeedWork();
 }

@@ -15,6 +15,9 @@ inline constexpr double kBlock = 30.0;
 // set in blocks and the core works in percent, so it is converted with the
 // level's length; without a length the core's default tolerance stands.
 Config readConfig(std::optional<double> levelLength);
+// The anchor merge distance alone, in percent of a level of that length: how
+// far from a place a start still is one from it.
+double anchorTolerancePct(std::optional<double> levelLength);
 
 // The schedule a level uses until the player picks one for it.
 SchedulerMode defaultSchedulerMode();

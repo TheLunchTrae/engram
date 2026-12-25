@@ -15,6 +15,7 @@ add_library(engram_core STATIC
     src/prefs.cpp
     src/recorder.cpp
     src/scheduler.cpp
+    src/seeds.cpp
     src/speed.cpp
     src/text.cpp
     src/types.cpp
@@ -52,6 +53,7 @@ if(ENGRAM_BUILD_TESTS)
         tests/prefs_test.cpp
         tests/recorder_test.cpp
         tests/scheduler_test.cpp
+        tests/seeds_test.cpp
         tests/speed_test.cpp
         tests/text_test.cpp
     )

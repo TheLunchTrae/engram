@@ -25,6 +25,16 @@ std::string newSessionId() {
 
 } // namespace
 
+std::uint64_t freshSeed() {
+    // Seeded once from the system: asking it at every respawn could block.
+    static std::mt19937_64 generator = [] {
+        std::random_device device;
+        const std::uint64_t high = device();
+        return std::mt19937_64((high << 32) | device());
+    }();
+    return generator();
+}
+
 Guidance computeGuidance(const LevelRecords& records, const LevelRef& level, std::optional<double> levelLength) {
     Guidance guidance;
     guidance.config = readConfig(levelLength);
@@ -82,10 +92,13 @@ void Tracker::setTracking(bool on) {
     m_recorder.discard();
     m_guidance.reset();
     m_stale = true;
+    m_labSeed.reset();
+    m_spawned.reset();
     if (!on) {
         m_file.close();
         m_clicks.close();
         m_lab = {};
+        m_seeds = {};
         return;
     }
 
@@ -102,6 +115,12 @@ void Tracker::setTracking(bool on) {
         );
     }
     m_lab = LabNotes::load(labNotesPath(m_level));
+    m_seeds = SeedBook::load(seedsPath(m_level));
+    if (m_seeds.movedAside()) {
+        log::warn("The seeds file of level {} could not be understood and was kept as seeds.json.corrupt", m_level.key);
+    } else if (!m_seeds.savable()) {
+        log::error("Could not read the seeds file of level {}; seed choices last until the level is left", m_level.key);
+    }
     if (m_file.log().malformedLines > 0) {
         log::warn(
             "Skipped {} unreadable lines in the attempt log of level {}", m_file.log().malformedLines, m_level.key
@@ -110,9 +129,24 @@ void Tracker::setTracking(bool on) {
     if (!m_levelLength) m_levelLength = loggedLevelLength(m_file.log());
 }
 
-void Tracker::spawn(Mode mode, Position at, double levelLength) {
+SeedPlan Tracker::planSeed(Mode mode, double startPct, double levelLength, bool afterFixed) {
+    if (mode != Mode::Practice) {
+        m_labSeed.reset();
+        return {};
+    }
+    if (!tracking()) return {};
+    // Only a case asks where the attempt starts.
+    double tolerancePct = 0;
+    if (m_seeds.option() == SeedOption::Case) {
+        tolerancePct = anchorTolerancePct(levelLength > 0 ? std::optional<double>(levelLength) : m_levelLength);
+    }
+    return m_seeds.plan(mode, startPct, tolerancePct, m_labSeed, freshSeed(), afterFixed);
+}
+
+void Tracker::spawn(Mode mode, Position at, double levelLength, AttemptSeed seed) {
     if (!tracking()) return;
     if (levelLength > 0) m_levelLength = levelLength;
+    m_spawned = Spawned{at.pct, seed};
 
     AttemptRecorder::Start start;
     start.mode = mode;
@@ -121,6 +155,7 @@ void Tracker::spawn(Mode mode, Position at, double levelLength) {
     start.tzOffsetMin = tzOffsetMinutes(start.timeMs);
     start.levelLength = m_levelLength;
     start.logClicks = m_clicks.isOpen() && (mode != Mode::Normal || logNormalClicks());
+    start.seed = std::move(seed);
     m_recorder.begin(start);
     m_lastSeen = at;
     m_speedhack = false;
@@ -190,6 +225,16 @@ bool Tracker::appendImport(const ImportResult& result, const ImportMarker& marke
     if (!tracking()) return false;
     m_stale = true;
     return m_file.appendImport(result, marker);
+}
+
+ClickAnalysis Tracker::caseClicks(const CaseKey& key) {
+    const Guidance& current = guidance();
+    try {
+        return analyzeClicks(m_file.log(), m_clicks.log(), current.analysis, current.config, &key);
+    } catch (const std::exception& error) {
+        log::error("Analysis of a case failed: {}", error.what());
+        return {};
+    }
 }
 
 const Guidance& Tracker::guidance() {

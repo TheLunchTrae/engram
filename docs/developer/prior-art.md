@@ -1,6 +1,6 @@
 # Prior art
 
-Eight mods cover ground near Engram's and the lab's. Each was read at the commit named here. What may be reused depends on its license.
+Ten mods cover ground near Engram's and the lab's. Each was read at the commit named here. What may be reused depends on its license.
 
 | Mod | License | Read at | Reuse |
 | --- | --- | --- | --- |
@@ -12,6 +12,8 @@ Eight mods cover ground near Engram's and the lab's. Each was read at the commit
 | [gd-click-trainer](https://github.com/k1ri2o/gd-click-trainer) | None | `cc1625d` | None. Read for behavior only. |
 | [SYNC](https://github.com/crankity/SYNC) | None | `b80cb06` | None. Read for behavior only. |
 | [Frameing](https://github.com/Misanek2012/Frameing) | None | `78203ad` | None. Read for behavior only. |
+| [Loom](https://github.com/mogyorokremhu/Loom) | MIT | `1d98ead` | None taken. Read for how a mod sets the game's random state. |
+| [GD Mega Overlay](https://github.com/maxnut/GDMegaOverlay) | GPL-3.0 | `e68aad3` | None. Read for behavior only. |
 
 A mod with no license grants no permission to copy, and GPL-3.0 code cannot go into an MIT mod. For those, the code here is written from a description of behavior and of a file format, never from their source text. Practice Checkpoint Permanence was read again at `f9adbde` for the lab.
 
@@ -70,6 +72,19 @@ Three mods that record and judge inputs. None has a license, so they were read f
 - SYNC notes that the game sends releases through `handleButton` while a level restarts. The lab ignores inputs between the start and the end of `resetLevel` for that reason, and Engram has no attempt open then.
 - Frameing supports Geometry Dash 2.2081 only.
 
+## Loom, GD Mega Overlay and the seed
+
+Two macro bots that make a level's random triggers repeat, read for [Engram's seed options](architecture.md#the-seed). Engram has no code of either: the three calls it makes are the game's own functions, and its rules for when it makes them are its own.
+
+- Loom (version 0.6.2, for Geometry Dash 2.2091 on Windows and macOS) reads the state with `GameToolbox::getfast_srand` and writes it with `GameToolbox::fast_srand`. For an attempt from the level start it writes after `PlayLayer::resetLevel` has returned (`applySeedAtStart` in `src/Engine.cpp`). It keeps the state with each practice checkpoint when the checkpoint is made and writes it back after `PlayLayer::loadFromCheckpoint` (`src/Hooks.cpp`).
+- GD Mega Overlay's macro bot, for Geometry Dash 2.204, sets the state at the same two moments: after `resetLevel` for an attempt from the start, and after `loadFromCheckpoint` from a value it kept with the checkpoint.
+- Both keep the state with a checkpoint themselves, which says that the game's checkpoint does not bring it back. The bindings agree as far as they go: `CheckpointObject` and `GJGameState` have no member named as random state.
+- Practice Checkpoint Permanence, at `f9adbde`, names none of the three functions and no seed. It uses C's `rand()`, another generator, to color checkpoints. A respawn at one of its checkpoints therefore leaves the state as the game left it, and nothing of PCP's writes it after Engram has.
+
+Mega Hack's source is not public. Whether it writes the random state, and when, cannot be read. Two mods that both set the state at a respawn do not add up: the one whose hook on `resetLevel` runs last decides.
+
 ## Practice Checkpoint Permanence and the lab
 
 Integrated Normal Mode switches a session between practice and normal mode in the middle of a level. It does so from a key or a button, between two frames, by calling `PlayLayer::togglePracticeMode` and then resetting the level. The lab disarms in a hook on that function, before the original runs, and checks the mode again on every step.
+
+PCP's own hook on `PlayLayer::togglePracticeMode` carries a note that the game's build for Windows has the function inlined in `PauseLayer::onPracticeMode`, the pause menu's button into practice mode, and PCP hooks that function on Windows too. A hook on `togglePracticeMode` therefore does not see every change of mode. Nothing here rests on seeing one: the lab and Engram read `m_isPracticeMode` where they act ([Architecture](architecture.md#leaving-practice-mode)).

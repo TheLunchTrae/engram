@@ -98,6 +98,16 @@ public:
         out = value->get<std::string>();
     }
 
+    // A seed is held as a string of digits.
+    void seed(const char* key, std::optional<std::uint64_t>& out) {
+        std::string digits;
+        if (!find(key, false)) return;
+        text(key, digits);
+        if (!m_ok) return;
+        if (const auto parsed = seedFromText(digits)) out = *parsed;
+        else m_ok = false;
+    }
+
     template <class Enum>
     void named(const char* key, Enum& out, std::optional<Enum> (*parse)(std::string_view), bool required = false) {
         std::string name;
@@ -142,6 +152,9 @@ bool decodeAttempt(const Json& json, Attempt& out) {
     record.flag("speedhack", out.speedhack);
     record.flag("noclip", out.noclip);
     record.flag("playback", out.playback);
+    record.seed("seed", out.seed.state);
+    record.named("seed_from", out.seed.source, seedSourceFromString);
+    record.text("case", out.seed.caseName);
     return record.ok();
 }
 
@@ -197,6 +210,9 @@ Json toJson(const Attempt& attempt) {
     json["imported"] = attempt.imported();
     json["pct_res"] = attempt.pctResolution;
     if (attempt.levelLength) json["level_len"] = pos(*attempt.levelLength);
+    if (attempt.seed.state) json["seed"] = seedText(*attempt.seed.state);
+    if (attempt.seed.source != SeedSource::Game) json["seed_from"] = nameOf(attempt.seed.source);
+    if (attempt.seed.source == SeedSource::Case) json["case"] = attempt.seed.caseName;
     return json;
 }
 

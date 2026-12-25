@@ -46,20 +46,6 @@ std::map<std::string, LevelPrefs, std::less<>> parse(const Json& root) {
     return levels;
 }
 
-// Moves a file that was read and not understood out of the way, next to
-// itself, under a name no earlier one holds.
-bool setAside(const std::filesystem::path& path) {
-    for (int attempt = 1; attempt <= 100; ++attempt) {
-        auto aside = path;
-        aside += attempt == 1 ? ".corrupt" : ".corrupt." + std::to_string(attempt);
-        std::error_code error;
-        if (std::filesystem::exists(aside, error) || error) continue;
-        std::filesystem::rename(path, aside, error);
-        return !error;
-    }
-    return false;
-}
-
 } // namespace
 
 std::string editorLevelKey(std::string_view name) {

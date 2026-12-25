@@ -28,6 +28,11 @@ Result<engram::ClickAnalysis> engram::api::clickAnalysis() {
     return Ok(tracker->guidance().clicks);
 }
 
+Result<engram::ClickAnalysis> engram::api::caseClickAnalysis(engram::CaseKey key) {
+    GEODE_UNWRAP_INTO(Tracker* tracker, trackedLevel());
+    return Ok(tracker->caseClicks(key));
+}
+
 Result<engram::ClickTrack> engram::api::attemptClicks() {
     GEODE_UNWRAP_INTO(Tracker* tracker, trackedLevel());
     const ClickTrack* track = tracker->attemptClicks();
@@ -56,6 +61,41 @@ Result<std::vector<engram::LabTiming>> engram::api::labTimings() {
 Result<std::vector<engram::CueTag>> engram::api::cueTags() {
     GEODE_UNWRAP_INTO(Tracker* tracker, trackedLevel());
     return Ok(tracker->records().cueTags);
+}
+
+Result<engram::AttemptSeed> engram::api::attemptSeed() {
+    GEODE_UNWRAP_INTO(Tracker* tracker, trackedLevel());
+    const auto* spawned = tracker->spawned();
+    if (!spawned) return Err("No attempt has started");
+    return Ok(spawned->seed);
+}
+
+Result<engram::CaseKey> engram::api::attemptCase() {
+    GEODE_UNWRAP_INTO(Tracker* tracker, trackedLevel());
+    const auto ran = tracker->attemptCase();
+    if (!ran) return Err("No attempt has started in practice mode");
+    return Ok(*ran);
+}
+
+Result<> engram::api::holdSeed(std::uint64_t seed) {
+    GEODE_UNWRAP_INTO(Tracker* tracker, trackedLevel());
+    // The seed is set in practice mode only, so a hold asked for anywhere
+    // else would wait for a practice mode nobody is in.
+    auto* layer = PlayLayer::get();
+    if (!layer || !layer->m_isPracticeMode) return Err("The level is not in practice mode");
+    tracker->holdSeed(seed);
+    return Ok();
+}
+
+Result<> engram::api::releaseSeed() {
+    // Leaving the level or turning tracking off has ended the hold already.
+    if (auto* tracker = Tracker::active()) tracker->releaseSeed();
+    return Ok();
+}
+
+Result<std::vector<engram::SavedCase>> engram::api::savedCases() {
+    GEODE_UNWRAP_INTO(Tracker* tracker, trackedLevel());
+    return Ok(tracker->seeds().cases());
 }
 
 Result<> engram::api::tagCue(

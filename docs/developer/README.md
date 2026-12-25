@@ -25,7 +25,7 @@ The [user guide](../user/index.md) explains the mods in the player's terms. It i
 | `mods/<mod>/src/` | The mod layer: hooks and UI. |
 | `mods/engram/core/src/` | Engram's core: log, click log, anchors, analysis, click patterns, cues, scheduler, importers, export, recorder, prefs, speed monitor, text. |
 | `mods/engram/api/` | The header other mods include to call Engram. The lab uses it. |
-| `mods/engram/src/hooks/` | The hooks into `PlayLayer`, `GJBaseGameLayer`, `PauseLayer` and `LevelInfoLayer`. |
+| `mods/engram/src/hooks/` | The hooks into `PlayLayer`, `GJBaseGameLayer`, `PauseLayer`, `UILayer` and `LevelInfoLayer`. |
 | `mods/engram/src/ui/` | The panel and the button that opens it. |
 | `mods/engram/src/` | The glue between the game and the core: the tracker, the cue helper, the interface for other mods, level keys, settings, storage and the history import. |
 | `mods/lab/core/src/` | The lab's core: the recording, the plan of a replay, the sweep, the session, the comparison of click patterns, text. |
