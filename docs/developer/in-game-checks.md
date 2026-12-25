@@ -38,7 +38,7 @@ The files to send:
 | # | Do this | It passes when | Send | If it fails |
 | --- | --- | --- | --- | --- |
 | 4 | Open `attempts.jsonl` of level A. | It has three lines with `"mode":"normal"`, and each `end_pct` is the percent you died at. | Log, level files, `levels.json` | Stop. |
-| 5 | Turn practice mode on, place a checkpoint shortly before the gap, and die five times after it. | Five more lines have `"mode":"practice"` and the same `start_pct`. None has `speedhack` or `noclip` `true`. The practice label is in the bottom-left corner. | Log, level files | Stop when lines or the mode are wrong. Go on when only the label or a flag is. |
+| 5 | Turn practice mode on, place a checkpoint shortly before the gap, and die once. Then die five times from the checkpoint. | The last five lines have `"mode":"practice"` and the same `start_pct`, the checkpoint's percent. None has `speedhack` or `noclip` `true`. The practice label is in the bottom-left corner. | Log, level files | Stop when lines or the mode are wrong. Go on when only the label or a flag is. |
 | 6 | From the checkpoint, tap five times, hold once, and die. Open `clicks.jsonl`. | Its last line has six presses and six releases, and their `x` rises. | Log, level files | Go on, but skip parts 4 and 5: the lab cannot start without it. |
 | 7 | Turn practice mode off in the pause menu, and die once. Turn it on again, turn it off with the game's own key during play, and die once. | The label goes at once each time, and both attempts have `"mode":"normal"`. | Log, level files | Stop: nothing below may run outside practice mode. |
 
@@ -49,13 +49,13 @@ The files to send:
 | 8 | Turn tracking on. In practice mode with a checkpoint before the random part, start ten attempts. | The cases differ, as without the mods. Every line has a `seed` and none has `seed_from`. | Log, level files | Stop on a crash. Otherwise go on. |
 | 9 | While a case you know again is on screen, pause, open **E** > **Seeds**, and select **Keep seed**. Start five attempts. | All five deal that case, and the label ends in **kept seed**. | Log, level files | Skip steps 10 and 11 and part 5. |
 | 10 | Turn practice mode off in the pause menu and start five attempts in normal mode. | The cases differ, the first one included. No normal-mode line has a `seed`. The log has the line **A fixed seed ends: the game has a new random seed**. | Log, level files | Send this first: it is the most serious failure of the pass. Turn **Game's own** on, and skip part 5. |
-| 11 | Back in practice mode, select **Game's own**, start two attempts, then save the case of the second as `one`, and the case of a later attempt as `two`. Select **Use** on `one` and start three attempts. | The kept case is gone after **Game's own**. With `one` in use, all three attempts deal it, and the label names it. | Log, level files | Go on. |
+| 11 | Back in practice mode, place the checkpoint again, select **Game's own**, start two attempts, then save the case of the second as `one`, and the case of a later attempt as `two`. Select **Use** on `one` and start three attempts. | The kept case is gone after **Game's own**. With `one` in use, all three attempts deal it, and the label names it. | Log, level files | Go on. |
 
 ### Part 4: the lab, on level A
 
 | # | Do this | It passes when | Send | If it fails |
 | --- | --- | --- | --- | --- |
-| 12 | In practice mode, pause, select **L**, then **Arm**. Respawn at the checkpoint, jump the gap, and pause while alive. Select **L** > **Sweep every click**, and let go of everything. | The level plays your run back by itself, two or three times as you played it, then with the click moved. The game pauses at the end, and the panel lists a press and a release with windows that fit the level. | Log, level files, a picture of the panel | Go on, but skip the rest of part 4 and part 5, when the lab says that the run did not repeat, or plays nothing. |
+| 12 | In practice mode, place a checkpoint before the gap, pause, select **L**, then **Arm**. Respawn at the checkpoint, jump the gap, and pause while alive. Select **L** > **Sweep every click**, and let go of everything. | The level plays your run back by itself, two or three times as you played it, then with the click moved. The game pauses at the end, and the panel lists a press and a release with windows that fit the level. | Log, level files, a picture of the panel | Go on, but skip the rest of part 4 and part 5, when the lab says that the run did not repeat or that the level itself changed, or plays nothing. |
 | 13 | Open `attempts.jsonl`. | Every replay's line has `"playback":true`. Attempts of your own have none. | Log, level files | Do not use the lab until this is fixed. Skip the rest of part 4 and part 5. |
 | 14 | Record and sweep again, and press jump during a replay. | The lab stops at once with **Stopped: you took over**. Your press works, and no button stays down. | Log, level files | Go on. |
 | 15 | Record a run with a hold of a second or more and sweep it. While a replay holds the button, turn practice mode off in the pause menu. Do it again with the game's own key during play. | The label is gone, and the icon does nothing by itself in normal mode. | Log, level files | Do not arm the lab outside a test until this is fixed. Go on. |
@@ -64,7 +64,7 @@ The files to send:
 
 | # | Do this | It passes when | Send | If it fails |
 | --- | --- | --- | --- | --- |
-| 16 | In practice mode with **Game's own**, arm, respawn before the random part, play into it, pause, and sweep every click. Then respawn twice. | Every replay deals the case of your run. The results say **Sent to Engram for this case only**. After the sweep, the cases differ again. | Log, level files, a picture of the panel | Go on. |
+| 16 | In practice mode with **Game's own**, arm, respawn before the random part, play into it, and pause. Put the case `one` in use in **E** > **Seeds**, and sweep every click. Then select **Game's own** and respawn twice. | Every replay deals the case of your run, not `one`. The results say **Sent to Engram for this case only**. After the sweep, the cases differ again. | Log, level files, a picture of the panel | Go on. |
 
 ### Part 6: the rest
 
@@ -418,6 +418,9 @@ These checks need a tracked level whose random triggers decide something soon af
 - **Your seed option does not matter**: the same with **New every attempt**, and with a saved case: record a run on **Game's own**, pause, put a case with another seed in use, then sweep. After the sweep, the next respawn is on your own option again.
 - **After the sweep**: with **Game's own**, the first respawn after a finished sweep has a new `seed`, and so has the first after a sweep that you stop by clicking. The case of the run does not go on.
 - **For this case only**: the results say **Sent to Engram for this case only**, `lab.json` has them under `case_timings` with the run's seed, and the cue helper does not move to them. On a level without random triggers and with **Game's own**, the results say **Sent to Engram**. If they say **for this case only** there, something else than a random trigger was taken for a pick: note the level.
+- **A second sweep**: on a level without random triggers, resume after a finished sweep, play on, and sweep again. The results say **Sent to Engram**, not **for this case only**.
+- **Random delays**: on a level with a spawn trigger that has a range for its delay, sweep a run through it with **Game's own**. The results say **for this case only**. If the lab stops with **Stopped: the level itself changed**, the delay does not come from the seed: note it.
+- **From a start position**: on a level with random triggers before a start position, start from it in practice mode without a checkpoint and sweep. Note whether any replay shows another layout than your run had.
 - **Another layout is noticed**: turn on the seed option of a bot or a mod menu that sets a new seed at every attempt, if you have one, and sweep a run through the random part. The lab stops with **Stopped: the level itself changed** or **Stopped: a replay lost the run's seed**, and nothing is sent. This is the check that the hook on random triggers runs. Without such a mod, skip it and say so.
 - **A level with its own randomness**: record a run on a level like Limbo from before its random part to after it, with **Sweep every click**. Note whether the lab stops, and whether replays that show another layout were counted: the lab does not promise either for a layout that is chosen after the moved click.
 - **Sweep flagged clicks on a case**: with a saved case in use and 20 passes of a section on it, the clicks that are swept are those that your attempts on the case die at.
