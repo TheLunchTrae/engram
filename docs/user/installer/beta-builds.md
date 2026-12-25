@@ -1,6 +1,6 @@
 # Beta builds
 
-The site holds one beta of each mod: the build of the newest change to the mods. This page lists the set that is there now. [Betas](betas.md) says what a beta is, how to turn betas on, and how to leave them.
+The site holds one beta of each mod: the build of the newest state of the Engram project. This page lists the set that is there now. [Betas](betas.md) says what a beta is, how to turn betas on, and how to leave them.
 
 ## The current builds
 

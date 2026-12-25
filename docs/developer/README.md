@@ -143,7 +143,7 @@ Run the `Build` workflow by hand on any branch: on GitHub, select **Actions** > 
 
 The run takes the commit at the tip of `main`, so check first that it is still the one tested. It builds the packages again at the versions in the repository, tags the commit `<mod>-<version>`, and publishes a GitHub release named for the mod, with the mod's package and the version's changelog section. Under that text it writes what the package requires of the other mods here, read from the package's own `mod.json`.
 
-Release a mod after the mods it requires: the installer first, then Engram, then the lab. The installer installs a mod only together with releases of what it requires, so the job refuses a release whose requirement no release meets.
+Release a mod after the mods it requires: the installer first, then Engram, then the lab. Start each run only after the one before it has finished: GitHub keeps one manual run on `main` waiting behind the one that is running, and a third cancels the one that waits. The installer installs a mod only together with releases of what it requires, so the job refuses a release whose requirement no release meets.
 
 The repository's latest release is always the installer's release with the highest version: it is the package a player downloads by hand, and the link in the README leads to it. A release of any other mod, or of an installer version below one that is released already, is never marked as the latest.
 
