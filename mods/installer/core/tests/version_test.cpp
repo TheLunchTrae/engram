@@ -55,10 +55,11 @@ TEST_CASE("a version with a suffix comes before the same numbers without one") {
 }
 
 // The Build workflow stamps a build of main as <next version>-beta.<number>,
-// with a number that goes up with every commit.
+// with a number that goes up with every commit, and a test build of a branch
+// as an alpha, whose number can be higher than main's.
 TEST_CASE("a beta comes after the release before it and every earlier beta, and before the release it leads to") {
     const char* ascending[] = {
-        "v0.2.0", "v0.2.1-beta.56", "v0.2.1-beta.57", "v0.2.1", "v0.3.0-beta.58", "v0.3.0-beta.70", "v0.3.0",
+        "v0.2.0", "v0.2.1-alpha.70", "v0.2.1-beta.56", "v0.2.1-beta.57", "v0.2.1", "v0.3.0-beta.58", "v0.3.0-beta.70", "v0.3.0",
     };
     for (std::size_t i = 0; i + 1 < std::size(ascending); ++i) {
         CHECK_MESSAGE(version(ascending[i]) < version(ascending[i + 1]), ascending[i]);

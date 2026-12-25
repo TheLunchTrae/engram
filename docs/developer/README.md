@@ -108,7 +108,7 @@ Two workflows run on every pull request and every push to `main`, one for each g
 
 A package is one file for every platform. It holds `<mod ID>.dll` for Windows and `<mod ID>.dylib` for macOS, with the code for Apple Silicon and for Intel in the one file, and Geode loads the binary named for its platform. [`merge-packages.sh`](../../.github/scripts/merge-packages.sh) makes it from the three builds, and refuses builds whose packages differ in anything but the binary. Betas and releases are made from these packages only.
 
-Every run of `build.yml` but a release stamps the mods with [beta versions](installer.md#beta-versions) before it builds, builds the user guide with `--strict`, adds the beta set from the packages to the guide's site, and checks the set's list with the installer's own reader. A pull request therefore tests what a push to `main` publishes. Only a push to `main` attests and publishes it: see [The site](#the-site).
+Every run of `build.yml` but a release stamps the mods with [versions of their own](installer.md#beta-versions) before it builds, betas on a push to `main` and alphas in every other run. It then builds the user guide with `--strict`, adds the beta set from the packages to the guide's site, and checks the set's list with the installer's own reader. A pull request therefore tests what a push to `main` publishes. Only a push to `main` attests and publishes it: see [The site](#the-site).
 
 The game runs in neither CI nor a Linux container, so nothing automated exercises the hooks or the UI. A change to either adds what a person must verify to [In-game checks](in-game-checks.md).
 
@@ -132,7 +132,7 @@ Every push to `main` publishes the site on GitHub Pages, at the address in [The 
 
 ### Make a test build
 
-Run the `Build` workflow by hand on any branch: on GitHub, select **Actions** > **Build** > **Run workflow**, or use `gh workflow run build.yml --ref <branch>`. The run's `packages` artifact holds every mod's package, for Windows and macOS, whichever mod is chosen. The `geode-build-` artifacts beside it are the single platforms' builds, which `Packages` merges. Nothing is tagged or published. The packages have beta versions and require each other at those versions, so install the ones you test together, the installer's included.
+Run the `Build` workflow by hand on any branch: on GitHub, select **Actions** > **Build** > **Run workflow**, or use `gh workflow run build.yml --ref <branch>`. The run's `packages` artifact holds every mod's package, for Windows and macOS, whichever mod is chosen. The `geode-build-` artifacts beside it are the single platforms' builds, which `Packages` merges. Nothing is tagged or published. The packages have alpha versions and require each other at those versions, so install the ones you test together, the installer's included. An alpha comes before every beta with the same three numbers, so with **Install betas** on, the installer offers the betas of `main` in place of a test build. The build of a branch that raises a mod's version stays ahead of them until the branch is merged.
 
 ### Release a version of a mod
 

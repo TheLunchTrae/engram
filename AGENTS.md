@@ -43,7 +43,7 @@ These hold for every change.
 - Geode disables and uninstalls mods, and the installer follows it: it never enables a mod, and never brings up by itself a mod that the player uninstalled.
 - The lab is not installed by default: the installer installs it only when the player asks for it in the list.
 - A mod is published as one package for Windows and macOS. The `Build` workflow merges the platforms' builds, and a beta set or a release never holds the package of one platform.
-- Every mod in `mods/` is in the installer's catalog and in the `mod` options of the `Build` workflow. A release of a mod has the tag `<directory>-<version>` and a version without a suffix. A `mod.json` never holds a beta version: the `Build` workflow stamps betas and commits nothing.
+- Every mod in `mods/` is in the installer's catalog and in the `mod` options of the `Build` workflow. A release of a mod has the tag `<directory>-<version>` and a version without a suffix. A `mod.json` never holds a beta version: the `Build` workflow stamps a push to `main` as betas and every other build but a release as alphas, and commits nothing.
 - The user guide and the beta set are one site, and a deployment replaces the whole site. Only the `Build` workflow deploys it, with both in one artifact, and no page of the guide is at `beta.json` or under `beta/`. The guide's scripts ask the site itself for the beta set's list and no other site for anything.
 - Only a push to `main` attests packages and publishes the site. A pull request builds the guide with `--strict` and publishes nothing. Only the `Build` workflow's `Build records` job has permission to attest, and only its publishing job has permission to write to GitHub Pages.
 

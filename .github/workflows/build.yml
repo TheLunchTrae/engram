@@ -55,14 +55,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # A beta's number is the count of commits up to this one.
+          # The stamped number is the count of commits up to this one.
           fetch-depth: 0
-      # A release is built at the versions in the repository. Every other
-      # build is stamped as a beta, so that a pull request checks what a push
-      # to main publishes.
-      - name: Stamp the beta versions
+      # A release is built at the versions in the repository. A push to main
+      # is stamped as a beta. Every other build goes the same way as an
+      # alpha, so that a pull request checks what a push to main publishes.
+      - name: Stamp the versions
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.release) }}
-        run: .github/scripts/stamp-betas.sh
+        run: .github/scripts/stamp-versions.sh ${{ github.event_name == 'push' && 'beta' || 'alpha' }}
       # One configure in the repository root builds every mod in mods/, and
       # the artifact, geode-build-<target>, holds each mod's package for the
       # one platform.
@@ -275,7 +275,7 @@ jobs:
           fi
           version=$(jq -r .version "$manifest")
           # A release has a version without a suffix. Versions with one are
-          # the betas that the Build workflow stamps.
+          # the betas and test builds that the Build workflow stamps.
           if ! [[ $version =~ ^v[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}$ ]]; then
             echo "::error file=$manifest::The version in $manifest is \"$version\". A release needs one such as v1.2.3."
             exit 1
@@ -286,7 +286,7 @@ jobs:
             exit 1
           fi
           # A release is built at the version in the repository, never at a
-          # beta version.
+          # stamped version.
           built=$(unzip -p "$package" mod.json | jq -r .version)
           if [ "$built" != "$version" ]; then
             echo "::error::The package was built as $built, and $manifest has $version."
