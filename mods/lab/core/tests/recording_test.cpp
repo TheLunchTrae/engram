@@ -125,7 +125,7 @@ TEST_CASE("a run with an input inside a step is a recording only where inputs ar
 
 TEST_CASE("how the player's inputs reach the game decides how the lab replays them") {
     Timing timing = Timing::InSteps;
-    InputSetup setup;
+    GameSetup setup;
     CHECK(timingOf(setup, timing) == Refusal::None);
     CHECK(timing == Timing::OnSteps);
 
@@ -138,11 +138,11 @@ TEST_CASE("how the player's inputs reach the game decides how the lab replays th
     CHECK(timing == Timing::InSteps);
 
     // Either of its two settings that put inputs back on steps.
-    InputSetup onSteps = setup;
+    GameSetup onSteps = setup;
     onSteps.cbfClickOnSteps = true;
     CHECK(timingOf(onSteps, timing) == Refusal::None);
     CHECK(timing == Timing::OnSteps);
-    InputSetup disabled = setup;
+    GameSetup disabled = setup;
     disabled.cbfDisabled = true;
     CHECK(timingOf(disabled, timing) == Refusal::None);
     CHECK(timing == Timing::OnSteps);
@@ -150,11 +150,16 @@ TEST_CASE("how the player's inputs reach the game decides how the lab replays th
     // Its physics bypass works while the rest of it is disabled.
     disabled.cbfPhysicsBypass = true;
     CHECK(timingOf(disabled, timing) == Refusal::PhysicsBypass);
-    InputSetup unloaded = disabled;
+    GameSetup unloaded = disabled;
     unloaded.cbfLoaded = false;
     CHECK(timingOf(unloaded, timing) == Refusal::None);
 
-    InputSetup betweenSteps;
+    // Nothing kills the player, so no timing fails.
+    GameSetup undying;
+    undying.ignoreDamage = true;
+    CHECK(timingOf(undying, timing) == Refusal::IgnoreDamage);
+
+    GameSetup betweenSteps;
     betweenSteps.clickBetweenSteps = true;
     CHECK(timingOf(betweenSteps, timing) == Refusal::ClickBetweenSteps);
 }

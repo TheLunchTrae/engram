@@ -160,11 +160,15 @@ enum class Refusal {
     ClickBetweenSteps,  // the game's own Click Between Steps is on
     NoStepHooks,        // the lab's hooks for inputs inside steps are not in place
     TimingChanged,      // an input is inside a step, and inputs are on steps now
+    IgnoreDamage,       // the game's Ignore Damage is on
+    Noclip,             // the player was hit in the run and lived
 };
 
-// What the game and Click Between Frames do with the player's inputs, as the
-// mod layer reads it.
-struct InputSetup {
+// The settings of the game and of Click Between Frames that a replay depends
+// on, as the mod layer reads them.
+struct GameSetup {
+    // The game's own Ignore Damage: nothing kills the player.
+    bool ignoreDamage = false;
     // The game's own Click Between Steps, as the level being played has it.
     bool clickBetweenSteps = false;
     // Click Between Frames is loaded, and what its settings say.
@@ -176,9 +180,9 @@ struct InputSetup {
     bool stepHooks = false;
 };
 
-// How inputs reach the game with this setup, or why the lab cannot repeat a
+// How inputs reach the game with this setup, or why the lab cannot measure a
 // run made with it.
-Refusal timingOf(const InputSetup& setup, Timing& out);
+Refusal timingOf(const GameSetup& setup, Timing& out);
 
 // The recording of a run with these inputs and frames, whose click track
 // Engram logged as `track`. Playback starts with every button up, so a run

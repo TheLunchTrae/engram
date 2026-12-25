@@ -39,8 +39,9 @@ bool passes(const Spot& last, const Spot& next) {
 
 } // namespace
 
-Refusal timingOf(const InputSetup& setup, Timing& out) {
+Refusal timingOf(const GameSetup& setup, Timing& out) {
     out = Timing::OnSteps;
+    if (setup.ignoreDamage) return Refusal::IgnoreDamage;
     // The bypass changes how many steps a frame has, whether or not Click
     // Between Frames itself is disabled.
     if (setup.cbfLoaded && setup.cbfPhysicsBypass) return Refusal::PhysicsBypass;

@@ -164,6 +164,7 @@ TEST_CASE("a refusal over a setting names the setting to change") {
     CHECK(settingText(Refusal::PhysicsBypass) == "Turn off Enable Physics Bypass in Click Between Frames");
     CHECK(settingText(Refusal::ClickBetweenSteps) == "Turn off Click Between Steps in the game's options");
     CHECK(settingText(Refusal::NoStepHooks) == "Turn on Click on Steps in Click Between Frames");
+    CHECK(settingText(Refusal::IgnoreDamage) == "Turn off Ignore Damage in the game's options");
     CHECK(settingText(Refusal::NotRecording).empty());
 }
 

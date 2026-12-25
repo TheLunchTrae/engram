@@ -1,5 +1,6 @@
 #pragma once
 
+#include <engram/noclip.hpp>
 #include <engram/seeds.hpp>
 #include <lab/compare.hpp>
 #include <lab/rhythm.hpp>
@@ -120,8 +121,10 @@ public:
     void beforeStep();
     void afterStep();
     void input(bool down, int button, bool isPlayer1);
-    void enterDestroy() { ++m_destroying; }
-    void leaveDestroy();
+    // Around the game's reaction to a hit by `object`. The first returns the
+    // attempt that was hit, for the second.
+    unsigned enterDestroy();
+    void leaveDestroy(const GameObject* object, unsigned spawn);
     // A trigger spawns or toggles a group.
     void acted(std::uint64_t what);
     // A trigger is about to pick at random, or has, from this random state.
@@ -151,6 +154,7 @@ private:
     Frame frame() const;
     bool dead() const;
     void noteDeath();
+    void noteNoclip();
     // Has Engram mark the attempt at hand before a replay's first input goes
     // into it. False when Engram did not, and playback has stopped.
     bool mark();
@@ -178,6 +182,7 @@ private:
     bool m_resetting = false;
     bool m_deathSeen = false;
     int m_destroying = 0;
+    engram::HitWatch m_hits;
 
     StepSplit m_split;
     // The inputs of the update being split. A respawn from inside the update

@@ -414,6 +414,17 @@ When a run does not repeat, the panel says that the run did not replay the same 
 - **Automatic checkpoints** on, with one placed during the recorded run: the lab stops and says that a replay did not respawn where the recording began.
 - No stall at a respawn between replays, and no visible slowdown while armed.
 
+### Noclip
+
+Record each run through a jump over a single spike, and sweep the jump. A shift that touches the spike must never pass.
+
+- **Ignore Damage on before arming**: **Arm** shows the notice **Turn off Ignore Damage in the game's options** and the lab stays disarmed. Turned on between the run and the sweep, starting the sweep says the same.
+- **Ignore Damage on during a sweep**: pause a replay, turn it on, and resume. The lab stops with **Stopped: noclip is on** and pauses the game.
+- **Mega Hack's noclip during a sweep**: turn it on while a replay runs, and turn on nothing else. The first replay that touches the spike stops the lab with **Stopped: noclip is on**, and `lab.json` gets no timing. Then do it with noclip on from before the run: the run touches nothing, so the sweep starts, and stops in the same way. Then touch the spike in the run itself: starting the sweep says that noclip was on in the run. Do it with Mega Hack's noclip for both players, for one player only, and with any option it has that limits or counts noclip deaths. Repeat with any other mod menu you use.
+- **If a replay goes through the spike and the lab goes on**, look at that replay's line in `attempts.jsonl`. With `"noclip":true`, Engram saw the hit and the lab's hook on `PlayLayer::destroyPlayer` did not, so another hook runs ahead of it. With `false`, either the mod keeps the game from calling the function, or the spike was the first object to hit the player in the attempt and was forgiven: put a second spike right behind the first and sweep again. Note the mod, its version and which it was in [The lab](lab.md#trust).
+- **Clean runs are never refused**: without noclip, a sweep of 50 replays or more, also through slopes, orbs, portals and a dual part, never stops with **Stopped: noclip is on**.
+- **Releases after a death**: in `clicks.jsonl`, the line of a replay that died while holding ends with a release. The lab's hook on `PlayLayer::destroyPlayer` then runs inside Engram's.
+
 ### Random levels and cases
 
 These checks need a tracked level whose random triggers decide something soon after a place you can start from, such as Boobawamba. Where one fails, send the level's `attempts.jsonl`, `lab.json` and `seeds.json`, Geode's log, and what the lab's panel says.

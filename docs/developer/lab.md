@@ -34,7 +34,7 @@ Every hook calls the original with the arguments it received and returns what th
 | --- | --- | --- |
 | `PlayLayer::init` | before the original | Creates the level's `Lab`, disarmed. |
 | `PlayLayer::resetLevel` | around the original | Before: notes that the game is restarting, so that the releases the game makes during a restart are not taken for the player's. After: tells the session where the players respawned. |
-| `PlayLayer::destroyPlayer` | around the original | Tells the session of a death, also when another mod respawns from inside the death. |
+| `PlayLayer::destroyPlayer`, right behind Engram's hook | around the original | Tells the session of a death, also when another mod respawns from inside the death, and of a hit that the player lived through ([Trust](#trust)). |
 | `PlayLayer::togglePracticeMode` | before the original | Disarms the lab when practice mode is turned off. |
 | `PlayLayer::onQuit` | before the original | Disarms the lab. |
 | `GJBaseGameLayer::update` | before the original | On the play layer, while armed: stops the lab when the level has ended, carries out a restart or a pause the session asked for, and refreshes the indicator. |
@@ -136,6 +136,8 @@ While armed, the lab records every attempt from its respawn: each input of the p
 - Engram flags no click that the run contains, for **Sweep flagged clicks**;
 - a setting is on that the lab cannot repeat a run with: the game's **Click Between Steps**, or Click Between Frames' **Enable Physics Bypass**. The lab does not arm with either on;
 - Click Between Frames applies inputs inside steps and one of the lab's hooks for it could not be turned on. The lab does not arm then either, and Geode's log says which hook;
+- the game's **Ignore Damage** is on (`m_ignoreDamage` on the play layer). The lab does not arm with it on either;
+- the run shows noclip ([Trust](#trust)): Ignore Damage was on during it, or the player was hit and lived;
 - an input of the run is inside a step, and inputs land between steps by now, because **Click on Steps** or **Disable CBF** was turned on after the run.
 
 ## Verification
@@ -225,7 +227,9 @@ A replay whose picks are not the recording's is untrusted, whether it passed or 
 
 A sweep with an untrusted replay has an untrusted result. The panel shows it as such, and Engram is not given its timings.
 
-Trust does not cover noclip. A replay passes when the players are alive, so under a mod's noclip or the game's ignore-damage option a replay that goes through an obstacle passes, and it stays on the recording's course when the recorded run was made the same way. Engram flags such an attempt in its own log ([Architecture](architecture.md#flags)), but its interface does not tell the lab, so the lab hands that window over like any other. The user guide tells the player to turn noclip off.
+A replay passes when the players are alive, so a player who cannot die passes with every shift. The lab goes by the rule Engram flags [noclip](architecture.md#flags) with: the game's `m_ignoreDamage`, read before every frame, or `HitWatch` of Engram's core, which takes note of an object that hit the player without killing them. When a replay shows noclip, the lab stops at once and drops the sweep in progress. A recorded run that shows it is refused.
+
+`HitWatch` sees noclip only where the game calls `PlayLayer::destroyPlayer`. The lab's hook on it runs ahead of every other mod's but Engram's, so it also sees a hit that a mod keeps from the original. A mod that keeps the game from calling the function at all shows nothing, to the lab or to Engram. The rule forgives the first object that hits the player in an attempt, because the game does that itself with its anti-cheat spike. If the game leaves that out after a respawn at a checkpoint, a replay that hits one object and no other passes. Both are [in-game checks](in-game-checks.md#noclip).
 
 ## Between replays
 
@@ -234,7 +238,7 @@ Trust does not cover noclip. A replay passes when the players are alive, so unde
 - A restart in the middle of a replay that the lab did not ask for stops the lab. The game lets go of every button in a restart, so the lab releases nothing afterward.
 - When a replay ends, the lab releases every button it still holds.
 - A level that ends during a replay stops the lab: `m_levelEndAnimationStarted` or `m_hasCompletedLevel` is set on the play layer, the game shows its own end screen, and there is no run to restart into. A recording must end before the level does. The two members are the ones the game's own `PlayLayer::canPauseGame` reads, which is inline in the bindings. That a restart clears them is an [in-game check](in-game-checks.md#sweeps).
-- When the sweeps are done, and when the lab stops because the run does not repeat, the level does something else, a replay starts from another seed or respawns elsewhere, or Engram does not mark a replay, it pauses the game through `PlayLayer::pauseGame`, and the panel shows why. It does not pause when the player takes over or restarts the level, or when the level ends: the game is theirs then.
+- When the sweeps are done, and when the lab stops because the run does not repeat, the level does something else, a replay starts from another seed or respawns elsewhere, Engram does not mark a replay, or a replay shows noclip, it pauses the game through `PlayLayer::pauseGame`, and the panel shows why. It does not pause when the player takes over or restarts the level, or when the level ends: the game is theirs then.
 
 ## Engram
 

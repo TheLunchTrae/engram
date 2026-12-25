@@ -39,11 +39,12 @@ constexpr const char* kVersionsDiffer =
 
 constexpr const char* kClickBetweenFrames = "syzzi.click_between_frames";
 
-// What the game and Click Between Frames do with the player's inputs now.
-// The settings are read by the keys Click Between Frames 1.5.2 gives them in
-// its mod.json, and it applies a change to any of them at once.
-InputSetup readSetup(PlayLayer* layer) {
-    InputSetup setup;
+// What the game and Click Between Frames are set to now. The settings are read
+// by the keys Click Between Frames 1.5.2 gives them in its mod.json, and it
+// applies a change to any of them at once.
+GameSetup readSetup(PlayLayer* layer) {
+    GameSetup setup;
+    setup.ignoreDamage = layer->m_ignoreDamage;
     setup.clickBetweenSteps = layer->m_clickBetweenSteps;
     if (Mod* cbf = Loader::get()->getLoadedMod(kClickBetweenFrames)) {
         setup.cbfLoaded = true;
@@ -333,6 +334,7 @@ void Lab::beforeReset() {
 void Lab::spawned() {
     m_resetting = false;
     m_deathSeen = false;
+    m_hits.reset();
     ++m_spawns;
     if (!m_session.armed()) return;
     if (!this->inPractice()) {
@@ -364,6 +366,8 @@ void Lab::betweenFrames() {
         return;
     }
     if (this->dead()) this->noteDeath();
+    // It can be turned on at any pause.
+    if (m_layer->m_ignoreDamage) this->noteNoclip();
     // At the level's end the game shows its own screen: there is nothing to
     // restart into, and the next replay would never begin.
     if (m_session.playing() && (m_layer->m_levelEndAnimationStarted || m_layer->m_hasCompletedLevel)) {
@@ -457,11 +461,9 @@ void Lab::splitting(bool first, bool second) {
 }
 
 void Lab::applyInStep(const Planned& input) {
-    // A death in an earlier part of the update ends the replay and lets go
-    // of its buttons, and a respawn from inside the update begins another.
-    // What is left of the update's inputs belongs to neither.
-    if (!m_session.replaying() || m_stepSpawn != m_spawns) return;
-    this->inject(input.kind);
+    // A respawn from inside the update begins another replay, which what is
+    // left of this update's inputs does not belong to.
+    if (m_stepSpawn == m_spawns && m_session.applyInStep(input)) this->inject(input.kind);
 }
 
 void Lab::afterStep() {
@@ -496,9 +498,29 @@ void Lab::input(bool down, int button, bool isPlayer1) {
     this->letGo();
 }
 
-void Lab::leaveDestroy() {
+unsigned Lab::enterDestroy() {
+    ++m_destroying;
+    return m_spawns;
+}
+
+void Lab::leaveDestroy(const GameObject* object, unsigned spawn) {
     --m_destroying;
-    if (this->dead()) this->noteDeath();
+    if (this->dead()) {
+        this->noteDeath();
+        return;
+    }
+    // A respawn inside the call has ended the attempt that was hit.
+    if (m_resetting || spawn != m_spawns) return;
+    // No hits of the level's: the game's own, with its anti-cheat spike at
+    // the start of an attempt, and any during the end animation.
+    const bool harmless = object == m_layer->m_anticheatSpike || m_layer->m_levelEndAnimationStarted;
+    if (m_hits.survived(object, harmless)) this->noteNoclip();
+}
+
+void Lab::noteNoclip() {
+    if (!m_session.armed()) return;
+    m_session.noclip();
+    this->letGo();
 }
 
 void Lab::noteDeath() {

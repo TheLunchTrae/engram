@@ -27,6 +27,7 @@ std::string_view indicatorNotice(Notice notice) {
         case Notice::Restarted: return "Stopped: the level restarted";
         case Notice::NotFlagged: return "Stopped: Engram could not mark the replay";
         case Notice::LevelEnded: return "Stopped: a replay reached the level's end";
+        case Notice::Noclip: return "Stopped: noclip is on";
     }
     return "";
 }
@@ -176,6 +177,9 @@ std::string_view noticeText(Notice notice, Timing timing) {
         case Notice::LevelEnded:
             return "A replay reached the end of the level, so the lab stopped. Record a run that ends before "
                    "the level does.";
+        case Notice::Noclip:
+            return "Noclip or the game's Ignore Damage is on. Every timing passes with it, so the lab stopped. "
+                   "Turn it off and record again.";
     }
     return "";
 }
@@ -208,6 +212,12 @@ std::string_view refusalText(Refusal refusal) {
         case Refusal::TimingChanged:
             return "An input of this run landed inside a step, and inputs land on whole steps now. Respawn "
                    "and record again.";
+        case Refusal::IgnoreDamage:
+            return "With the game's Ignore Damage on, every timing passes, so there is nothing to measure. Turn "
+                   "it off in the game's options, respawn and record again.";
+        case Refusal::Noclip:
+            return "Noclip or the game's Ignore Damage was on in this run. Every timing passes with it, so there "
+                   "is nothing to measure. Turn it off, respawn and record again.";
     }
     return "";
 }
@@ -217,6 +227,7 @@ std::string_view settingText(Refusal refusal) {
         case Refusal::PhysicsBypass: return "Turn off Enable Physics Bypass in Click Between Frames";
         case Refusal::ClickBetweenSteps: return "Turn off Click Between Steps in the game's options";
         case Refusal::NoStepHooks: return "Turn on Click on Steps in Click Between Frames";
+        case Refusal::IgnoreDamage: return "Turn off Ignore Damage in the game's options";
         default: return "";
     }
 }

@@ -24,7 +24,7 @@ The lab is the only one of the three mods that makes inputs, and it makes them u
 - **It stops the moment you take over.** If you click during a replay, the lab stops playing, lets go of the buttons it holds, and hands the level back to you. It also disarms when the level leaves practice mode and when you leave the level.
 - **Its replays count for nothing.** Every attempt in which the lab played an input is left out of all of Engram's statistics. The panel's totals list them apart, as lab replays.
 
-While it plays back, the lab restarts the level between replays. It pauses the game when it is done, and when it stops by itself because the run did not repeat, the level did something else, a replay began somewhere else or from another seed, or Engram could not mark a replay. The replays run at the game's normal speed: the lab changes no speed, physics or hitbox. On a level with random parts, the replays start from the seed of your run, so that they meet the same [case](../engram/seeds.md).
+While it plays back, the lab restarts the level between replays. It pauses the game when it is done, and when it stops by itself because the run did not repeat, the level did something else, a replay began somewhere else or from another seed, you were hit and lived, or Engram could not mark a replay. The replays run at the game's normal speed: the lab changes no speed, physics or hitbox. On a level with random parts, the replays start from the seed of your run, so that they meet the same [case](../engram/seeds.md).
 
 ## The lab's panel
 
@@ -38,13 +38,14 @@ The panel has three views:
 
 ## Before you arm it
 
-The lab measures only a run it can repeat exactly. Two options make a run unrepeatable, and the lab does not arm while either is on. It names the option in a notification, and in its panel when you arm from there:
+The lab measures only a run it can repeat exactly, and in which a wrong timing kills you. It does not arm while one of these options is on. It names the option in a notification, and in its panel when you arm from there:
 
 - **Click Between Steps** in the game's options. Turn it off and restart the level.
 - **Enable Physics Bypass** in Click Between Frames' settings.
+- **Ignore Damage** in the game's options.
 
 Click Between Frames itself can stay on: see [Click Between Frames](click-between-frames.md).
 
-Turn noclip off as well, in a mod menu and in the game's own options. The lab does not notice it. A replay counts as survived when the player is alive at the end of the run, so with noclip every replay survives, every window comes out as wide as the lab looked, and those windows go to Engram like any other.
+Turn off a mod menu's noclip as well, because with it every timing survives. The lab cannot see that setting, only that you were hit and lived. It then refuses the run, or stops in the middle of a sweep. A noclip that hides every hit from other mods goes unnoticed, and the windows are then far too wide.
 
 Engram and the lab must come from the same release. If the lab says that they do not, open the installer and update both.
