@@ -32,8 +32,14 @@ Click sampleClick() {
     return click;
 }
 
-std::string lineWith(const char* row) {
-    return std::string(R"({"type":"clicks","v":1,"attempt":"s1-1","clicks":[)") + row + "]}";
+std::string lineWith(const std::string& row) {
+    return R"({"type":"clicks","v":1,"attempt":"s1-1","clicks":[)" + row + "]}";
+}
+
+// The line as a program other than Engram could have written it: the reader
+// has a quicker way for Engram's own spelling.
+std::string respelled(const std::string& line) {
+    return "{ " + line.substr(1);
 }
 
 } // namespace
@@ -107,6 +113,12 @@ TEST_CASE("a click with a value of the wrong type or out of range spoils its tra
         "[10,1,1,1,null,\"x\",15,3.2,1200,311.6]",      // x
         "[10,1,1,1,null,100.5,15,101,1200,311.6]",      // percent
         "[10,1,1,1,null,100.5,15,3.2,1200,-1]",         // speed
+        "[4294967296,1,1,1,null,100.5,15,3.2,1200,311.6]",
+        "[18446744073709551615,1,1,1,null,100.5,15,3.2,1200,311.6]",
+        "[010,1,1,1,null,100.5,15,3.2,1200,311.6]",     // not JSON
+        "[10,1,1,1,null,100.,15,3.2,1200,311.6]",
+        "[10,1,1,1,null,-,15,3.2,1200,311.6]",
+        "[10,1,1,1,null,100.5,15,3.2,1200,311.6],",
         "{\"step\":10}",
     };
 
@@ -116,10 +128,57 @@ TEST_CASE("a click with a value of the wrong type or out of range spoils its tra
 
     for (const char* row : bad) {
         CAPTURE(row);
-        log = readClickLog(lineWith(row));
-        CHECK(log.tracks.empty());
-        CHECK(log.malformedLines == 1);
+        for (const std::string& line : {lineWith(row), respelled(lineWith(row))}) {
+            log = readClickLog(line);
+            CHECK(log.tracks.empty());
+            CHECK(log.malformedLines == 1);
+        }
     }
+}
+
+TEST_CASE("a click reads the same however its line is spelled") {
+    const char* rows[] = {
+        "[4812,1,1,1,20050.125,12045.5,315.25,43.3712,20413.4,311.58]",
+        "[4294967295,0,3,2,null,-999999999999.999,-0.001,100,-0.1,0]",
+        "[0,1,2,1,-1000,0,-0,0.00001,1200,311]",
+        "[7,1,1,1,0.0,1000000000000,0.1,99.99999,83451.9,10000000]",
+        "[7,1,1,1,1e2,1.5E3,123456789.12345678901,1e-05,2.5e+1,311.58]",    // numbers Engram does not write
+    };
+    for (const char* row : rows) {
+        CAPTURE(row);
+        const ClickLog plain = readClickLog(lineWith(row));
+        const ClickLog other = readClickLog(respelled(lineWith(row)));
+        REQUIRE(plain.tracks.size() == 1);
+        REQUIRE(other.tracks.size() == 1);
+        const Click& a = plain.tracks[0].clicks[0];
+        const Click& b = other.tracks[0].clicks[0];
+        CHECK(a.kind == b.kind);
+        CHECK(a.step == b.step);
+        CHECK(a.timeMs == b.timeMs);
+        CHECK(a.x == b.x);
+        CHECK(a.y == b.y);
+        CHECK(a.pct == b.pct);
+        CHECK(a.songMs == b.songMs);
+        CHECK(a.speed == b.speed);
+    }
+
+    // The parts of a line in another order, with one of another program's.
+    const ClickLog log = readClickLog(
+        R"({"clicks":[[10,1,1,1,null,100.5,15,3.2,1200,311.6]],"note":[{}],"attempt":"s1-1","v":1,"type":"clicks"})"
+    );
+    REQUIRE(log.tracks.size() == 1);
+    CHECK(log.tracks[0].attempt == "s1-1");
+    CHECK(log.tracks[0].clicks[0].x == 100.5);
+}
+
+TEST_CASE("a track of more clicks than a track holds is refused") {
+    ClickTrack track;
+    track.attempt = "s1-1";
+    track.clicks.assign(kMaxTrackClicks, sampleClick());
+    CHECK(readClickLog(encodeLine(track)).tracks.size() == 1);
+
+    track.clicks.push_back(sampleClick());
+    CHECK(readClickLog(encodeLine(track)).tracks.empty());
 }
 
 TEST_CASE("lines the click log reader does not understand are counted and skipped") {
@@ -213,6 +272,31 @@ TEST_CASE("a track the reader would refuse is not written") {
     CHECK(readClickLogFile(path)->tracks.empty());
     CHECK(readClickLogFile(path)->malformedLines == 0);
 }
+
+#if defined(__linux__)
+
+TEST_CASE("a click track that could not be written is not in memory either, and the next one is written") {
+    const auto path = scratchFile("full-disk");
+    ClickFile file;
+    REQUIRE(file.open(path));
+    ClickTrack track;
+    track.attempt = "s1-1";
+    bool written = true;
+    {
+        const test::FileSizeLimit limit(5);
+        written = file.append(track);
+    }
+    CHECK_FALSE(written);
+    CHECK(file.log().tracks.empty());
+
+    track.attempt = "s1-2";
+    REQUIRE(file.append(track));
+    const ClickLog onDisk = readClickLogFile(path).value();
+    REQUIRE(onDisk.tracks.size() == 1);
+    CHECK(onDisk.tracks[0].attempt == "s1-2");
+}
+
+#endif
 
 TEST_CASE("a missing click log reads as empty and a directory in its place does not") {
     const auto path = scratchFile("missing");

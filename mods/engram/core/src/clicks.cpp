@@ -5,8 +5,10 @@
 #include "records.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <system_error>
+#include <utility>
 
 namespace engram {
 
@@ -29,22 +31,27 @@ double rounded(double value, double scale) {
 // The columns of one click, in the order a line holds them.
 enum Column { Step, Push, Button, Player, Time, X, Y, Pct, Song, Speed, ColumnCount };
 
-bool integerIn(const Json& value, std::int64_t low, std::int64_t high, std::int64_t& out) {
-    if (!value.is_number_integer()) return false;
-    if (value.is_number_unsigned() && value.get<std::uint64_t>() > static_cast<std::uint64_t>(high)) return false;
-    out = value.get<std::int64_t>();
-    return out >= low && out <= high;
+// One value of a click's row, before it is known to be in its range.
+struct Cell {
+    enum class Type { Null, Integer, Number, Other };
+    Type type = Type::Other;
+    std::int64_t integer = 0;       // an Integer's value
+    double number = 0;              // an Integer's and a Number's
+};
+using Row = std::array<Cell, ColumnCount>;
+
+bool integerIn(const Cell& cell, std::int64_t low, std::int64_t high, std::int64_t& out) {
+    out = cell.integer;
+    return cell.type == Cell::Type::Integer && out >= low && out <= high;
 }
 
-bool numberIn(const Json& value, double low, double high, double& out) {
-    if (!value.is_number()) return false;
-    out = value.get<double>();
+bool numberIn(const Cell& cell, double low, double high, double& out) {
+    out = cell.number;
     // Written this way around so that NaN fails too.
-    return out >= low && out <= high;
+    return (cell.type == Cell::Type::Integer || cell.type == Cell::Type::Number) && out >= low && out <= high;
 }
 
-bool decodeClick(const Json& row, Click& out) {
-    if (!row.is_array() || row.size() != ColumnCount) return false;
+bool decodeClick(const Row& row, Click& out) {
     std::int64_t push = 0;
     std::int64_t button = 0;
     std::int64_t player = 0;
@@ -56,13 +63,24 @@ bool decodeClick(const Json& row, Click& out) {
         || !numberIn(row[Speed], 0, kMaxSpeed, out.speed)) {
         return false;
     }
-    if (!row[Time].is_null()) {
+    if (row[Time].type != Cell::Type::Null) {
         double time = 0;
         if (!numberIn(row[Time], -kMaxTimeMs, kMaxTimeMs, time)) return false;
         out.timeMs = time;
     }
     out.kind = {push == 1, static_cast<int>(button), static_cast<int>(player)};
     return true;
+}
+
+Cell cellOf(const Json& value) {
+    if (value.is_null()) return {Cell::Type::Null};
+    if (!value.is_number()) return {};
+    // An unsigned value past the signed range would wrap, and is past the
+    // range of every column of integers.
+    const bool fits = value.is_number_integer()
+        && !(value.is_number_unsigned() && value.get<std::uint64_t>() > static_cast<std::uint64_t>(INT64_MAX));
+    if (!fits) return {Cell::Type::Number, 0, value.get<double>()};
+    return {Cell::Type::Integer, value.get<std::int64_t>(), value.get<double>()};
 }
 
 bool decodeTrack(const Json& json, ClickTrack& out) {
@@ -83,13 +101,117 @@ bool decodeTrack(const Json& json, ClickTrack& out) {
 
     out.attempt = attempt->get<std::string>();
     out.clicks.reserve(clicks->size());
-    for (const auto& row : *clicks) {
+    for (const auto& values : *clicks) {
+        if (!values.is_array() || values.size() != ColumnCount) return false;
+        Row row;
+        std::transform(values.begin(), values.end(), row.begin(), cellOf);
         Click click;
         if (!decodeClick(row, click)) return false;
         out.clicks.push_back(click);
     }
     return true;
 }
+
+// Reads a line that is spelled the way encodeLine spells one, which is nearly
+// every line of a log, without building a JSON document of it: a log holds
+// millions of values, and a level's is read while the player waits for the
+// level. It gives up on anything else, a line the reader refuses included,
+// and says nothing about it: decodeTrack is the reader of those.
+class PlainLine {
+public:
+    explicit PlainLine(std::string_view line) : m_at(line.data()), m_end(line.data() + line.size()) {}
+
+    std::optional<ClickTrack> read() {
+        ClickTrack track;
+        if (!skip(R"({"type":"clicks","v":1,"attempt":")") || !text(track.attempt)) return std::nullopt;
+        track.truncated = skip(R"(,"truncated":true)");
+        if (!skip(R"(,"clicks":[)")) return std::nullopt;
+        const auto rows = static_cast<std::size_t>(std::count(m_at, m_end, '['));
+        track.clicks.reserve(std::min(rows, kMaxTrackClicks));
+        if (!skip("]")) {
+            do {
+                Row row;
+                Click click;
+                if (track.clicks.size() == kMaxTrackClicks || !cells(row) || !decodeClick(row, click)) {
+                    return std::nullopt;
+                }
+                track.clicks.push_back(click);
+            } while (skip(","));
+            if (!skip("]")) return std::nullopt;
+        }
+        if (!skip("}") || m_at != m_end) return std::nullopt;
+        return track;
+    }
+
+private:
+    bool skip(std::string_view expected) {
+        if (static_cast<std::size_t>(m_end - m_at) < expected.size()
+            || std::string_view(m_at, expected.size()) != expected) {
+            return false;
+        }
+        m_at += expected.size();
+        return true;
+    }
+
+    // The rest of a string that needs no decoding, and its closing quote.
+    bool text(std::string& out) {
+        const char* const begin = m_at;
+        while (m_at != m_end && *m_at >= ' ' && *m_at <= '~' && *m_at != '"' && *m_at != '\\') ++m_at;
+        out.assign(begin, m_at);
+        return !out.empty() && skip("\"");
+    }
+
+    bool cells(Row& row) {
+        if (!skip("[")) return false;
+        for (std::size_t i = 0; i < row.size(); ++i) {
+            if (i > 0 && !skip(",")) return false;
+            if (!number(row[i])) {
+                if (!skip("null")) return false;
+                row[i].type = Cell::Type::Null;
+            }
+        }
+        return skip("]");
+    }
+
+    // A number of at most 15 digits, without an exponent. That many digits
+    // and that power of ten are exact as doubles, so the one division rounds
+    // to the double nearest the number, which is what a JSON parser gives.
+    bool number(Cell& cell) {
+        const char* at = m_at;
+        const bool negative = at != m_end && *at == '-';
+        if (negative) ++at;
+        const char* const digits = at;
+        std::int64_t value = 0;
+        const auto digitsFrom = [&](const char* from) {
+            for (at = from; at != m_end && *at >= '0' && *at <= '9' && at - digits <= 16; ++at) {
+                value = value * 10 + (*at - '0');
+            }
+            return at - from;
+        };
+        const auto whole = digitsFrom(at);
+        // JSON has no leading zero.
+        if (whole == 0 || (whole > 1 && *digits == '0')) return false;
+        if (at != m_end && *at == '.') {
+            const auto decimals = digitsFrom(at + 1);
+            if (decimals == 0 || whole + decimals > 15) return false;
+            const double magnitude = static_cast<double>(value) / kPowersOfTen[static_cast<std::size_t>(decimals)];
+            cell = {Cell::Type::Number, 0, negative ? -magnitude : magnitude};
+        } else {
+            if (whole > 15) return false;
+            value = negative ? -value : value;
+            cell = {Cell::Type::Integer, value, static_cast<double>(value)};
+        }
+        m_at = at;
+        return true;
+    }
+
+    static constexpr std::array<double, 16> kPowersOfTen = {
+        1, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15,
+    };
+
+    const char* m_at;
+    const char* m_end;
+};
 
 } // namespace
 
@@ -158,6 +280,10 @@ std::string encodeLine(const ClickTrack& track) {
 
 void decodeClickLine(std::string_view line, ClickLog& log) {
     if (line.find_first_not_of(" \t\r\n") == std::string_view::npos) return;
+    if (auto plain = PlainLine(line).read()) {
+        log.tracks.push_back(std::move(*plain));
+        return;
+    }
 
     const Json json = Json::parse(line, nullptr, false);
     ClickTrack track;

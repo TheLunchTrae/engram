@@ -169,6 +169,77 @@ TEST_CASE("a level export carries click statistics, cues, lab timings, cue tags 
     CHECK(json["click_tracks"][0]["clicks"][0]["time_ms"].is_null());
 }
 
+TEST_CASE("an exported click has its measured range, spread and the gap to the next one") {
+    ClickScene scene;
+    // The two clicks move independently of each other.
+    for (const double x : {100.0, 109.0}) {
+        for (const double y : {140.0, 150.0}) scene.pass({press(x), release(y)});
+    }
+    scene.death(160, {press(100), release(140)}, 2);
+    Config config;
+    config.clickMinPasses = 4;
+
+    const Json json = Json::parse(exportLevel({scene.log, scene.clicks, kNoTimings, kNoTags}, config, info()));
+
+    const Json& pattern = json["click_sections"][0]["patterns"][0];
+    const Json& click = pattern["clicks"][0];
+    CHECK(click["index"] == 0);
+    CHECK(click["low_x"] == 100);
+    CHECK(click["high_x"] == 109);
+    CHECK(click["speed"] == 300);
+    CHECK(click["window_ms"].get<double>() == doctest::Approx(30));
+    CHECK(click["centre_x"] == 104.5);
+    // Four of the six runs that made it were at 100.
+    CHECK(click["typical_x"] == 100);
+    CHECK(click["spread_ms"].get<double>() == doctest::Approx(click["spread_x"].get<double>() / 0.3));
+    CHECK(click["samples"] == 6);
+
+    REQUIRE(pattern["links"].size() == 1);
+    const Json& link = pattern["links"][0];
+    CHECK(link["first"] == 0);
+    CHECK(link["second"] == 1);
+    CHECK(link["low_gap"] == 31);
+    CHECK(link["high_gap"] == 50);
+    CHECK(link["correlation"].get<double>() == doctest::Approx(0));
+    CHECK(pattern["chains"].empty());
+}
+
+TEST_CASE("a stretch that only imported runs have a result for is an exported range") {
+    LogBuilder builder;
+    builder.aborted(40, 40, 3);
+    Aggregate history;
+    history.startPct = 0;
+    history.endPct = 60;
+    history.count = 4;
+    builder.log.aggregates.push_back(history);
+
+    const Json json = Json::parse(exportLevel(records(builder.log), {}, info()));
+
+    REQUIRE(json["ranges"].size() == 1);
+    CHECK(json["ranges"][0]["all"]["total"] == 0);
+    CHECK(json["ranges"][0]["imported"]["total"] == 4);
+}
+
+TEST_CASE("an export has every logged click, and little beyond it") {
+    ClickScene scene;
+    scene.pass({press(100), release(130)}, 3);
+    scene.clicks.tracks.push_back({"of no attempt", {press(5)}, false});
+    scene.pass(std::vector<Click>(200, press(200)), 5);
+
+    const std::string text = exportLevel({scene.log, scene.clicks, kNoTimings, kNoTags}, {}, info());
+
+    const Json json = Json::parse(text);
+    REQUIRE(json["click_tracks"].size() == 8);
+    CHECK(json["click_tracks"][1]["attempt"] == "a2");
+    CHECK(json["click_tracks"][1]["clicks"][1]["push"] == false);
+    CHECK(json["click_tracks"][7]["clicks"].size() == 200);
+    // A click is about 120 bytes. Spread over indented lines it is 290.
+    CHECK(text.size() < 1000 * 150 + 20'000);
+
+    // Without a single track the document is whole too.
+    CHECK(Json::parse(exportLevel({scene.log, kNoClicks, kNoTimings, kNoTags}, {}, info()))["click_tracks"].empty());
+}
+
 TEST_CASE("a level export carries the saved cases and each attempt's seed, as text") {
     LogBuilder builder = sampleLog();
     builder.log.attempts[0].seed = {SeedSource::Case, 9'007'199'254'740'993ull, "Left path"};
@@ -231,4 +302,6 @@ TEST_CASE("a session export is named after its session only when the ID is plain
     CHECK(sessionExportName("x/../../../y", "stamp") == "session-stamp.json");
     CHECK(sessionExportName("a\\b", "stamp") == "session-stamp.json");
     CHECK(sessionExportName("", "stamp") == "session-stamp.json");
+    // Longer than a file name may be.
+    CHECK(sessionExportName(std::string(300, 'a'), "stamp") == "session-stamp.json");
 }

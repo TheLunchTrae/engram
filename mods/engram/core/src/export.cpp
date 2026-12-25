@@ -182,6 +182,12 @@ Json clickTrack(const ClickTrack& track) {
     return Json{{"attempt", track.attempt}, {"truncated", track.truncated}, {"clicks", std::move(clicks)}};
 }
 
+// Level names come from the game: bytes that are not UTF-8 are replaced
+// instead of throwing.
+std::string dumped(const Json& json, int indent) {
+    return json.dump(indent, ' ', false, Json::error_handler_t::replace);
+}
+
 std::string build(
     const LevelRecords& records, const Config& config, const ExportInfo& info, const std::string_view* session
 ) {
@@ -290,12 +296,6 @@ std::string build(
     }
     root["attempts"] = std::move(attempts);
 
-    Json tracks = Json::array();
-    for (const ClickTrack& track : records.clicks.tracks) {
-        if (exported.contains(track.attempt)) tracks.push_back(clickTrack(track));
-    }
-    root["click_tracks"] = std::move(tracks);
-
     if (!session) {
         Json aggregates = Json::array();
         for (const auto& aggregate : log.aggregates) aggregates.push_back(toJson(aggregate));
@@ -305,9 +305,23 @@ std::string build(
         for (const auto& marker : log.imports) imports.push_back(toJson(marker));
         root["imports"] = std::move(imports);
     }
-    // Level names come from the game: replace bytes that are not UTF-8
-    // instead of throwing.
-    return root.dump(2, ' ', false, Json::error_handler_t::replace);
+    std::string text = dumped(root, 2);
+
+    // The click tracks are nearly all of a long export. They go in as the
+    // last member, each on a line of its own, one document at a time: with
+    // the rest they would take several times the space, in the file and in
+    // memory.
+    text.erase(text.rfind("\n}"));
+    text += ",\n  \"click_tracks\": [";
+    const char* separator = "\n    ";
+    for (const ClickTrack& track : records.clicks.tracks) {
+        if (!exported.contains(track.attempt)) continue;
+        text += separator;
+        text += dumped(clickTrack(track), -1);
+        separator = ",\n    ";
+    }
+    text += "\n  ]\n}";
+    return text;
 }
 
 } // namespace
