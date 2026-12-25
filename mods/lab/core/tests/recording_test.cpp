@@ -94,6 +94,10 @@ TEST_CASE("a click track that is not the run's inputs gives no recording") {
     shorter.clicks.pop_back();
     CHECK(record(inputs, shorter, recording) == Refusal::TrackMismatch);
 
+    ClickTrack longer = trackOf(inputs);
+    longer.clicks.push_back(longer.clicks[0]);
+    CHECK(record(inputs, longer, recording) == Refusal::TrackMismatch);
+
     ClickTrack other = trackOf(inputs);
     other.clicks[1].kind = press();
     CHECK(record(inputs, other, recording) == Refusal::TrackMismatch);
@@ -256,6 +260,13 @@ TEST_CASE("a plan gives a step that is as it was recorded the recording's own sh
     CHECK(schedule.inStep[2].step == 7);
     CHECK(schedule.inStep[2].before == 0.5);
     CHECK(schedule.inStep[2].after == 0.5);
+
+    // The same in a chain with a click of that step that is not moved.
+    const std::vector<int> clicks = {1, 2};
+    const std::vector<int> shifts = {0, 8};
+    REQUIRE(plan(recording, clicks, shifts, schedule) == Move::Possible);
+    CHECK(schedule.inStep[1].before == 0.2);
+    CHECK(schedule.inStep[1].after == 0.49999997);
 }
 
 TEST_CASE("a plan moves an input inside a step by eighths of a step") {
