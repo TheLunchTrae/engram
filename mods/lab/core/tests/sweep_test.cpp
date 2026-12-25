@@ -115,8 +115,10 @@ TEST_CASE("a window that reaches the recording's start or end is open there") {
 }
 
 TEST_CASE("a click that nothing stops is recommended as it was recorded") {
-    // The press can be moved three steps earlier and twelve later, and
-    // passes everywhere. A death nine steps later is a reason to move it.
+    // The press can be moved three steps earlier, to where the recording
+    // begins, and passes everywhere. A death later than that says nothing
+    // for a move toward it, and one two steps later is a reason to press
+    // earlier.
     const Recording recording = recordingOf({{press(), 3}}, 60);
     const auto bestWith = [&](int latest) {
         Sweep sweep(recording, {{0}}, 12, 300);
@@ -125,7 +127,8 @@ TEST_CASE("a click that nothing stops is recommended as it was recorded") {
         return sweep.result().clicks[0].best;
     };
     CHECK(bestWith(100) == 0);
-    CHECK(bestWith(9) == 3);
+    CHECK(bestWith(9) == 0);
+    CHECK(bestWith(1) == -1);
 }
 
 TEST_CASE("a click of the same button bounds a window without a replay") {
@@ -456,6 +459,23 @@ TEST_CASE("a sweep of a click inside a step finds each end of its window to an e
     CHECK(result.complete);
     // Five whole steps, three replays to find each end, and the middle.
     CHECK(sweep.runs() == 12);
+}
+
+TEST_CASE("a click right after the respawn is not moved away from it, inside steps or in a chain") {
+    Recording recording = recordingOf({inside(press(), 2, 0.25, 0.75)}, 60);
+    recording.firstUpdate = 1;
+    Sweep fine(recording, {{0}}, 12, 300);
+    // Nine steps later it dies.
+    runSweep(fine, recording, [](const Shifts& shifts) { return shifts[0] < 72; });
+    REQUIRE(fine.result().clicks[0].lowOpen);
+    REQUIRE_FALSE(fine.result().clicks[0].highOpen);
+    CHECK(fine.result().clicks[0].best == 0);
+
+    // A press on the first step and a release that has to come soon after.
+    const Recording held = recordingOf({{press(), 0}, {release(), 8}}, 60);
+    Sweep joint(held, {{0, 1}}, 4, 300);
+    runSweep(joint, held, [](const Shifts& shifts) { return shifts[1] - shifts[0] <= 1; });
+    CHECK(joint.result().clicks[0].best == 0);
 }
 
 TEST_CASE("a window's middle on a whole step takes no further replay") {

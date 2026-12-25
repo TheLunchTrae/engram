@@ -33,7 +33,7 @@ What the mods do not do, and where their numbers stop being exact.
 
 ## Engram Lab
 
-- The lab measures only a run that replays exactly. On a level with random triggers, it measures the case of your run and no other. A level that makes its own randomness, as Limbo does, may not repeat, and then it cannot be swept.
+- The lab measures only a run that replays exactly. On a level with random triggers, it measures the case of your run and no other. A level that makes its own randomness, as Limbo does, follows no seed. The lab stops when a replay visibly does something else. When the level draws only after the moved click, a sweep can go through and mix two layouts, so do not rely on its windows there.
 - A recorded run can be up to a minute long and must end before the level does.
 - The lab notices noclip only by a hit that you live through. With a noclip that hides its hits, every window is too wide.
 - A sweep finds one window around the timing you recorded. It does not find a second window further away.

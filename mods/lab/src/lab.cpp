@@ -334,7 +334,6 @@ void Lab::beforeReset() {
 void Lab::spawned() {
     m_resetting = false;
     m_deathSeen = false;
-    m_hits.reset();
     ++m_spawns;
     if (!m_session.armed()) return;
     if (!this->inPractice()) {
@@ -512,9 +511,10 @@ void Lab::leaveDestroy(const GameObject* object, unsigned spawn) {
     // A respawn inside the call has ended the attempt that was hit.
     if (m_resetting || spawn != m_spawns) return;
     // No hits of the level's: the game's own, with its anti-cheat spike at
-    // the start of an attempt, and any during the end animation.
-    const bool harmless = object == m_layer->m_anticheatSpike || m_layer->m_levelEndAnimationStarted;
-    if (m_hits.survived(object, harmless)) this->noteNoclip();
+    // the start of an attempt, and any during the end animation. Engram
+    // forgives an attempt its first object, whatever it is. Here a replay
+    // that hits one spike and lives would make a timing that kills.
+    if (object != m_layer->m_anticheatSpike && !m_layer->m_levelEndAnimationStarted) this->noteNoclip();
 }
 
 void Lab::noteNoclip() {

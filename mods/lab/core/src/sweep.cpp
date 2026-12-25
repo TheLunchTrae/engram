@@ -281,6 +281,7 @@ std::optional<Shifts> Sweep::next(const Recording& recording) {
         const int middle = (found.clicks[0].low + found.clicks[0].high) / 2;
         Shifts units{};
         units[0] = middle;
+        if (this->leavesOutside(units)) return std::nullopt;
         if (middle % m_units == 0) {
             // A whole step, which the first stage tried.
             Shifts steps{};
@@ -339,6 +340,16 @@ void Sweep::report(RunOutcome outcome, std::span<const Landing> landings) {
     }
 }
 
+bool Sweep::leavesOutside(const Shifts& shifts) const {
+    for (std::size_t i = 0; i < m_target.clicks.size(); ++i) {
+        if (shifts[i] == 0) continue;
+        Shifts at{};
+        while (this->cellAt(at) == Cell::Passed) at[i] += shifts[i] > 0 ? -1 : 1;
+        if (this->cellAt(at) == Cell::Outside) return true;
+    }
+    return false;
+}
+
 SweepResult Sweep::stepsResult() const {
     const std::size_t dims = m_target.clicks.size();
 
@@ -387,6 +398,7 @@ SweepResult Sweep::stepsResult() const {
     int bestReach = reach[this->indexOf(best)];
     if (std::any_of(m_cells.begin(), m_cells.end(), closes)) {
         eachPassed([&](const Shifts& shifts) {
+            if (this->leavesOutside(shifts)) return;
             const int own = reach[this->indexOf(shifts)];
             const bool better = own > bestReach
                 || (own == bestReach

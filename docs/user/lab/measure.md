@@ -44,7 +44,7 @@ A **step** is the game's own time unit: 240 to the second at normal speed, a lit
 2. **It checks that the run repeats.** Before it changes anything, the lab replays the run unchanged. The replay must put the players in exactly the same place after every step, twice in a row. If it does not, the lab stops and sweeps nothing: on a level that does not repeat, a replay that dies says nothing about the click.
 3. **It moves one click.** The lab replays the run with the click one step earlier, then one step later, then two, and so on outward. A replay passes when the players are alive at the end of the recorded run.
 4. **It stops where the click stops working.** On each side, the window ends at the last timing that passes before one that dies, or before the click would pass another click on the same button. The lab looks 12 steps each way for one click, and no further than the recorded run goes. A window that reaches that far is shown as "or more".
-5. **It recommends the middle.** The timing with the most room on both sides is the one to aim for. If the lab finds no end on either side, it recommends the timing you recorded.
+5. **It recommends the middle.** The timing with the most room on both sides is the one to aim for. If the lab finds no end on either side, it recommends the timing you recorded. For a click right after the respawn or right before the pause, the lab cannot look past that moment, and never tells you to click further from it than you did.
 
 The clicks of a [chain](../engram/killer-clicks.md#chains) depend on each other, so the lab moves them together, 4 steps each way. It reports the timings that leave every click of the chain the most room at once. A chain of more than three clicks is swept as its three neighboring clicks with the most recent deaths.
 
@@ -62,7 +62,7 @@ To measure the clicks of one case:
 2. Arm the lab, respawn at the case's starting point, and play the part.
 3. Sweep as usual. With a saved case in use or a kept seed, **Sweep flagged clicks** goes by your attempts on that case.
 
-The lab also watches what the level does in each replay. If the level does something else than in your run, the replay does not count, even if you would have survived it.
+The lab also watches what the level does in each replay. If the level does something else than in your run before or around the moved click, or a random trigger picks something else at any time, the replay does not count, even if you would have survived it. A level that makes its own randomness, as Limbo does, can still slip through when it draws after the click: see [Limits](../reference/limits.md).
 
 ## Which clicks are swept
 

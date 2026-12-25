@@ -1,6 +1,5 @@
 #pragma once
 
-#include <engram/noclip.hpp>
 #include <engram/seeds.hpp>
 #include <lab/compare.hpp>
 #include <lab/rhythm.hpp>
@@ -182,7 +181,6 @@ private:
     bool m_resetting = false;
     bool m_deathSeen = false;
     int m_destroying = 0;
-    engram::HitWatch m_hits;
 
     StepSplit m_split;
     // The inputs of the update being split. A respawn from inside the update

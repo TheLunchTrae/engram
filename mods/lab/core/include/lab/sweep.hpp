@@ -152,6 +152,9 @@ private:
     bool inside(const Shifts& steps) const;
     std::size_t indexOf(const Shifts& steps) const;
     Cell cellAt(const Shifts& steps) const;
+    // Whether the shifts move a click away from the first or last step of
+    // the recording, which says nothing about where the click survives.
+    bool leavesOutside(const Shifts& shifts) const;
     void queueAround(const Shifts& steps);
     Shifts unitsOf(const Shifts& steps) const;
     // The result in whole steps, from the first stage alone.
