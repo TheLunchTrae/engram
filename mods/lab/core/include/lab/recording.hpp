@@ -42,7 +42,8 @@ enum class Timing : std::uint8_t {
     InSteps,    // inputs inside steps, as Click Between Frames in its normal mode applies them
 };
 
-// The game runs this many steps a second.
+// The game runs this many steps in a second of its own time. Under a time
+// warp above 1 it runs more of them in a second of the player's.
 inline constexpr double kStepsPerSecond = 240.0;
 
 // A shift is counted in units. A recording with every input on a step has

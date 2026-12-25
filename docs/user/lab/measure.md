@@ -29,6 +29,7 @@ Each click the lab swept has two lines, such as:
 | best 1 step late | The timing with the most room on both sides. When two timings have the same room, it is the one nearer to where you made the click. |
 | or more | The lab found no end on that side: the window reaches as far as it looked, or to the start or end of your run. It may be wider. |
 | only as recorded | The click works at the recorded timing and at no other one the lab tried. |
+| earlier not known, later not known | The lab could not try that side, for example because you clicked right after the respawn. |
 | Window 25 ms | The width of the window as time: here six steps, from the earliest timing that works to the latest. |
 | Moved with 1 other click, all good within 1 step | The click was swept with the other clicks of its chain. Every click of the chain can be off by that much at once. |
 | The sweep stopped at its replay limit | The lab reports what it had found by then. |

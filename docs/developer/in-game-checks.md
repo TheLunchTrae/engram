@@ -332,7 +332,7 @@ Verification is the instrument. It compares where both players are after every s
 - **A buffered click**: the same with a cube run in which you press in the air before a landing and keep holding, so that the jump is buffered. The run repeats, and that click's window is a whole number of steps wide, a multiple of 4.2 ms.
 - **Slopes and moving platforms**: the same with clicks made while the cube is on a slope, and on a platform that a move trigger moves.
 - **Frame rates**: record at 60 FPS and sweep at 60, then do the same at 144, at 240 and at 360 or the highest your monitor has. Then record at one frame rate, change it in the pause menu before you start the sweep, and sweep at another. Each run repeats: a replay does not depend on the frame rate.
-- **Speed and time warp**: the same with a run through a speed portal, and through a time warp trigger.
+- **Speed and time warp**: the same with a run through a speed portal, and through a time warp trigger. In a part that a time warp speeds up, the early and the late time of a line add up to its **Window**.
 - **Each kind of checkpoint**: the same from a start position in practice mode, from a vanilla practice checkpoint, and from a Practice Checkpoint Permanence checkpoint.
 - **After a death with a click in it**: die on a step that you click in, let the game respawn you, play the part and sweep it. The run repeats. If it does not, and does after a respawn from the pause menu, note it in [The lab](lab.md#inputs-inside-a-step): Click Between Frames keeps its state of the last split step across the respawn.
 

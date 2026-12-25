@@ -67,6 +67,15 @@ std::string roomOf(const ClickRating& rating, const ClickStat& click) {
     return formatSpan(rating.roomX, click.speed) + " of room" + (rating.open ? " or more" : "");
 }
 
+// What is known to less than a step is worth a tenth of a millisecond.
+std::string preciseSpan(double distance, double speed) {
+    const auto ms = toMs(std::abs(distance), speed);
+    if (!ms) return formatSpan(distance, speed);
+    char buffer[32];
+    std::snprintf(buffer, sizeof(buffer), "%.1f ms", *ms);
+    return buffer;
+}
+
 bool lessRoom(const Side& side, const Side& other) {
     return side.leastRoomMs && other.leastRoomMs && *side.leastRoomMs < *other.leastRoomMs;
 }
@@ -212,14 +221,6 @@ std::string_view settingText(Refusal refusal) {
     }
 }
 
-std::string shiftText(int units, int unitsInStep) {
-    if (units == 0) return "as recorded";
-    const char* way = units < 0 ? " early" : " late";
-    if (unitsInStep <= 1) return count(std::abs(units), "step", "steps") + way;
-    char buffer[32];
-    std::snprintf(buffer, sizeof(buffer), "%.1f ms", std::abs(units) * 1000.0 / (kStepsPerSecond * unitsInStep));
-    return buffer + std::string(way);
-}
 
 std::vector<FindingText> describe(const Recording& recording, const Finding& finding) {
     std::vector<FindingText> lines;
@@ -231,25 +232,30 @@ std::vector<FindingText> describe(const Recording& recording, const Finding& fin
 
         FindingText text;
         text.title = clickName(click.kind) + " at " + formatPct(click.pct) + ": ";
-        const auto shift = [&](int units) { return shiftText(units, result.unitsInStep); };
-        if (window.low == window.high) {
-            text.title += "only " + shift(window.low);
+        // Where a unit is finer than a step, a shift reads as the time the
+        // player takes from the recorded x to the shifted one. The width is
+        // read the same way, so the two agree also where a time warp changes
+        // how long a step is.
+        const auto shift = [&](int units, double x) -> std::string {
+            if (units == 0) return "as recorded";
+            const std::string by = result.unitsInStep > 1 ? preciseSpan(x - click.x, click.speed)
+                                                          : count(std::abs(units), "step", "steps");
+            return by + (units < 0 ? " early" : " late");
+        };
+        const std::string low = shift(window.low, window.lowX);
+        const std::string high = shift(window.high, window.highX);
+        if (window.low != window.high) {
+            text.title += low + (window.lowOpen ? " or more" : "") + " to " + high + (window.highOpen ? " or more" : "")
+                + ", best " + shift(window.best, window.x);
+        } else if (window.lowOpen || window.highOpen) {
+            text.title += low + ", "
+                + (!window.highOpen ? "earlier" : !window.lowOpen ? "later" : "earlier and later") + " not known";
         } else {
-            text.title += shift(window.low) + (window.lowOpen ? " or more" : "") + " to " + shift(window.high)
-                + (window.highOpen ? " or more" : "") + ", best " + shift(window.best);
+            text.title += "only " + low;
         }
 
-        // A window known to less than a step is worth a tenth of a
-        // millisecond.
-        const double width = std::abs(window.highX - window.lowX);
-        const auto ms = toMs(width, click.speed);
-        if (window.fine && ms) {
-            char buffer[32];
-            std::snprintf(buffer, sizeof(buffer), "%.1f ms", *ms);
-            text.detail = "Window " + std::string(buffer) + ".";
-        } else {
-            text.detail = "Window " + formatSpan(width, click.speed) + ".";
-        }
+        const double width = window.highX - window.lowX;
+        text.detail = "Window " + (window.fine ? preciseSpan(width, click.speed) : formatSpan(width, click.speed)) + ".";
         if (result.clicks.size() > 1) {
             text.detail += " Moved with " + count(static_cast<int>(result.clicks.size()) - 1, "other click", "other clicks")
                 + ", all good within " + count(result.margin, "step", "steps") + ".";
