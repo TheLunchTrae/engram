@@ -65,7 +65,7 @@ The words this repository uses, in the code, the files the mods write and the do
 - **Verification**: the unchanged replays before any sweep. The recording must take the same course twice, step for step.
 - **Shift**: how far a click is moved in a replay: negative is earlier. It is counted in **units**: whole steps, or eighths of a step in a recording with inputs inside steps.
 - **Sweep**: the replays that find which shifts of one click, or of the clicks of a chain together, still pass.
-- **Window**: the shifts a click passes with. An end is closed where the next shift dies or the recording leaves no room for it, and **open** otherwise. A window is **fine** when its ends were found inside steps, at places where the click was not buffered.
+- **Window**: the shifts a click passes with. An end is closed where the next shift dies or the click would pass another of its own button, and **open** otherwise, as where the recording starts or ends. A window is **fine** when its ends were found inside steps, at places where the click was not buffered.
 - **Grain**: the share of a step that a lab timing's window is known to: 1, or an eighth for a fine window.
 - **Margin**: in a joint sweep, how many steps every click can be off its recommended shift at once.
 - **Untrusted**: a replay that left the recording's course before a moved click could have had an effect. A sweep with such a replay gives an untrusted result, which Engram is not given.

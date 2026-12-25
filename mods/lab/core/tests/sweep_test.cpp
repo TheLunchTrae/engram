@@ -90,7 +90,48 @@ TEST_CASE("of shift sets with the same room and the same movement the earliest f
     CHECK(result.clicks[1].best == 2);
 }
 
-TEST_CASE("a move the recording cannot make bounds a window without a replay") {
+TEST_CASE("a window that reaches the recording's start or end is open there") {
+    // The press is two steps after the respawn and the release three before
+    // the pause, and a click seven steps away on the same button.
+    const Recording recording = recordingOf({{press(), 2}, {release(), 9}, {press(), 57}}, 60);
+    const auto windowOf = [&](int click, int from, int to) {
+        Sweep sweep(recording, {{click}}, 12, 300);
+        runSweep(sweep, recording, [=](const Shifts& shifts) { return shifts[0] >= from && shifts[0] <= to; });
+        return sweep.result().clicks[0];
+    };
+
+    const ClickWindow start = windowOf(0, -100, 100);
+    CHECK(start.low == -2);
+    CHECK(start.lowOpen);
+    // A press cannot pass its release: that is an end.
+    CHECK(start.high == 7);
+    CHECK_FALSE(start.highOpen);
+
+    const ClickWindow end = windowOf(2, -5, 100);
+    CHECK(end.low == -5);
+    CHECK_FALSE(end.lowOpen);
+    CHECK(end.high == 3);
+    CHECK(end.highOpen);
+}
+
+TEST_CASE("a click that nothing stops is recommended as it was recorded") {
+    // The press can be moved three steps earlier, to where the recording
+    // begins, and passes everywhere. A death later than that says nothing
+    // for a move toward it, and one two steps later is a reason to press
+    // earlier.
+    const Recording recording = recordingOf({{press(), 3}}, 60);
+    const auto bestWith = [&](int latest) {
+        Sweep sweep(recording, {{0}}, 12, 300);
+        runSweep(sweep, recording, [=](const Shifts& shifts) { return shifts[0] <= latest; });
+        CHECK(sweep.result().clicks[0].lowOpen);
+        return sweep.result().clicks[0].best;
+    };
+    CHECK(bestWith(100) == 0);
+    CHECK(bestWith(9) == 0);
+    CHECK(bestWith(1) == -1);
+}
+
+TEST_CASE("a click of the same button bounds a window without a replay") {
     // The release follows the press three steps later, so the press can be
     // moved three steps later and no further.
     const Recording recording = recordingOf({{press(), 20}, {release(), 23}}, 60);
@@ -366,11 +407,14 @@ TEST_CASE("a chain of more than three clicks is swept as its three with the most
 }
 
 TEST_CASE("sections without click statistics flag nothing") {
-    const Recording recording = recordingOf({{press(), 10}}, 60);
-    ClickAnalysis analysis = analysisOf({stat(press(), 8, 12, true)});
-    REQUIRE(planTargets(recording, analysis, Scope::Flagged).size() == 1);
-    analysis.sections[0].state = ClickState::TooFewPasses;
-    CHECK(planTargets(recording, analysis, Scope::Flagged).empty());
+    const Recording recording = recordingOf({{press(), 10}, {release(), 20}}, 60);
+    ClickAnalysis killer = analysisOf({stat(press(), 8, 12, true)});
+    ClickAnalysis chain = analysisOf({stat(press(), 8, 12), stat(release(), 18, 22)}, {{0, 1}});
+    for (ClickAnalysis* analysis : {&killer, &chain}) {
+        REQUIRE(planTargets(recording, *analysis, Scope::Flagged).size() == 1);
+        analysis->sections[0].state = ClickState::TooFewPasses;
+        CHECK(planTargets(recording, *analysis, Scope::Flagged).empty());
+    }
 }
 
 TEST_CASE("sweeping every click takes each input on its own, in order") {
@@ -417,6 +461,23 @@ TEST_CASE("a sweep of a click inside a step finds each end of its window to an e
     CHECK(sweep.runs() == 12);
 }
 
+TEST_CASE("a click right after the respawn is not moved away from it, inside steps or in a chain") {
+    Recording recording = recordingOf({inside(press(), 2, 0.25, 0.75)}, 60);
+    recording.firstUpdate = 1;
+    Sweep fine(recording, {{0}}, 12, 300);
+    // Nine steps later it dies.
+    runSweep(fine, recording, [](const Shifts& shifts) { return shifts[0] < 72; });
+    REQUIRE(fine.result().clicks[0].lowOpen);
+    REQUIRE_FALSE(fine.result().clicks[0].highOpen);
+    CHECK(fine.result().clicks[0].best == 0);
+
+    // A press on the first step and a release that has to come soon after.
+    const Recording held = recordingOf({{press(), 0}, {release(), 8}}, 60);
+    Sweep joint(held, {{0, 1}}, 4, 300);
+    runSweep(joint, held, [](const Shifts& shifts) { return shifts[1] - shifts[0] <= 1; });
+    CHECK(joint.result().clicks[0].best == 0);
+}
+
 TEST_CASE("a window's middle on a whole step takes no further replay") {
     const Recording recording = pressInsideStep();
     Sweep sweep(recording, {{0}}, 12, 300);
@@ -458,7 +519,7 @@ TEST_CASE("a window with no end that a death marks is known to whole steps") {
     CHECK(toTimings(recording, result, 0).at(0).grain == 1);
 }
 
-TEST_CASE("a move the recording cannot make bounds a window inside a step without a replay") {
+TEST_CASE("a click of the same button bounds a window inside a step without a replay") {
     // The release is half a step after the press.
     Recording recording = recordingOf({inside(press(), 20, 0.25, 0), inside(release(), 20, 0.5, 0.25)}, 60);
     recording.firstUpdate = 1;
@@ -493,17 +554,21 @@ TEST_CASE("a click between steps is swept by whole steps beside clicks inside st
 
 TEST_CASE("a sweep that stops at its replay limit among the eighths keeps whole steps") {
     const Recording recording = pressInsideStep();
-    // Five whole steps and two of the three replays for the first end.
-    Sweep sweep(recording, {{0}}, 12, 7);
-    runSweep(sweep, recording, [](const Shifts& shifts) { return shifts[0] >= -13 && shifts[0] <= 21; });
+    // Five whole steps take five replays and each end three: two of the three
+    // for the first end, and for the last.
+    for (const int limit : {7, 10}) {
+        CAPTURE(limit);
+        Sweep sweep(recording, {{0}}, 12, limit);
+        runSweep(sweep, recording, [](const Shifts& shifts) { return shifts[0] >= -13 && shifts[0] <= 21; });
 
-    const SweepResult result = sweep.result();
-    CHECK_FALSE(result.complete);
-    CHECK(sweep.runs() == 7);
-    CHECK_FALSE(result.clicks[0].fine);
-    CHECK(result.clicks[0].low == -8);
-    CHECK(result.clicks[0].high == 16);
-    CHECK(result.clicks[0].best == 0);
+        const SweepResult result = sweep.result();
+        CHECK_FALSE(result.complete);
+        CHECK(sweep.runs() == limit);
+        CHECK_FALSE(result.clicks[0].fine);
+        CHECK(result.clicks[0].low == -8);
+        CHECK(result.clicks[0].high == 16);
+        CHECK(result.clicks[0].best == 0);
+    }
 }
 
 TEST_CASE("the replay limit holds for the middle of the window too") {
@@ -558,6 +623,24 @@ TEST_CASE("a window that ends where the click was buffered stays in whole steps"
     CHECK(toTimings(recording, buffered, 0).at(0).grain == 1.0);
 }
 
+TEST_CASE("a window in whole steps is recommended at a whole step") {
+    const Recording recording = pressInsideStep();
+    // The click is buffered in the last step it passes in, two after its
+    // own: the window is a step early to two late.
+    Sweep sweep(recording, {{0}}, 12, 300);
+    while (const auto shifts = sweep.next(recording)) {
+        const int shift = (*shifts)[0];
+        const double at = 20.25 + shift / 8.0;
+        const bool buffered = at >= 22 && at < 23;
+        const std::vector<Landing> landings = {{buffered ? 22.0 : at, buffered}};
+        sweep.report(shift >= -13 && at < 23 ? RunOutcome::Passed : RunOutcome::Died, landings);
+    }
+    const ClickWindow window = sweep.result().clicks[0];
+    CHECK(window.low == -8);
+    CHECK(window.high == 16);
+    CHECK(window.best % 8 == 0);
+}
+
 TEST_CASE("a replay among the eighths that was not trusted leaves the window in whole steps") {
     const Recording recording = pressInsideStep();
     Sweep sweep(recording, {{0}}, 12, 300);
@@ -601,4 +684,40 @@ TEST_CASE("a joint sweep finds each click's ends to an eighth around its whole-s
     const auto timings = toTimings(recording, result, 0);
     CHECK(timings.at(0).grain == 0.125);
     CHECK(timings.at(1).clicks == 2);
+}
+
+TEST_CASE("a window's middle is recommended only when its own replay passes") {
+    const Recording recording = pressInsideStep();
+    const auto bestWith = [&](RunOutcome middle) {
+        Sweep sweep(recording, {{0}}, 12, 300);
+        while (const auto shifts = sweep.next(recording)) {
+            const int shift = (*shifts)[0];
+            const std::vector<Landing> landings = {{20.25 + shift / 8.0}};
+            const bool inside = shift >= -13 && shift <= 21;
+            sweep.report(shift == 4 ? middle : inside ? RunOutcome::Passed : RunOutcome::Died, landings);
+        }
+        const ClickWindow window = sweep.result().clicks[0];
+        CHECK(window.x == 20.25 + window.best / 8.0);
+        return window.best;
+    };
+    CHECK(bestWith(RunOutcome::Passed) == 4);
+    CHECK(bestWith(RunOutcome::Died) == 0);
+    CHECK(bestWith(RunOutcome::Untrusted) == 0);
+}
+
+TEST_CASE("a chain is recommended at shifts that were replayed together") {
+    Recording recording = recordingOf({inside(press(), 20, 0.25, 0.75), inside(release(), 40, 0.5, 0.5)}, 80);
+    recording.firstUpdate = 1;
+    Sweep sweep(recording, {{0, 1}}, 4, 300);
+    runSweep(sweep, recording, [](const Shifts& shifts) {
+        return shifts[0] >= -3 && shifts[0] <= 21 && shifts[1] >= -3 && shifts[1] <= 19;
+    });
+
+    // The whole steps with the most room, and not the middle of the first
+    // click's window, which is at 9.
+    const SweepResult result = sweep.result();
+    CHECK(result.clicks[0].low == -3);
+    CHECK(result.clicks[0].high == 21);
+    CHECK(result.clicks[0].best == 8);
+    CHECK(result.clicks[1].best == 8);
 }

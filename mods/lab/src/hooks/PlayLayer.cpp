@@ -18,6 +18,16 @@ class $modify(LabPlayLayer, PlayLayer) {
         std::unique_ptr<Lab> lab;
     };
 
+    static void onModify(auto& self) {
+        // Ahead of the other mods' hooks on destroyPlayer, so that a hit that
+        // one of them keeps from the game is seen, and right behind Engram's,
+        // which is the first: Engram logs the releases that the lab makes
+        // after a death as long as its own hook has not returned.
+        if (!self.setHookPriorityPre("PlayLayer::destroyPlayer", Priority::First + 1)) {
+            log::warn("Could not set the hook priority of PlayLayer::destroyPlayer");
+        }
+    }
+
     bool init(GJGameLevel* level, bool dontCreateObjects) {
         // Before the original: the first respawn can happen inside it.
         m_fields->lab = std::make_unique<Lab>(this);
@@ -33,11 +43,11 @@ class $modify(LabPlayLayer, PlayLayer) {
 
     void destroyPlayer(PlayerObject* player, GameObject* object) {
         Lab* lab = Lab::of(this);
-        if (lab) lab->enterDestroy();
+        const unsigned spawn = lab ? lab->enterDestroy() : 0;
         PlayLayer::destroyPlayer(player, object);
         // The level can be left from inside the original, which takes the
         // lab with it.
-        if (lab && Lab::of(this) == lab) lab->leaveDestroy();
+        if (lab && Lab::of(this) == lab) lab->leaveDestroy(object, spawn);
     }
 
     void togglePracticeMode(bool practiceMode) {

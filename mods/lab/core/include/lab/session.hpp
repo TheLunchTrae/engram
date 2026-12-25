@@ -32,6 +32,7 @@ enum class Notice {
     Restarted,          // the level restarted in the middle of a replay
     NotFlagged,         // Engram could not mark a replay as a playback attempt
     LevelEnded,         // a replay reached the end of the level
+    Noclip,             // the player was hit and lived, or nothing can hit them
 };
 
 struct Limits {
@@ -129,6 +130,10 @@ public:
     // its `after` share. An update that arrives in parts is being split for
     // an input of the player's, and the lab leaves it alone.
     std::span<const Planned> updating(int player, float by);
+    // Whether one of those inputs is still to be applied when its place in
+    // the update comes, which counts it as applied: a hit in an earlier part
+    // can have ended the replay.
+    bool applyInStep(const Planned& input);
     // Which players the caller moves in parts around the inputs `updating`
     // just returned. A player that buffers inputs gets them before one
     // whole update, and where inside the step such an input is makes no
@@ -148,6 +153,10 @@ public:
 
     // A player died.
     void died();
+    // The player cannot die: they were hit and lived, or the game's Ignore
+    // Damage is on. A run then passes whatever its clicks do, so the replays
+    // stop, and a run being recorded is none to measure.
+    void noclip();
     // An input of the player's own, not one playback applied.
     void ownInput(const ClickKind& kind);
 
@@ -209,6 +218,7 @@ private:
     void beginRun();
     bool nextShifts();
     void closeSweep();
+    void beginSweep();
     std::span<const Planned> due(int step);
     void applied(const Planned& input);
     Slot slotOf(Place place) const;
@@ -232,6 +242,7 @@ private:
     // The count of steps at the run's first update of the players, -1
     // before it.
     int m_liveFirstUpdate = -1;
+    bool m_liveNoclip = false;
     std::vector<std::uint64_t> m_liveActivity;
     std::vector<Pick> m_livePicks;
 

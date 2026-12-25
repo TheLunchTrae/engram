@@ -60,7 +60,7 @@ void Session::stop(Notice why) {
     // The player was watching the level play itself: say why it stopped. At
     // the level's end the game shows its own screen.
     m_pauseWanted = why == Notice::Done || why == Notice::NotReproduced || why == Notice::LayoutChanged
-        || why == Notice::SeedLost || why == Notice::WrongStart || why == Notice::NotFlagged;
+        || why == Notice::SeedLost || why == Notice::WrongStart || why == Notice::NotFlagged || why == Notice::Noclip;
 }
 
 void Session::letGo() {
@@ -84,6 +84,7 @@ void Session::beginLive(const Frame& at) {
     m_liveActivity.push_back(m_activity);
     m_livePicks.clear();
     m_liveFirstUpdate = -1;
+    m_liveNoclip = false;
     m_live = true;
 }
 
@@ -131,11 +132,13 @@ void Session::closeSweep() {
     m_findings.push_back({m_sweep->result(), Handover::Waiting});
     m_sweep.reset();
     ++m_target;
-    if (m_target >= m_targets.size()) return;
+    if (m_target < m_targets.size()) this->beginSweep();
+}
+
+void Session::beginSweep() {
     const Target& target = m_targets[m_target];
-    m_sweep.emplace(
-        m_recording, target, target.clicks.size() > 1 ? m_limits.jointRadius : m_limits.radius, m_limits.maxRuns
-    );
+    const int radius = target.clicks.size() > 1 ? m_limits.jointRadius : m_limits.radius;
+    m_sweep.emplace(m_recording, target, radius, m_limits.maxRuns);
 }
 
 void Session::beginRun() {
@@ -217,8 +220,14 @@ std::span<const Planned> Session::updating(int player, float by) {
 
     const std::vector<Planned>& inputs = m_schedule.inStep;
     m_handed = m_nextInStep;
-    while (m_nextInStep < inputs.size() && inputs[m_nextInStep].step == m_step) this->applied(inputs[m_nextInStep++]);
+    while (m_nextInStep < inputs.size() && inputs[m_nextInStep].step == m_step) ++m_nextInStep;
     return {inputs.data() + m_handed, m_nextInStep - m_handed};
+}
+
+bool Session::applyInStep(const Planned& input) {
+    if (!m_running) return false;
+    this->applied(input);
+    return true;
 }
 
 void Session::splitting(bool first, bool second, bool twoPlayerDual) {
@@ -367,11 +376,7 @@ void Session::verified(bool same) {
         if (++m_verified < 2) return;
         m_state = State::Sweeping;
         m_target = 0;
-        const Target& target = m_targets.front();
-        m_sweep.emplace(
-            m_recording, target, target.clicks.size() > 1 ? m_limits.jointRadius : m_limits.radius,
-            m_limits.maxRuns
-        );
+        this->beginSweep();
         return;
     }
     if (m_otherLayout) m_layoutDiffered = true;
@@ -412,6 +417,11 @@ void Session::died() {
             && (m_firstMoved.slot == Slot::AfterStep || (m_firstMoved.slot == Slot::InUpdate && m_updated)));
     m_sweep->report(reached && !m_otherLayout ? RunOutcome::Died : RunOutcome::Untrusted, {});
     this->endRun();
+}
+
+void Session::noclip() {
+    if (m_state == State::Armed) m_liveNoclip = true;
+    this->stop(Notice::Noclip);
 }
 
 void Session::ownInput(const ClickKind& kind) {
@@ -457,6 +467,7 @@ Refusal Session::start(
     const RunSeed& seed
 ) {
     if (m_state != State::Armed || !m_live) return Refusal::NotRecording;
+    if (m_liveNoclip) return Refusal::Noclip;
 
     Recording recording;
     const Refusal refusal =

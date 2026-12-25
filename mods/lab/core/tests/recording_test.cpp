@@ -49,10 +49,14 @@ Recording insideSteps(std::vector<Input> inputs, int steps) {
     return recording;
 }
 
-bool planned(const Recording& recording, int click, int shift, Schedule& out) {
+Move moved(const Recording& recording, int click, int shift, Schedule& out) {
     const std::vector<int> clicks = {click};
     const std::vector<int> shifts = {shift};
     return plan(recording, clicks, shifts, out);
+}
+
+bool planned(const Recording& recording, int click, int shift, Schedule& out) {
+    return moved(recording, click, shift, out) == Move::Possible;
 }
 
 } // namespace
@@ -90,6 +94,10 @@ TEST_CASE("a click track that is not the run's inputs gives no recording") {
     shorter.clicks.pop_back();
     CHECK(record(inputs, shorter, recording) == Refusal::TrackMismatch);
 
+    ClickTrack longer = trackOf(inputs);
+    longer.clicks.push_back(longer.clicks[0]);
+    CHECK(record(inputs, longer, recording) == Refusal::TrackMismatch);
+
     ClickTrack other = trackOf(inputs);
     other.clicks[1].kind = press();
     CHECK(record(inputs, other, recording) == Refusal::TrackMismatch);
@@ -121,7 +129,7 @@ TEST_CASE("a run with an input inside a step is a recording only where inputs ar
 
 TEST_CASE("how the player's inputs reach the game decides how the lab replays them") {
     Timing timing = Timing::InSteps;
-    InputSetup setup;
+    GameSetup setup;
     CHECK(timingOf(setup, timing) == Refusal::None);
     CHECK(timing == Timing::OnSteps);
 
@@ -134,11 +142,11 @@ TEST_CASE("how the player's inputs reach the game decides how the lab replays th
     CHECK(timing == Timing::InSteps);
 
     // Either of its two settings that put inputs back on steps.
-    InputSetup onSteps = setup;
+    GameSetup onSteps = setup;
     onSteps.cbfClickOnSteps = true;
     CHECK(timingOf(onSteps, timing) == Refusal::None);
     CHECK(timing == Timing::OnSteps);
-    InputSetup disabled = setup;
+    GameSetup disabled = setup;
     disabled.cbfDisabled = true;
     CHECK(timingOf(disabled, timing) == Refusal::None);
     CHECK(timing == Timing::OnSteps);
@@ -146,11 +154,16 @@ TEST_CASE("how the player's inputs reach the game decides how the lab replays th
     // Its physics bypass works while the rest of it is disabled.
     disabled.cbfPhysicsBypass = true;
     CHECK(timingOf(disabled, timing) == Refusal::PhysicsBypass);
-    InputSetup unloaded = disabled;
+    GameSetup unloaded = disabled;
     unloaded.cbfLoaded = false;
     CHECK(timingOf(unloaded, timing) == Refusal::None);
 
-    InputSetup betweenSteps;
+    // Nothing kills the player, so no timing fails.
+    GameSetup undying;
+    undying.ignoreDamage = true;
+    CHECK(timingOf(undying, timing) == Refusal::IgnoreDamage);
+
+    GameSetup betweenSteps;
     betweenSteps.clickBetweenSteps = true;
     CHECK(timingOf(betweenSteps, timing) == Refusal::ClickBetweenSteps);
 }
@@ -212,15 +225,19 @@ TEST_CASE("a plan refuses a move that swaps a press with its release") {
     CHECK_FALSE(planned(recording, 0, 4, schedule));
 }
 
-TEST_CASE("a plan refuses a move out of the recording") {
-    const Recording recording = recordingOf({{press(), 2}, {release(), 8}}, 10);
+TEST_CASE("a plan refuses a move out of the recording, and says so apart from a click in the way") {
+    const Recording recording = recordingOf({{press(), 2}, {release(), 8}, {press(), 9}}, 10);
     Schedule schedule;
 
-    CHECK(planned(recording, 0, -2, schedule));
-    CHECK_FALSE(planned(recording, 0, -3, schedule));
+    CHECK(moved(recording, 0, -2, schedule) == Move::Possible);
+    CHECK(moved(recording, 0, -3, schedule) == Move::OutsideRecording);
+    CHECK(moved(recording, 2, 1, schedule) == Move::Possible);
+    CHECK(moved(recording, 2, 2, schedule) == Move::OutsideRecording);
 
-    CHECK(planned(recording, 1, 2, schedule));
-    CHECK_FALSE(planned(recording, 1, 3, schedule));
+    // The release meets the press after it before the recording's end, and
+    // further out both are in its way.
+    CHECK(moved(recording, 1, 2, schedule) == Move::Blocked);
+    CHECK(moved(recording, 1, 3, schedule) == Move::Blocked);
 }
 
 TEST_CASE("a plan gives a step that is as it was recorded the recording's own shares") {
@@ -243,6 +260,13 @@ TEST_CASE("a plan gives a step that is as it was recorded the recording's own sh
     CHECK(schedule.inStep[2].step == 7);
     CHECK(schedule.inStep[2].before == 0.5);
     CHECK(schedule.inStep[2].after == 0.5);
+
+    // The same in a chain with a click of that step that is not moved.
+    const std::vector<int> clicks = {1, 2};
+    const std::vector<int> shifts = {0, 8};
+    REQUIRE(plan(recording, clicks, shifts, schedule) == Move::Possible);
+    CHECK(schedule.inStep[1].before == 0.2);
+    CHECK(schedule.inStep[1].after == 0.49999997);
 }
 
 TEST_CASE("a plan moves an input inside a step by eighths of a step") {
@@ -311,10 +335,10 @@ TEST_CASE("an input inside a step stays where the game updates the players") {
 
     // No update comes before the first step, and none after the last one
     // the recording has.
-    CHECK(planned(recording, 0, -12, schedule));
-    CHECK_FALSE(planned(recording, 0, -13, schedule));
-    CHECK(planned(recording, 1, 11, schedule));
-    CHECK_FALSE(planned(recording, 1, 12, schedule));
+    CHECK(moved(recording, 0, -12, schedule) == Move::Possible);
+    CHECK(moved(recording, 0, -13, schedule) == Move::OutsideRecording);
+    CHECK(moved(recording, 1, 11, schedule) == Move::Possible);
+    CHECK(moved(recording, 1, 12, schedule) == Move::OutsideRecording);
 }
 
 TEST_CASE("an input between steps moves by whole steps in a recording with inputs inside steps") {

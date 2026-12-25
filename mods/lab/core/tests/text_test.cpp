@@ -33,16 +33,6 @@ TEST_CASE("the panel's first line says what the lab is doing") {
     CHECK(stateText({State::Sweeping, Notice::None, false, 2, 5, 13}) == "The lab is on sweep 2 of 5.");
 }
 
-TEST_CASE("a shift reads as steps early or late") {
-    CHECK(shiftText(0, 1) == "as recorded");
-    CHECK(shiftText(-3, 1) == "3 steps early");
-    CHECK(shiftText(1, 1) == "1 step late");
-    // A step is a 240th of a second, and a unit here an eighth of that.
-    CHECK(shiftText(0, 8) == "as recorded");
-    CHECK(shiftText(-5, 8) == "2.6 ms early");
-    CHECK(shiftText(16, 8) == "8.3 ms late");
-}
-
 TEST_CASE("a finding reads as a window in steps and in time") {
     // The recording's clicks are logged at 240 units a second, so one unit
     // of x is a little over four milliseconds.
@@ -92,6 +82,7 @@ TEST_CASE("a finding for a click inside a step reads in time to a tenth of a mil
     window.high = 2;
     window.best = -2;
     window.fine = true;
+    window.x = 20.25;
     window.lowX = 19.75;
     window.highX = 20.75;
     finding.result.clicks.push_back(window);
@@ -108,6 +99,50 @@ TEST_CASE("a finding for a click inside a step reads in time to a tenth of a mil
     lines = describe(recording, finding);
     CHECK(lines[0].title == "Press at 20%: 4.2 ms early to 1.0 ms late, best 1.0 ms early");
     CHECK(lines[0].detail == "Window 5 ms.");
+}
+
+TEST_CASE("the two sides of a finding add up to its window where the game's time is sped up") {
+    // Three eighths of a step either way. With twice the speed for the same
+    // x a step, a step takes half as long.
+    const auto linesAt = [](double speed) {
+        Recording recording = recordingOf({inside(press(), 20, 0.5, 0.5)}, 80);
+        recording.clicks[0].speed = speed;
+        Finding finding;
+        finding.result.unitsInStep = 8;
+        ClickWindow window;
+        window.low = -3;
+        window.high = 3;
+        window.fine = true;
+        window.x = 20.5;
+        window.lowX = 20.125;
+        window.highX = 20.875;
+        finding.result.clicks.push_back(window);
+        return describe(recording, finding).at(0);
+    };
+
+    CHECK(linesAt(240).title == "Press at 20%: 1.6 ms early to 1.6 ms late, best as recorded");
+    CHECK(linesAt(240).detail == "Window 3.1 ms.");
+    CHECK(linesAt(480).title == "Press at 20%: 0.8 ms early to 0.8 ms late, best as recorded");
+    CHECK(linesAt(480).detail == "Window 1.6 ms.");
+    // Without a speed there is no time to tell.
+    CHECK(linesAt(0).title == "Press at 20%: 0.4 units early to 0.4 units late, best as recorded");
+    CHECK(linesAt(0).detail == "Window 0.8 units.");
+}
+
+TEST_CASE("a click that passes only as recorded says which side was not found") {
+    const Recording recording = recordingOf({{press(), 20}}, 80);
+    const auto titleOf = [&](bool lowOpen, bool highOpen) {
+        Finding finding;
+        ClickWindow window;
+        window.lowOpen = lowOpen;
+        window.highOpen = highOpen;
+        finding.result.clicks.push_back(window);
+        return describe(recording, finding).at(0).title;
+    };
+    CHECK(titleOf(false, false) == "Press at 20%: only as recorded");
+    CHECK(titleOf(true, false) == "Press at 20%: as recorded, earlier not known");
+    CHECK(titleOf(false, true) == "Press at 20%: as recorded, later not known");
+    CHECK(titleOf(true, true) == "Press at 20%: as recorded, earlier and later not known");
 }
 
 TEST_CASE("a run that did not repeat reads by how its inputs reached the game") {
@@ -129,6 +164,7 @@ TEST_CASE("a refusal over a setting names the setting to change") {
     CHECK(settingText(Refusal::PhysicsBypass) == "Turn off Enable Physics Bypass in Click Between Frames");
     CHECK(settingText(Refusal::ClickBetweenSteps) == "Turn off Click Between Steps in the game's options");
     CHECK(settingText(Refusal::NoStepHooks) == "Turn on Click on Steps in Click Between Frames");
+    CHECK(settingText(Refusal::IgnoreDamage) == "Turn off Ignore Damage in the game's options");
     CHECK(settingText(Refusal::NotRecording).empty());
 }
 

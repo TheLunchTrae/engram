@@ -67,9 +67,9 @@ struct ClickWindow {
     int best = 0;
     int low = 0;
     int high = 0;
-    // Neither a death nor a move the recording cannot make marks this end of
-    // the window: it reaches the sweep's edge, a run the sweep did not make,
-    // or a run that was not trusted.
+    // Neither a death nor another input of the click's button marks this end
+    // of the window: it reaches the sweep's edge, the recording's start or
+    // end, a run the sweep did not make, or a run that was not trusted.
     bool lowOpen = false;
     bool highOpen = false;
     // The window's marked ends are known to a unit that is finer than a
@@ -126,14 +126,18 @@ public:
     // `landings` holds where each of the sweep's clicks was.
     void report(RunOutcome outcome, std::span<const Landing> landings);
 
-    // The shifts with the largest margin, and each click's window through
-    // them. Of several with the same margin, the one that moves the clicks
+    // The shifts with the largest margin, or none where no end of the region
+    // was found, and each click's window through them. Of several with the same margin, the one that moves the clicks
     // least, and of those the earliest.
     SweepResult result() const;
 
 private:
-    enum class Cell : std::uint8_t { Unknown, Queued, Passed, Died, Untrusted, Impossible };
+    enum class Cell : std::uint8_t { Unknown, Queued, Passed, Died, Untrusted, Blocked, Outside };
     enum class Stage : std::uint8_t { Steps, Ends, Middle };
+
+    // Whether a set of shifts next to one that passed marks an end there: it
+    // dies, or an input of the same button is in the way.
+    static bool closes(Cell cell) { return cell == Cell::Died || cell == Cell::Blocked; }
 
     // One marked end of a click's window, while the step it is in is halved.
     struct End {
@@ -148,6 +152,9 @@ private:
     bool inside(const Shifts& steps) const;
     std::size_t indexOf(const Shifts& steps) const;
     Cell cellAt(const Shifts& steps) const;
+    // Whether the shifts move a click away from the first or last step of
+    // the recording, which says nothing about where the click survives.
+    bool leavesOutside(const Shifts& shifts) const;
     void queueAround(const Shifts& steps);
     Shifts unitsOf(const Shifts& steps) const;
     // The result in whole steps, from the first stage alone.

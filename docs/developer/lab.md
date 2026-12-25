@@ -34,7 +34,7 @@ Every hook calls the original with the arguments it received and returns what th
 | --- | --- | --- |
 | `PlayLayer::init` | before the original | Creates the level's `Lab`, disarmed. |
 | `PlayLayer::resetLevel` | around the original | Before: notes that the game is restarting, so that the releases the game makes during a restart are not taken for the player's. After: tells the session where the players respawned. |
-| `PlayLayer::destroyPlayer` | around the original | Tells the session of a death, also when another mod respawns from inside the death. |
+| `PlayLayer::destroyPlayer`, right behind Engram's hook | around the original | Tells the session of a death, also when another mod respawns from inside the death, and of a hit that the player lived through ([Trust](#trust)). |
 | `PlayLayer::togglePracticeMode` | before the original | Disarms the lab when practice mode is turned off. |
 | `PlayLayer::onQuit` | before the original | Disarms the lab. |
 | `GJBaseGameLayer::update` | before the original | On the play layer, while armed: stops the lab when the level has ended, carries out a restart or a pause the session asked for, and refreshes the indicator. |
@@ -136,6 +136,8 @@ While armed, the lab records every attempt from its respawn: each input of the p
 - Engram flags no click that the run contains, for **Sweep flagged clicks**;
 - a setting is on that the lab cannot repeat a run with: the game's **Click Between Steps**, or Click Between Frames' **Enable Physics Bypass**. The lab does not arm with either on;
 - Click Between Frames applies inputs inside steps and one of the lab's hooks for it could not be turned on. The lab does not arm then either, and Geode's log says which hook;
+- the game's **Ignore Damage** is on (`m_ignoreDamage` on the play layer). The lab does not arm with it on either;
+- the run shows noclip ([Trust](#trust)): Ignore Damage was on during it, or the player was hit and lived;
 - an input of the run is inside a step, and inputs land between steps by now, because **Click on Steps** or **Disable CBF** was turned on after the run.
 
 ## Verification
@@ -186,7 +188,9 @@ A replay passes when the players are alive once everything the game does in the 
 
 The sweep starts from the recording, which passes, and replays the neighbors of every set of shifts that passed: each click one step earlier, the same, or one step later. It so covers the whole region of passing shifts that is joined to the recording, and the failures around it, and nothing further out. It stops at the radius set for it, 12 steps for one click and 4 for a chain, and at the replay limit.
 
-From what passed, the sweep recommends the shifts with the largest **margin**: the number of steps every click can be off, each in either direction and all at once, with the run still passing. Of several, it takes the one that moves the clicks least. For one click that is the middle of its window. Each click then gets its **window**: the shifts it passes with while the other clicks stand at their recommended shifts. An end of a window is closed where the next shift dies, or where the recording leaves no room for it: the click would leave the recording or pass its neighbor on the same button. Any other end is open: it reaches the radius, a replay the limit left out, or a replay that was not trusted.
+From what passed, the sweep recommends the shifts with the largest **margin**: the number of steps every click can be off, each in either direction and all at once, with the run still passing. Of several, it takes the one that moves the clicks least. For one click that is the middle of its window. A click never moves away from the recording's first or last step: a window that ends there goes on for all the lab knows, so its middle would only follow from where the recording was cut off, and could lie nearer the death on the other side. For a chain that begins on the recording's first step this can leave every click as recorded, also where another click of it has more room to one side. Each click then gets its **window**: the shifts it passes with while the other clicks stand at their recommended shifts. An end of a window is closed where the next shift dies, or where the click would pass its neighbor on the same button. Any other end is open: it reaches the radius, the recording's first or last step, a replay the limit left out, or a replay that was not trusted. The recording begins where the player respawned and ends where they paused, which says nothing about the click.
+
+Where nothing in the radius closes an end, no shift is known to be better than another, and the sweep recommends the clicks as they were recorded. The middle of such a window would only follow from where the recording was cut off.
 
 Replays run in real time. The lab changes no speed, so a sweep of a five-second recording with a window ten steps wide takes about a minute.
 
@@ -195,11 +199,13 @@ Replays run in real time. The lab changes no speed, so a sweep of a five-second 
 In a recording with inputs inside steps, a shift is counted in **units** of an eighth of a step, about half a millisecond. Whole steps are swept first, exactly as above, and they decide the recommended shifts of a chain and every margin. Then, for each click that was recorded inside a step:
 
 1. **Ends.** At each end of the click's window that a death marks, the lab halves the step between the last shift that passed and the first that died, three replays for an end. A shift that is no run takes no replay. The other clicks of a chain stand at their recommended shifts.
-2. **Middle.** A sweep of one click then recommends the middle of the window it found, and replays it once when it is not a whole step. When that replay does not pass, the recommendation stays on its whole step.
+2. **Middle.** A sweep of one click then recommends the middle of the window it found, unless that is a move away from the recording's first or last step, and replays it once when it is not a whole step. When that replay does not pass, the recommendation stays on its whole step.
 
-A window whose ends were found this way is **fine**: it is known to an eighth of a step, and the panel shows it in milliseconds to a tenth. An end that reaches the radius or the edge of the recording stays on its whole step. So does every end of a click that was recorded between steps or that its player buffered, which the lab moves by whole steps only. When a replay of these stages is not trusted or the replay limit ends them, the window stays in whole steps and the result says so as it does for any sweep.
+A window whose ends were found this way is **fine**: it is known to an eighth of a step, and the panel shows it to a tenth of a millisecond. An end that reaches the radius or the edge of the recording stays on its whole step. So does every end of a click that was recorded between steps or that its player buffered, which the lab moves by whole steps only. When a replay of these stages is not trusted or the replay limit ends them, the window stays in whole steps and the result says so as it does for any sweep.
 
 A click can also be buffered where a replay moves it to. Its player then gets it before one whole update, so every place inside that step does the same, and Engram logs the click at the x where the step began. When the last shift that passes at an end of a window is such a click, the x of that end says no more than its step, and the window stays in whole steps: its grain is 1, as for a click between steps.
+
+The panel shows the shifts of such a recording as time. It works a shift's time out as it does the window's width: from the x between the two clicks, as the replays' click tracks have it, and the recorded click's x speed, which Engram measures in the player's own time. A step is a 240th of a second of the game's time, and a time warp above 1 fits more of them into a second of the player's, so a time counted from steps would be too long there and the two sides of a line would not add up to its width. Shifts in whole steps are shown as steps.
 
 One click with both ends marked takes up to seven replays more than its whole steps, and each click of a chain up to six.
 
@@ -221,7 +227,9 @@ A replay whose picks are not the recording's is untrusted, whether it passed or 
 
 A sweep with an untrusted replay has an untrusted result. The panel shows it as such, and Engram is not given its timings.
 
-Trust does not cover noclip. A replay passes when the players are alive, so under a mod's noclip or the game's ignore-damage option a replay that goes through an obstacle passes, and it stays on the recording's course when the recorded run was made the same way. Engram flags such an attempt in its own log ([Architecture](architecture.md#flags)), but its interface does not tell the lab, so the lab hands that window over like any other. The user guide tells the player to turn noclip off.
+A replay passes when the players are alive, so a player who cannot die passes with every shift. The lab goes by the game's `m_ignoreDamage`, read before every frame, and by any object that hit the player without killing them, apart from the game's own anti-cheat spike (`m_anticheatSpike`) and hits during the end animation. That is stricter than the rule Engram flags [noclip](architecture.md#flags) with, which forgives an attempt the first object that hits the player: most sweeps are of a click at a single obstacle, and with it forgiven every shift would pass. When a replay shows noclip, the lab stops at once and drops the sweep in progress. A recorded run that shows it is refused.
+
+The lab sees a hit only where the game calls `PlayLayer::destroyPlayer`. The lab's hook on it runs ahead of every other mod's but Engram's, so it also sees a hit that a mod keeps from the original. A mod that keeps the game from calling the function at all shows nothing, to the lab or to Engram. That, and that a clean run shows no other hit that the player lives through, are [in-game checks](in-game-checks.md#noclip).
 
 ## Between replays
 
@@ -230,7 +238,7 @@ Trust does not cover noclip. A replay passes when the players are alive, so unde
 - A restart in the middle of a replay that the lab did not ask for stops the lab. The game lets go of every button in a restart, so the lab releases nothing afterward.
 - When a replay ends, the lab releases every button it still holds.
 - A level that ends during a replay stops the lab: `m_levelEndAnimationStarted` or `m_hasCompletedLevel` is set on the play layer, the game shows its own end screen, and there is no run to restart into. A recording must end before the level does. The two members are the ones the game's own `PlayLayer::canPauseGame` reads, which is inline in the bindings. That a restart clears them is an [in-game check](in-game-checks.md#sweeps).
-- When the sweeps are done, and when the lab stops because the run does not repeat, the level does something else, a replay starts from another seed or respawns elsewhere, or Engram does not mark a replay, it pauses the game through `PlayLayer::pauseGame`, and the panel shows why. It does not pause when the player takes over or restarts the level, or when the level ends: the game is theirs then.
+- When the sweeps are done, and when the lab stops because the run does not repeat, the level does something else, a replay starts from another seed or respawns elsewhere, Engram does not mark a replay, or a replay shows noclip, it pauses the game through `PlayLayer::pauseGame`, and the panel shows why. It does not pause when the player takes over or restarts the level, or when the level ends: the game is theirs then.
 
 ## Engram
 
@@ -264,7 +272,7 @@ The **estimate** is the chance that a side passes, worked out from its clicks. I
 
 **Timing.** Each click has a chance that its timing is right, and the part is the product of those chances.
 
-- A click's **room** is the length of x in which it passes. Where a sweep found a window for the click, the room is the window. Otherwise it is the click's surviving range, and only when a death marks an end of it: a click with no early and no late death shows where the player clicks, not where the room ends. A range of x holds one step more of room than its width, because the game applies inputs at whole steps. A sweep's window whose ends were found inside steps holds an eighth of a step more instead: the timing's `grain`.
+- A click's **room** is the length of x in which it passes. Where a sweep found a window for the click, the room is the window. Otherwise it is the click's surviving range, and only when a death marks an end of it: a click with no early and no late death shows where the player clicks, not where the room ends. A range of x holds one step more of room than its width, because the game applies inputs at whole steps. A step is taken as a 240th of a second of the player's time, which is more than it is under a time warp above 1. A sweep's window whose ends were found inside steps holds an eighth of a step more instead: the timing's `grain`.
 - The player's **spread** on the click is Engram's measurement. With few samples it is pulled toward an assumed spread, on a logarithmic scale: `assumedSamples` samples' worth of the assumption against the samples there are. The assumed spread is the player's typical spread on the level's well-sampled clicks that come about as fast after the input before them, then on all of the level's well-sampled clicks, and 20 ms when the level has fewer than three of them. A spread smaller than whole steps can show counts as the spread of one step.
 - The chance is that of a normally distributed timing, aimed at the middle of the room, landing inside it: `1 - ends × Φ(-room / (2 × spread))`, where `ends` is how many ends of the room are marked. A sweep marks the ends of its window that are closed. Where the sweep did not look further, nothing says that the click dies there, and the panel says "or more". What such an end costs is read from the player's deaths past it instead, as below.
 - A click whose room nothing marks is not known to go wrong by its timing, and neither is one whose range has no width because its x speed is not known. Its chance starts at `unmarkedHit` instead of 1, in the next step.

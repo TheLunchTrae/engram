@@ -31,11 +31,6 @@ std::string_view refusalText(Refusal refusal);
 // notification. Empty for every other refusal.
 std::string_view settingText(Refusal refusal);
 
-// A shift of `units`, of which a step has `unitsInStep`. In whole steps
-// where a unit is one: "3 steps early", "1 step late", "as recorded". In
-// time where a unit is finer: "2.6 ms early".
-std::string shiftText(int units, int unitsInStep);
-
 // One click of a finished sweep.
 struct FindingText {
     // "Press at 43.2%: 2 steps early to 4 steps late, best 1 step late", or

@@ -4,7 +4,7 @@ A click's **window** is how far early and how far late the click still works. Yo
 
 ## Run a sweep
 
-1. Turn off **Click Between Steps** in the game's options and restart the level. The lab does not arm while that option is on. Click Between Frames can stay on: see [Click Between Frames](click-between-frames.md).
+1. Turn off noclip and, in the game's options, **Ignore Damage** and **Click Between Steps**, and restart the level. The lab does not arm while one of those options is on. Click Between Frames can stay on: see [Click Between Frames](click-between-frames.md).
 2. In practice mode, pause and select the pink **L** button, then **Arm**. You can also set a key for this in the lab's settings. While the lab is armed, a label at the top of the screen says **Lab armed**, or **Lab playing back** during replays.
 3. Respawn at your checkpoint, with every button up, and play the part you want to test without dying. Do not place checkpoints on the way, and stop before the end of the level.
 4. A little after the part, pause, open the lab again and choose what to measure:
@@ -27,8 +27,9 @@ Each click the lab swept has two lines, such as:
 | --- | --- |
 | 2 steps early to 4 steps late | The window, measured from where you made the click in the recorded run. |
 | best 1 step late | The timing with the most room on both sides. When two timings have the same room, it is the one nearer to where you made the click. |
-| or more | The window reaches as far as the lab looked on that side. It may be wider. |
+| or more | The lab found no end on that side: the window reaches as far as it looked, or to the start or end of your run. It may be wider. |
 | only as recorded | The click works at the recorded timing and at no other one the lab tried. |
+| earlier not known, later not known | The lab could not try that side, for example because you clicked right after the respawn. |
 | Window 25 ms | The width of the window as time: here six steps, from the earliest timing that works to the latest. |
 | Moved with 1 other click, all good within 1 step | The click was swept with the other clicks of its chain. Every click of the chain can be off by that much at once. |
 | The sweep stopped at its replay limit | The lab reports what it had found by then. |
@@ -42,8 +43,8 @@ A **step** is the game's own time unit: 240 to the second at normal speed, a lit
 1. **It records your run.** While the lab is armed, it notes every press and release of each attempt with the step it landed on, and where the players were after every step.
 2. **It checks that the run repeats.** Before it changes anything, the lab replays the run unchanged. The replay must put the players in exactly the same place after every step, twice in a row. If it does not, the lab stops and sweeps nothing: on a level that does not repeat, a replay that dies says nothing about the click.
 3. **It moves one click.** The lab replays the run with the click one step earlier, then one step later, then two, and so on outward. A replay passes when the players are alive at the end of the recorded run.
-4. **It stops where the click stops working.** On each side, the window ends at the last timing that passes before one that dies, or at the last timing the click can be moved to: a click cannot pass the click before or after it on the same button, and cannot leave the recorded run. The lab looks 12 steps each way for one click. A window that reaches that far is shown as "or more".
-5. **It recommends the middle.** The timing with the most room on both sides is the one to aim for.
+4. **It stops where the click stops working.** On each side, the window ends at the last timing that passes before one that dies, or before the click would pass another click on the same button. The lab looks 12 steps each way for one click, and no further than the recorded run goes. A window that reaches that far is shown as "or more".
+5. **It recommends the middle.** The timing with the most room on both sides is the one to aim for. If the lab finds no end on either side, it recommends the timing you recorded. For a click right after the respawn or right before the pause, the lab cannot look past that moment, and never tells you to click further from it than you did.
 
 The clicks of a [chain](../engram/killer-clicks.md#chains) depend on each other, so the lab moves them together, 4 steps each way. It reports the timings that leave every click of the chain the most room at once. A chain of more than three clicks is swept as its three neighboring clicks with the most recent deaths.
 
@@ -61,7 +62,7 @@ To measure the clicks of one case:
 2. Arm the lab, respawn at the case's starting point, and play the part.
 3. Sweep as usual. With a saved case in use or a kept seed, **Sweep flagged clicks** goes by your attempts on that case.
 
-The lab also watches what the level does in each replay. If the level does something else than in your run, the replay does not count, even if you would have survived it.
+The lab also watches what the level does in each replay. If the level does something else than in your run before or around the moved click, or a random trigger picks something else at any time, the replay does not count, even if you would have survived it. A level that makes its own randomness, as Limbo does, can still slip through when it draws after the click: see [Limits](../reference/limits.md).
 
 ## Which clicks are swept
 
@@ -80,6 +81,8 @@ When a sweep does not start, or stops, the lab's panel says why. A sweep uses up
 | No run is recorded yet | Arm the lab first, then respawn, play the part without dying, and pause while the player is alive. The lab records an attempt only from its respawn, and keeps no run that is longer than a minute. |
 | The recorded run has no input to move | Record a run with at least one click in it. |
 | A button was already down when the run began | Respawn with every button up and record again. |
+| With the game's Ignore Damage on | Turn it off in the game's options, then respawn and record again. |
+| Noclip or the game's Ignore Damage | You were hit and lived, or Ignore Damage was on. Turn off noclip in your mod menu and Ignore Damage in the game's options, then record again. |
 | An input of this run landed inside a step | A setting of Click Between Frames changed after the recording. Respawn and record again. |
 | Engram's click log does not match the recorded run | Turn tracking on for the level in Engram, then respawn and record again. |
 | Engram flags no click in the recorded run | Select **Sweep every click**, or record a run through a section with killer clicks. |

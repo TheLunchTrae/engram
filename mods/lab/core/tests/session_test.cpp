@@ -26,12 +26,33 @@ Bench holdLevel(int earliest = 6, int latest = 14) {
 const std::vector<Input> kHold = {{press(), 10}};
 constexpr int kLength = 40;
 
+// Four inputs, so that there are inputs left to play when playback ends.
+const std::vector<Input> kTaps = {{press(), 10}, {release(), 20}, {press(), 25}, {release(), 30}};
+
+// A level without gates in the first replay of `script`, with `steps` steps of
+// it complete.
+Bench replaying(const std::vector<Input>& script, int steps) {
+    Bench bench;
+    bench.session.arm();
+    bench.play(script, kLength);
+    REQUIRE(bench.start() == Refusal::None);
+    REQUIRE(bench.session.takeReset());
+    bench.respawn();
+    for (int i = 0; i < steps; ++i) bench.step();
+    return bench;
+}
+
 // Arms the lab, plays the hold through the gate and starts the sweep of
 // every click.
 Refusal recordAndStart(Bench& bench, Scope scope = Scope::Every, const ClickAnalysis& analysis = {}) {
     bench.session.arm();
     bench.play(kHold, kLength);
     return bench.start(scope, {}, analysis);
+}
+
+// Plays on to the last step of the first replay that moves a click.
+void playSweepsFirstReplay(Bench& bench) {
+    while (bench.session.progress().state != State::Sweeping || bench.steps != kLength) bench.tick();
 }
 
 // The hold's press swept one step early and one step late, with `spoil`
@@ -108,7 +129,7 @@ TEST_CASE("an unchanged replay applies each input where the player made it") {
     // Playback lets go of the button it still held at the recording's end.
     REQUIRE(bench.track.clicks.size() == 2);
     CHECK(bench.track.clicks[1].kind == release());
-    CHECK_FALSE(bench.down);
+    CHECK_FALSE(bench.first.down);
 }
 
 TEST_CASE("verification finds where in a step the game applies inputs") {
@@ -136,7 +157,7 @@ TEST_CASE("a run that does not repeat twice is refused and nothing is swept") {
     Bench bench = holdLevel();
     // The second unchanged replay takes another course.
     bench.duringReplay = [](Bench& game, int step) {
-        if (game.playbackAttempts == 2 && step == 3) game.y += 1;
+        if (game.playbackAttempts == 2 && step == 3) game.first.y += 1;
     };
     REQUIRE(recordAndStart(bench) == Refusal::None);
     bench.replay();
@@ -152,7 +173,7 @@ TEST_CASE("a run that does not repeat twice is refused and nothing is swept") {
 TEST_CASE("a replay that dies where the run lived is not a repeat") {
     Bench bench = holdLevel();
     bench.duringReplay = [](Bench& game, int step) {
-        if (step == 20) game.y = 0;
+        if (step == 20) game.first.y = 0;
     };
     REQUIRE(recordAndStart(bench) == Refusal::None);
     bench.replay();
@@ -186,7 +207,7 @@ TEST_CASE("a replay that leaves the run's course before the moved click is not t
     // step no moved click can have reached.
     Bench shaken = holdLevel();
     shaken.duringReplay = [](Bench& game, int step) {
-        if (game.playbackAttempts == 3 && step == 2) game.y += 1;
+        if (game.playbackAttempts == 3 && step == 2) game.first.y += 1;
     };
     REQUIRE(recordAndStart(shaken) == Refusal::None);
     shaken.replay();
@@ -226,12 +247,8 @@ TEST_CASE("a replay whose click track is not the inputs the lab applied is not t
 }
 
 TEST_CASE("an input of the player's own ends playback, which lets go of its buttons first") {
-    Bench bench = holdLevel();
-    REQUIRE(recordAndStart(bench) == Refusal::None);
-    REQUIRE(bench.session.takeReset());
-    bench.respawn();
-    for (int i = 0; i < 15; ++i) bench.step();
-    REQUIRE(bench.down);
+    Bench bench = replaying(kTaps, 15);
+    REQUIRE(bench.first.down);
     REQUIRE(bench.track.clicks.size() == 1);
 
     // The player presses the button playback is holding.
@@ -245,11 +262,31 @@ TEST_CASE("an input of the player's own ends playback, which lets go of its butt
     REQUIRE(bench.track.clicks.size() == 3);
     CHECK(bench.track.clicks[1].kind == release());
     CHECK(bench.track.clicks[2].kind == press());
-    CHECK(bench.down);
+    CHECK(bench.first.down);
 
     // No input follows: playback is over.
     for (int i = 0; i < 30; ++i) bench.step();
     CHECK(bench.track.clicks.size() == 3);
+}
+
+TEST_CASE("an input of the player's own goes in place of one of the replay's that is due at the same step") {
+    // Ten steps are complete, and the press of step 10 is due before the
+    // next.
+    Bench bench = replaying(kTaps, 10);
+    REQUIRE(bench.track.clicks.empty());
+    bench.step({{release(2), 0}});
+    CHECK(bench.session.progress().notice == Notice::Interrupted);
+    for (int i = 0; i < kLength; ++i) bench.step();
+    REQUIRE(bench.track.clicks.size() == 1);
+    CHECK(bench.track.clicks[0].kind == release(2));
+}
+
+TEST_CASE("playback lets go of the second player's button too") {
+    Bench bench = replaying({{press(2), 10}}, 15);
+    bench.step({{press(), 0}});
+    REQUIRE(bench.track.clicks.size() == 3);
+    CHECK(bench.track.clicks[1].kind == release(2));
+    CHECK(bench.track.clicks[2].kind == press());
 }
 
 TEST_CASE("a restart in the middle of a replay stops the lab") {
@@ -259,7 +296,7 @@ TEST_CASE("a restart in the middle of a replay stops the lab") {
     bench.respawn();
     for (int i = 0; i < 15; ++i) bench.step();
 
-    REQUIRE(bench.down);
+    REQUIRE(bench.first.down);
     bench.respawn();
     CHECK(bench.session.progress().state == State::Armed);
     CHECK(bench.session.progress().notice == Notice::Restarted);
@@ -360,21 +397,115 @@ TEST_CASE("a flagged chain is swept jointly and gives a timing for each of its c
     CHECK(timings[1].highX == 21);
 }
 
-TEST_CASE("disarming in the middle of a replay lets go of what playback holds") {
-    Bench bench = holdLevel();
-    REQUIRE(recordAndStart(bench) == Refusal::None);
-    REQUIRE(bench.session.takeReset());
-    bench.respawn();
-    for (int i = 0; i < 15; ++i) bench.step();
-    REQUIRE(bench.down);
+TEST_CASE("disarming in the middle of a replay ends it and lets go of what playback holds") {
+    Bench bench = replaying(kTaps, 15);
+    REQUIRE(bench.first.down);
 
     bench.session.disarm();
-    const Releases releases = bench.session.takeReleases();
-    REQUIRE(releases.count == 1);
-    CHECK(releases.kinds[0] == release());
+    bench.letGo();
     CHECK(bench.session.progress().state == State::Disarmed);
-    CHECK(bench.session.beforeStep().empty());
-    CHECK_FALSE(bench.session.takeReset());
+    CHECK_FALSE(bench.session.replaying());
+    REQUIRE(bench.track.clicks.size() == 2);
+    CHECK(bench.track.clicks[1].kind == release());
+    for (int i = 0; i < kLength; ++i) bench.step();
+    CHECK(bench.track.clicks.size() == 2);
+}
+
+TEST_CASE("disarming forgets what was asked of the game") {
+    Bench asked;
+    REQUIRE(recordAndStart(asked) == Refusal::None);
+    asked.session.disarm();
+    asked.session.arm();
+    CHECK_FALSE(asked.session.takeReset());
+
+    Bench stopped = replaying(kTaps, 5);
+    stopped.session.stop(Notice::NotFlagged);
+    stopped.session.disarm();
+    stopped.session.arm();
+    CHECK_FALSE(stopped.session.takePause());
+
+    Bench passed = replaying(kTaps, 0);
+    playSweepsFirstReplay(passed);
+    CHECK(passed.session.beforeStep().empty());
+    REQUIRE(passed.session.wantsTrack());
+    passed.session.disarm();
+    CHECK_FALSE(passed.session.wantsTrack());
+}
+
+TEST_CASE("arming, stopping and disarming change nothing out of turn") {
+    Session disarmed;
+    disarmed.stop(Notice::None);
+    CHECK(disarmed.progress().state == State::Disarmed);
+
+    Bench recording;
+    recording.session.arm();
+    recording.play(kTaps, kLength);
+    recording.session.stop(Notice::None);
+    CHECK(recording.session.progress().recording);
+
+    Bench playing = replaying(kTaps, 5);
+    playing.session.arm();
+    CHECK(playing.session.progress().state == State::Verifying);
+}
+
+TEST_CASE("what is left of an attempt after its replay stopped is not recorded") {
+    Bench bench = replaying(kTaps, 5);
+    bench.session.stop(Notice::None);
+    CHECK_FALSE(bench.session.progress().recording);
+    for (int i = 0; i < 10; ++i) bench.step();
+    CHECK(bench.start() == Refusal::NotRecording);
+}
+
+TEST_CASE("a replay of a sweep lets go of its button when it ends") {
+    Bench bench = replaying(kHold, 0);
+    playSweepsFirstReplay(bench);
+    REQUIRE(bench.first.down);
+    bench.step();
+    CHECK_FALSE(bench.session.replaying());
+    CHECK_FALSE(bench.first.down);
+}
+
+TEST_CASE("a second player that leaves the course alone is noticed") {
+    const auto noticeWith = [](float by) {
+        Bench bench = holdLevel();
+        bench.dual = true;
+        bench.duringReplay = [by](Bench& game, int step) {
+            if (step == 20) game.second.y += by;
+        };
+        REQUIRE(recordAndStart(bench) == Refusal::None);
+        bench.replay();
+        return bench.session.progress().notice;
+    };
+    CHECK(noticeWith(0) == Notice::Done);
+    CHECK(noticeWith(1) == Notice::NotReproduced);
+}
+
+TEST_CASE("a run in which the player was hit and lived is not measured") {
+    // The gate wants the press later than it was made.
+    Bench bench = holdLevel(12, 14);
+    bench.noclip = true;
+    CHECK(recordAndStart(bench) == Refusal::Noclip);
+    CHECK(bench.session.progress().state == State::Armed);
+
+    // The next run is recorded afresh.
+    bench.noclip = false;
+    bench.gates.clear();
+    bench.play(kHold, kLength);
+    CHECK(bench.start() == Refusal::None);
+}
+
+TEST_CASE("a replay in which the player was hit and lived stops the lab and leaves no window") {
+    // The recorded press passes the gate, and one step later does not.
+    Bench bench = holdLevel(6, 10);
+    bench.noclip = true;
+    REQUIRE(recordAndStart(bench) == Refusal::None);
+    bench.replay();
+    CHECK(bench.session.progress().state == State::Armed);
+    CHECK(bench.session.progress().notice == Notice::Noclip);
+    CHECK(bench.paused);
+    CHECK_FALSE(bench.first.down);
+    CHECK(bench.session.findings().empty());
+    CHECK(handOver(bench.session).empty());
 }
 
 TEST_CASE("the progress names the sweep and the replay in hand") {
@@ -433,7 +564,7 @@ TEST_CASE("a replay must be on the recording's course up to the step of the move
     // N + 1. A replay must match the recording up to the step of its moved
     // click: 9 and 10 where inputs go in before a step, and one more where
     // they go in after it, because the press is then counted a step later.
-    const auto shake = [](Bench& game) { game.y += 1; };
+    const auto shake = [](Bench& game) { game.first.y += 1; };
     CHECK(untrustedOf(false, 8, shake) == 2);
     CHECK(untrustedOf(false, 9, shake) == 1);
     CHECK(untrustedOf(false, 10, shake) == 0);
@@ -670,6 +801,21 @@ TEST_CASE("a click on its own is moved as far as the single limit, and a chain a
     REQUIRE(chain.session.findings().size() == 1);
     CHECK(chain.session.findings()[0].result.clicks[0].high == 1);
     CHECK(chain.session.findings()[0].result.clicks[0].highOpen);
+
+    // Every sweep goes by its own target, not by the first one's.
+    Bench mixed;
+    mixed.session.arm();
+    mixed.play({{press(), 5}, {release(), 12}, {press(), 19}, {release(), 26}, {press(), 33}}, kLength);
+    const ClickAnalysis flagged = analysisOf(
+        {stat(press(), 4, 6), stat(release(), 11, 13), stat(press(), 18, 20), stat(release(), 25, 27),
+         stat(press(), 32, 34, true)},
+        {{0, 1}, {2, 3}}
+    );
+    REQUIRE(mixed.start(Scope::Flagged, limits, flagged) == Refusal::None);
+    mixed.replay();
+    REQUIRE(mixed.session.findings().size() == 3);
+    CHECK(mixed.session.findings()[1].result.clicks[0].high == 1);
+    CHECK(mixed.session.findings()[2].result.clicks[0].high == 3);
 }
 
 TEST_CASE("a run with more inputs than a recording holds is not recorded") {
@@ -869,7 +1015,7 @@ TEST_CASE("a sweep's replay that picks something else after the moved click is n
             bench.duringReplay = [&](Bench& game, int step) {
                 if (game.session.progress().state != State::Sweeping) return;
                 if (step == 15) spoil(game);
-                if (step == 25 && dies) game.y = 100;
+                if (step == 25 && dies) game.first.y = 100;
             };
             bench.session.arm();
             bench.play(kHold, kLength);
@@ -908,7 +1054,7 @@ TEST_CASE("a moved click may move the moment of a pick and the groups after it")
     bool picked = false;
     bench.onSpawn = [&](Bench&, int) { picked = false; };
     bench.level = [&](Bench& game) {
-        if (game.y < 10 || picked) return;
+        if (game.first.y < 10 || picked) return;
         picked = true;
         game.pick(3);
     };

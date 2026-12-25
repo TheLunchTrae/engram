@@ -42,7 +42,8 @@ enum class Timing : std::uint8_t {
     InSteps,    // inputs inside steps, as Click Between Frames in its normal mode applies them
 };
 
-// The game runs this many steps a second.
+// The game runs this many steps in a second of its own time. Under a time
+// warp above 1 it runs more of them in a second of the player's.
 inline constexpr double kStepsPerSecond = 240.0;
 
 // A shift is counted in units. A recording with every input on a step has
@@ -159,11 +160,15 @@ enum class Refusal {
     ClickBetweenSteps,  // the game's own Click Between Steps is on
     NoStepHooks,        // the lab's hooks for inputs inside steps are not in place
     TimingChanged,      // an input is inside a step, and inputs are on steps now
+    IgnoreDamage,       // the game's Ignore Damage is on
+    Noclip,             // the player was hit in the run and lived
 };
 
-// What the game and Click Between Frames do with the player's inputs, as the
-// mod layer reads it.
-struct InputSetup {
+// The settings of the game and of Click Between Frames that a replay depends
+// on, as the mod layer reads them.
+struct GameSetup {
+    // The game's own Ignore Damage: nothing kills the player.
+    bool ignoreDamage = false;
     // The game's own Click Between Steps, as the level being played has it.
     bool clickBetweenSteps = false;
     // Click Between Frames is loaded, and what its settings say.
@@ -175,9 +180,9 @@ struct InputSetup {
     bool stepHooks = false;
 };
 
-// How inputs reach the game with this setup, or why the lab cannot repeat a
+// How inputs reach the game with this setup, or why the lab cannot measure a
 // run made with it.
-Refusal timingOf(const InputSetup& setup, Timing& out);
+Refusal timingOf(const GameSetup& setup, Timing& out);
 
 // The recording of a run with these inputs and frames, whose click track
 // Engram logged as `track`. Playback starts with every button up, so a run
@@ -205,15 +210,38 @@ struct Schedule {
     std::vector<Planned> inStep;
 };
 
+// Whether a recording's clicks can be moved some way.
+enum class Move : std::uint8_t {
+    Possible,
+    // An input would pass another of its own button, which would swap a
+    // press with its release, or an input on a step would move by part of
+    // one.
+    Blocked,
+    // An input would land before the recording's start or after its end.
+    // That is where the player respawned and paused, and no limit of the
+    // click's.
+    OutsideRecording,
+};
+
 // The recording's inputs with input clicks[i] moved by shifts[i] units,
 // later when positive. An input on a step moves by whole steps and stays on
 // a step. An input inside a step moves to the place inside a step that is
-// that much later. False when the move is not a run: an input would land
-// outside the recording, an input on a step would move by part of one, or an
-// input would pass another of its own button, which would swap a press with
-// its release.
-bool plan(
+// that much later. `out` is a run only when the move is possible.
+Move plan(
     const Recording& recording, std::span<const int> clicks, std::span<const int> shifts, Schedule& out
 );
+
+// Goes through one update of the players by `whole` in the parts that a
+// replay's inputs for inside that step split it into: `part` gets each part,
+// and whether it is the first and the last, and `apply` each input, between
+// two parts. There is at least one input.
+template <class Part, class Apply>
+void eachPart(float whole, std::span<const Planned> inputs, Part&& part, Apply&& apply) {
+    for (std::size_t i = 0; i < inputs.size(); ++i) {
+        part(partOf(whole, inputs[i].before), i == 0, false);
+        apply(inputs[i]);
+    }
+    part(partOf(whole, inputs.back().after), false, true);
+}
 
 } // namespace engram::lab

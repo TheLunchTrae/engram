@@ -73,15 +73,41 @@ inline void runSweep(Sweep& sweep, const Recording& recording, const std::functi
 
 // A level in one line: x advances one unit a step, y climbs while the button
 // is down and sinks to the floor while it is up, and a gate at an x kills a
-// player whose y is outside it.
+// player whose y is outside it. A gate between two whole x is met inside a
+// step, by the end of the part that reaches it.
 struct Gate {
-    int x = 0;
+    double x = 0;
     double low = 0;
     double high = 0;
+    int player = 1;
 };
 
 // What the game moves a player by in one step's update.
 inline constexpr float kWholeUpdate = 0.25f;
+
+// One of the level's two players.
+struct Body {
+    // The player buffers inputs: Click Between Frames applies an input
+    // inside a step before one whole update instead of splitting it. Always,
+    // or from this x on.
+    bool buffering = false;
+    int bufferingFrom = std::numeric_limits<int>::max();
+
+    float y = 0;
+    bool down = false;
+    // How much of the update in progress has moved the player.
+    double passed = 0;
+    // Every part the player was moved by in the attempt in progress, in
+    // order.
+    std::vector<float> parts;
+
+    void respawn() {
+        y = 0;
+        down = false;
+        passed = 0;
+        parts.clear();
+    }
+};
 
 // The game around a session, doing what the mod layer does: it reports
 // respawns, steps, deaths and the player's inputs, applies the inputs the
@@ -110,19 +136,14 @@ struct Bench {
     // The game updates the players before a step's hook instead of after
     // it.
     bool updateFirst = false;
-    // The player buffers inputs: Click Between Frames applies an input
-    // inside a step before one whole update instead of splitting it. Always,
-    // or from this x on.
-    bool buffering = false;
-    int bufferingFrom = std::numeric_limits<int>::max();
-    // Dual mode in which the first player buffers and only the second is
-    // moved in parts. The second is then the player this level moves.
-    bool secondInParts = false;
-    // A two-player level in dual mode, where the second player's key moves
-    // the second player alone.
-    bool twoPlayerDual = false;
-    // The key that moves this level's player.
+    // Dual mode: the second player is in the level.
+    bool dual = false;
+    // A two-player level, where in dual mode each key moves its own player.
+    bool twoPlayer = false;
+    // The key that moves the players everywhere else.
     int key = 1;
+    // A player that is hit lives.
+    bool noclip = false;
     // The game leaves out the player's update in this step of a replay.
     int stallAt = -1;
     // What the run starts from, and what Engram reads of a replay's start
@@ -136,14 +157,13 @@ struct Bench {
     std::uint64_t random = 0;
 
     int x = 0;
-    float y = 0;
-    // How much of the update in progress has moved the player.
-    double passed = 0;
-    // Every part the player was moved by, in order, in the attempt in
-    // progress and in each finished one.
-    std::vector<float> parts;
+    Body first;
+    Body second;
+    // The first player's parts in each finished attempt.
     std::vector<std::vector<float>> allParts;
-    bool down = false;
+    // The lab split the update in progress, and moved the second player in
+    // it.
+    bool labSplit = false;
     bool dead = false;
     int steps = 0;
     int attempts = 0;
@@ -161,16 +181,25 @@ struct Bench {
     ClickTrack track;
     std::vector<ClickTrack> tracks;
 
-    Frame frame() const { return {static_cast<float>(x), y, 0, 0}; }
+    Frame frame() const {
+        const auto at = static_cast<float>(x);
+        return dual ? Frame{at, first.y, at, second.y} : Frame{at, first.y, 0, 0};
+    }
+
+    bool moves(const ClickKind& kind, int player) const {
+        if (kind.button != 1 || (player == 2 && !dual)) return false;
+        return dual && twoPlayer ? kind.player == player : kind.player == key;
+    }
 
     void apply(const ClickKind& kind) {
         Click click;
         click.kind = kind;
-        click.x = x + passed;
+        click.x = x + (playerMoved(kind, twoPlayer, dual) == 2 ? second : first).passed;
         click.pct = x;
         click.speed = 240;
         track.clicks.push_back(click);
-        if (kind.player == key && kind.button == 1) down = kind.push;
+        if (this->moves(kind, 1)) first.down = kind.push;
+        if (this->moves(kind, 2)) second.down = kind.push;
     }
 
     // An input the session makes, as opposed to the player.
@@ -229,13 +258,12 @@ struct Bench {
     void respawn() {
         if (attempts > 0) {
             tracks.push_back(track);
-            allParts.push_back(parts);
+            allParts.push_back(first.parts);
         }
         track = {};
-        parts.clear();
         x = spawnX;
-        y = 0;
-        down = false;
+        first.respawn();
+        second.respawn();
         dead = false;
         steps = 0;
         random = session.playing() && replaySeed ? *replaySeed : seed.key.seed;
@@ -246,77 +274,106 @@ struct Bench {
         if (session.playing()) ++playbackAttempts;
     }
 
-    // Moves the player by a part of a step's update.
-    void move(float by) {
-        parts.push_back(by);
-        passed += by / kWholeUpdate;
-        y = down ? y + by / kWholeUpdate : std::max(0.0f, y - by / kWholeUpdate);
+    // A gate that the player is outside of.
+    void hit() {
+        if (!noclip) {
+            this->die();
+            return;
+        }
+        session.noclip();
+        this->letGo();
     }
 
-    bool buffers() const { return buffering || x >= bufferingFrom; }
+    // Moves a player by a part of a step's update.
+    void move(Body& body, float by) {
+        if (dead) return;
+        const double share = by / kWholeUpdate;
+        const double from = body.passed;
+        body.parts.push_back(by);
+        body.passed += share;
+        body.y = body.down ? body.y + by / kWholeUpdate : std::max(0.0f, body.y - by / kWholeUpdate);
+        for (const Gate& gate : gates) {
+            const double at = gate.x - x;
+            // A gate at a whole x is met at the step's end.
+            if (at > from && at <= body.passed && at < 1) this->pass(gate, body);
+        }
+    }
+
+    void pass(const Gate& gate, const Body& body) {
+        if (&body != (gate.player == 2 ? &second : &first)) return;
+        if (!dead && (body.y < gate.low || body.y > gate.high)) this->hit();
+    }
+
+    // Whether Click Between Frames, and the lab after it, updates the player
+    // in parts around a step's inputs.
+    bool inParts(const Body& body) const {
+        return !body.buffering && x < body.bufferingFrom && (dual || &body == &first);
+    }
 
     // What the lab's hook does with an update of the first player by `by`
     // that reaches it: it moves the players in parts around the replay's
-    // inputs for this update, or gives a player that buffers them the
+    // inputs for this update, and gives a player that buffers them the
     // inputs first.
     void arrive(float by) {
         const std::span<const Planned> mine = session.updating(1, by);
         if (mine.empty()) {
-            this->move(by);
+            this->move(first, by);
             return;
         }
-        const bool inParts = !this->buffers();
-        session.splitting(inParts && !secondInParts, inParts && secondInParts, twoPlayerDual);
-        if (!inParts) {
-            for (const Planned& input : mine) this->inject(input.kind);
-            this->move(by);
-            return;
-        }
-        for (const Planned& input : mine) {
-            this->move(partOf(by, input.before));
-            this->inject(input.kind);
-        }
-        this->move(partOf(by, mine.back().after));
+        const bool firstInParts = this->inParts(first);
+        const bool secondInParts = this->inParts(second);
+        session.splitting(firstInParts, secondInParts, dual && twoPlayer);
+        labSplit = true;
+        eachPart(
+            by, mine,
+            [&](float part, bool, bool last) {
+                if (firstInParts || last) this->move(first, firstInParts ? part : by);
+                if (dual && (secondInParts || last)) this->move(second, secondInParts ? part : by);
+            },
+            [&](const Planned& input) {
+                if (session.applyInStep(input)) this->inject(input.kind);
+            }
+        );
     }
 
-    // The game's update of the player in one step, with the inputs the
+    // An update of the second player that reaches the lab's hook.
+    void arriveSecond(float by) {
+        session.updating(2, by);
+        this->move(second, by);
+    }
+
+    // The game's update of the players in one step, with the inputs the
     // player makes inside it. It does what the game, Click Between Frames
     // and the lab's hooks around the update do between them.
     void update(const std::vector<Input>& own) {
         this->mark();
         session.updateBegan(kWholeUpdate);
-        passed = 0;
-        if (own.empty() || this->buffers()) {
-            // The update arrives whole, after the inputs of a player that
-            // buffers them.
-            for (const Input& input : own) this->own(input.kind);
+        first.passed = 0;
+        second.passed = 0;
+        labSplit = false;
+        if (own.empty()) {
             this->arrive(kWholeUpdate);
-        } else if (secondInParts) {
-            // Click Between Frames moves the second player in parts around
-            // the inputs, and the first by the whole update before the
-            // second's last part.
-            const auto part = [&](double share) {
-                const float by = partOf(kWholeUpdate, share);
-                session.updating(2, by);
-                this->move(by);
-            };
-            for (const Input& input : own) {
-                part(input.before);
-                this->own(input.kind);
-            }
-            session.updating(1, kWholeUpdate);
-            part(own.back().after);
         } else {
-            // Click Between Frames splits the update around the inputs, and
-            // each part reaches the lab's hook.
+            // Click Between Frames moves the players in parts around the
+            // inputs, and one that buffers them by the whole update after
+            // the last.
+            const bool firstInParts = this->inParts(first);
+            const bool secondInParts = this->inParts(second);
             for (const Input& input : own) {
-                this->arrive(partOf(kWholeUpdate, input.before));
+                const float part = partOf(kWholeUpdate, input.before);
+                if (firstInParts) this->arrive(part);
+                if (secondInParts) this->arriveSecond(part);
                 this->own(input.kind);
             }
-            this->arrive(partOf(kWholeUpdate, own.back().after));
+            const float rest = partOf(kWholeUpdate, own.back().after);
+            this->arrive(firstInParts ? rest : kWholeUpdate);
+            if (dual) this->arriveSecond(secondInParts ? rest : kWholeUpdate);
         }
         session.updateEnded();
-        passed = 0;
+        // The game's own update of the second player.
+        if (dual && own.empty() && !labSplit) this->arriveSecond(kWholeUpdate);
+        first.passed = 0;
+        second.passed = 0;
     }
 
     // What the game does to the player between two steps' hooks.
@@ -328,12 +385,10 @@ struct Bench {
             if (input.place == Place::InStep) own.push_back(input);
         }
         this->update(own);
+        if (dead) return;
         ++x;
         for (const Gate& gate : gates) {
-            if (gate.x == x && (y < gate.low || y > gate.high)) {
-                this->die();
-                return;
-            }
+            if (gate.x == x) this->pass(gate, gate.player == 2 ? second : first);
         }
     }
 

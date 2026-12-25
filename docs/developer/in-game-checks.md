@@ -332,7 +332,7 @@ Verification is the instrument. It compares where both players are after every s
 - **A buffered click**: the same with a cube run in which you press in the air before a landing and keep holding, so that the jump is buffered. The run repeats, and that click's window is a whole number of steps wide, a multiple of 4.2 ms.
 - **Slopes and moving platforms**: the same with clicks made while the cube is on a slope, and on a platform that a move trigger moves.
 - **Frame rates**: record at 60 FPS and sweep at 60, then do the same at 144, at 240 and at 360 or the highest your monitor has. Then record at one frame rate, change it in the pause menu before you start the sweep, and sweep at another. Each run repeats: a replay does not depend on the frame rate.
-- **Speed and time warp**: the same with a run through a speed portal, and through a time warp trigger.
+- **Speed and time warp**: the same with a run through a speed portal, and through a time warp trigger. In a part that a time warp speeds up, the early and the late time of a line add up to its **Window**.
 - **Each kind of checkpoint**: the same from a start position in practice mode, from a vanilla practice checkpoint, and from a Practice Checkpoint Permanence checkpoint.
 - **After a death with a click in it**: die on a step that you click in, let the game respawn you, play the part and sweep it. The run repeats. If it does not, and does after a respawn from the pause menu, note it in [The lab](lab.md#inputs-inside-a-step): Click Between Frames keeps its state of the last split step across the respawn.
 
@@ -402,6 +402,7 @@ When a run does not repeat, the panel says that the run did not replay the same 
 - While replays run, the label counts them: **Sweep 1 of 3, replay 5**.
 - A replay that dies respawns in the game's own time, and the next replay starts from the same checkpoint.
 - When the sweeps are done, the game pauses, the label reads **Done. The results are in the lab's panel**, and the panel lists each click with its window in steps and in milliseconds.
+- **A click right after the respawn**: record a run with a click made at once after the respawn, in a part with nothing to hit, and sweep it. The line reads **or more** on both sides and **best as recorded**.
 - **The last step counts**: record a run that ends a moment before a spike that your last click clears, and sweep that click. A shift that hits the spike just after the recording's end may pass, and one that hits it within the recording does not: no window reaches a shift whose replay you saw die.
 - **Stop** in the panel ends the replays and leaves the lab armed. **Disarm** ends them and removes the label.
 - **Taking over**: press the jump button during a replay. The lab stops, the label reads **Stopped: you took over**, your press acts as a press, and no button stays down after you let go.
@@ -412,6 +413,17 @@ When a run does not repeat, the panel says that the run did not replay the same 
 - **After the level's end**: finish a level in practice mode, restart it from the end screen, arm the lab, record a run and sweep it. The sweep runs, and the lab does not stop with **Stopped: a replay reached the level's end**. This confirms that a restart clears both members.
 - **Automatic checkpoints** on, with one placed during the recorded run: the lab stops and says that a replay did not respawn where the recording began.
 - No stall at a respawn between replays, and no visible slowdown while armed.
+
+### Noclip
+
+Record each run through a jump over a single spike, and sweep the jump. A shift that touches the spike must never pass.
+
+- **Ignore Damage on before arming**: **Arm** shows the notice **Turn off Ignore Damage in the game's options** and the lab stays disarmed. Turned on between the run and the sweep, starting the sweep says the same.
+- **Ignore Damage on during a sweep**: pause a replay, turn it on, and resume. The lab stops with **Stopped: noclip is on** and pauses the game.
+- **Mega Hack's noclip during a sweep**: turn it on while a replay runs, and turn on nothing else. The first replay that touches the spike stops the lab with **Stopped: noclip is on**, and `lab.json` gets no timing. Then do it with noclip on from before the run: the run touches nothing, so the sweep starts, and stops in the same way. Then touch the spike in the run itself: starting the sweep says that noclip was on in the run. Do it with Mega Hack's noclip for both players, for one player only, and with any option it has that limits or counts noclip deaths. Repeat with any other mod menu you use.
+- **If a replay goes through the spike and the lab goes on**, look at that replay's line in `attempts.jsonl`. With `"noclip":true`, Engram saw the hit and the lab's hook on `PlayLayer::destroyPlayer` did not, so another hook runs ahead of it. With `false`, either the mod keeps the game from calling the function, or the spike was the first object to hit the player in the attempt, which Engram forgives and the lab does not: put a second spike right behind the first and sweep again. Note the mod, its version and which it was in [The lab](lab.md#trust).
+- **Clean runs are never refused**: without noclip, a sweep of 50 replays or more, also through slopes, orbs, portals and a dual part, never stops with **Stopped: noclip is on**, and no recorded run is refused for it. If one is, the game itself hits the player with an object that is not its anti-cheat spike.
+- **Releases after a death**: in `clicks.jsonl`, the line of a replay that died while holding ends with a release. The lab's hook on `PlayLayer::destroyPlayer` then runs inside Engram's.
 
 ### Random levels and cases
 
