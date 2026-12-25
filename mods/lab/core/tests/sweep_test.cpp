@@ -90,7 +90,45 @@ TEST_CASE("of shift sets with the same room and the same movement the earliest f
     CHECK(result.clicks[1].best == 2);
 }
 
-TEST_CASE("a move the recording cannot make bounds a window without a replay") {
+TEST_CASE("a window that reaches the recording's start or end is open there") {
+    // The press is two steps after the respawn and the release three before
+    // the pause, and a click seven steps away on the same button.
+    const Recording recording = recordingOf({{press(), 2}, {release(), 9}, {press(), 57}}, 60);
+    const auto windowOf = [&](int click, int from, int to) {
+        Sweep sweep(recording, {{click}}, 12, 300);
+        runSweep(sweep, recording, [=](const Shifts& shifts) { return shifts[0] >= from && shifts[0] <= to; });
+        return sweep.result().clicks[0];
+    };
+
+    const ClickWindow start = windowOf(0, -100, 100);
+    CHECK(start.low == -2);
+    CHECK(start.lowOpen);
+    // A press cannot pass its release: that is an end.
+    CHECK(start.high == 7);
+    CHECK_FALSE(start.highOpen);
+
+    const ClickWindow end = windowOf(2, -5, 100);
+    CHECK(end.low == -5);
+    CHECK_FALSE(end.lowOpen);
+    CHECK(end.high == 3);
+    CHECK(end.highOpen);
+}
+
+TEST_CASE("a click that nothing stops is recommended as it was recorded") {
+    // The press can be moved three steps earlier and twelve later, and
+    // passes everywhere. A death nine steps later is a reason to move it.
+    const Recording recording = recordingOf({{press(), 3}}, 60);
+    const auto bestWith = [&](int latest) {
+        Sweep sweep(recording, {{0}}, 12, 300);
+        runSweep(sweep, recording, [=](const Shifts& shifts) { return shifts[0] <= latest; });
+        CHECK(sweep.result().clicks[0].lowOpen);
+        return sweep.result().clicks[0].best;
+    };
+    CHECK(bestWith(100) == 0);
+    CHECK(bestWith(9) == 3);
+}
+
+TEST_CASE("a click of the same button bounds a window without a replay") {
     // The release follows the press three steps later, so the press can be
     // moved three steps later and no further.
     const Recording recording = recordingOf({{press(), 20}, {release(), 23}}, 60);
@@ -458,7 +496,7 @@ TEST_CASE("a window with no end that a death marks is known to whole steps") {
     CHECK(toTimings(recording, result, 0).at(0).grain == 1);
 }
 
-TEST_CASE("a move the recording cannot make bounds a window inside a step without a replay") {
+TEST_CASE("a click of the same button bounds a window inside a step without a replay") {
     // The release is half a step after the press.
     Recording recording = recordingOf({inside(press(), 20, 0.25, 0), inside(release(), 20, 0.5, 0.25)}, 60);
     recording.firstUpdate = 1;

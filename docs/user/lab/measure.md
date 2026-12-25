@@ -27,7 +27,7 @@ Each click the lab swept has two lines, such as:
 | --- | --- |
 | 2 steps early to 4 steps late | The window, measured from where you made the click in the recorded run. |
 | best 1 step late | The timing with the most room on both sides. When two timings have the same room, it is the one nearer to where you made the click. |
-| or more | The window reaches as far as the lab looked on that side. It may be wider. |
+| or more | The lab found no end on that side: the window reaches as far as it looked, or to the start or end of your run. It may be wider. |
 | only as recorded | The click works at the recorded timing and at no other one the lab tried. |
 | Window 25 ms | The width of the window as time: here six steps, from the earliest timing that works to the latest. |
 | Moved with 1 other click, all good within 1 step | The click was swept with the other clicks of its chain. Every click of the chain can be off by that much at once. |
@@ -42,8 +42,8 @@ A **step** is the game's own time unit: 240 to the second at normal speed, a lit
 1. **It records your run.** While the lab is armed, it notes every press and release of each attempt with the step it landed on, and where the players were after every step.
 2. **It checks that the run repeats.** Before it changes anything, the lab replays the run unchanged. The replay must put the players in exactly the same place after every step, twice in a row. If it does not, the lab stops and sweeps nothing: on a level that does not repeat, a replay that dies says nothing about the click.
 3. **It moves one click.** The lab replays the run with the click one step earlier, then one step later, then two, and so on outward. A replay passes when the players are alive at the end of the recorded run.
-4. **It stops where the click stops working.** On each side, the window ends at the last timing that passes before one that dies, or at the last timing the click can be moved to: a click cannot pass the click before or after it on the same button, and cannot leave the recorded run. The lab looks 12 steps each way for one click. A window that reaches that far is shown as "or more".
-5. **It recommends the middle.** The timing with the most room on both sides is the one to aim for.
+4. **It stops where the click stops working.** On each side, the window ends at the last timing that passes before one that dies, or before the click would pass another click on the same button. The lab looks 12 steps each way for one click, and no further than the recorded run goes. A window that reaches that far is shown as "or more".
+5. **It recommends the middle.** The timing with the most room on both sides is the one to aim for. If the lab finds no end on either side, it recommends the timing you recorded.
 
 The clicks of a [chain](../engram/killer-clicks.md#chains) depend on each other, so the lab moves them together, 4 steps each way. It reports the timings that leave every click of the chain the most room at once. A chain of more than three clicks is swept as its three neighboring clicks with the most recent deaths.
 

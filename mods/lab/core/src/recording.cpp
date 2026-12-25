@@ -78,7 +78,7 @@ Refusal makeRecording(
     return Refusal::None;
 }
 
-bool plan(
+Move plan(
     const Recording& recording, std::span<const int> clicks, std::span<const int> shifts, Schedule& out
 ) {
     const std::size_t count = recording.inputs.size();
@@ -100,7 +100,7 @@ bool plan(
     std::array<int, 2 * 3> changed{};
     std::size_t changes = 0;
     for (std::size_t i = 0; i < clicks.size() && i < shifts.size(); ++i) {
-        if (clicks[i] < 0 || static_cast<std::size_t>(clicks[i]) >= count) return false;
+        if (clicks[i] < 0 || static_cast<std::size_t>(clicks[i]) >= count) return Move::Blocked;
         if (shifts[i] == 0) continue;
         Spot& spot = spots[static_cast<std::size_t>(clicks[i])];
         // Rounded down, so that what is left of the shift is forward.
@@ -111,7 +111,7 @@ bool plan(
             --steps;
         }
         if (spot.place == Place::OnStep) {
-            if (rest != 0) return false;
+            if (rest != 0) return Move::Blocked;
         } else {
             if (changes < changed.size()) changed[changes++] = spot.step;
             spot.offset += static_cast<double>(rest) / units;
@@ -125,15 +125,17 @@ bool plan(
         spot.moved = true;
     }
 
+    bool outside = false;
     std::array<const Spot*, kButtons> last{};
     for (std::size_t i = 0; i < count; ++i) {
         const Spot& spot = spots[i];
         const int first = spot.place == Place::InStep ? recording.firstUpdate : 0;
-        if (spot.step < first || spot.step > recording.steps()) return false;
+        if (spot.step < first || spot.step > recording.steps()) outside = true;
         const Spot*& before = last[buttonOf(recording.inputs[i].kind)];
-        if (before && passes(*before, spot)) return false;
+        if (before && passes(*before, spot)) return Move::Blocked;
         before = &spot;
     }
+    if (outside) return Move::OutsideRecording;
 
     out.onStep.clear();
     out.inStep.clear();
@@ -181,7 +183,7 @@ bool plan(
         }
         from = to;
     }
-    return true;
+    return Move::Possible;
 }
 
 } // namespace engram::lab

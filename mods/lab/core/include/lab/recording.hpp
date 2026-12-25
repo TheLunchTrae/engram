@@ -205,14 +205,24 @@ struct Schedule {
     std::vector<Planned> inStep;
 };
 
+// Whether a recording's clicks can be moved some way.
+enum class Move : std::uint8_t {
+    Possible,
+    // An input would pass another of its own button, which would swap a
+    // press with its release, or an input on a step would move by part of
+    // one.
+    Blocked,
+    // An input would land before the recording's start or after its end.
+    // That is where the player respawned and paused, and no limit of the
+    // click's.
+    OutsideRecording,
+};
+
 // The recording's inputs with input clicks[i] moved by shifts[i] units,
 // later when positive. An input on a step moves by whole steps and stays on
 // a step. An input inside a step moves to the place inside a step that is
-// that much later. False when the move is not a run: an input would land
-// outside the recording, an input on a step would move by part of one, or an
-// input would pass another of its own button, which would swap a press with
-// its release.
-bool plan(
+// that much later. `out` is a run only when the move is possible.
+Move plan(
     const Recording& recording, std::span<const int> clicks, std::span<const int> shifts, Schedule& out
 );
 

@@ -230,7 +230,7 @@ std::optional<Shifts> Sweep::next(const Recording& recording) {
     if (m_pending) return m_pending;
     const std::size_t dims = m_target.clicks.size();
     Schedule scratch;
-    const auto planned = [&](const Shifts& units) {
+    const auto moved = [&](const Shifts& units) {
         return plan(recording, m_target.clicks, std::span<const int>(units.data(), dims), scratch);
     };
     const auto spent = [&] {
@@ -244,8 +244,8 @@ std::optional<Shifts> Sweep::next(const Recording& recording) {
         const Shifts steps = m_queue.front();
         m_queue.pop_front();
         const Shifts units = this->unitsOf(steps);
-        if (!planned(units)) {
-            m_cells[this->indexOf(steps)] = Cell::Impossible;
+        if (const Move move = moved(units); move != Move::Possible) {
+            m_cells[this->indexOf(steps)] = move == Move::Blocked ? Cell::Blocked : Cell::Outside;
             continue;
         }
         m_pending = units;
@@ -261,7 +261,7 @@ std::optional<Shifts> Sweep::next(const Recording& recording) {
             const int middle = end.pass + (end.fail - end.pass) / 2;
             Shifts units = this->unitsOf(m_best);
             units[end.click] = middle;
-            if (!planned(units)) {
+            if (moved(units) != Move::Possible) {
                 end.fail = middle;
                 continue;
             }
@@ -287,7 +287,7 @@ std::optional<Shifts> Sweep::next(const Recording& recording) {
             steps[0] = middle / m_units;
             m_middle = middle;
             m_middleX = m_landings[this->indexOf(steps)][0].x;
-        } else if (planned(units)) {
+        } else if (moved(units) == Move::Possible) {
             if (spent()) return std::nullopt;
             m_pending = units;
             return m_pending;
@@ -381,22 +381,26 @@ SweepResult Sweep::stepsResult() const {
         for (std::size_t i = 0; i < dims; ++i) total += std::abs(shifts[i]);
         return total;
     };
+    // Where nothing stops the clicks as far as the sweep looked, no shift is
+    // known to be better than the recording's.
     Shifts best{};
-    int bestReach = 0;
-    eachPassed([&](const Shifts& shifts) {
-        const int own = reach[this->indexOf(shifts)];
-        const bool better = own > bestReach
-            || (own == bestReach
-                && (moved(shifts) < moved(best)
-                    || (moved(shifts) == moved(best)
-                        && std::lexicographical_compare(
-                            shifts.begin(), shifts.end(), best.begin(), best.end()
-                        ))));
-        if (better) {
-            best = shifts;
-            bestReach = own;
-        }
-    });
+    int bestReach = reach[this->indexOf(best)];
+    if (std::any_of(m_cells.begin(), m_cells.end(), closes)) {
+        eachPassed([&](const Shifts& shifts) {
+            const int own = reach[this->indexOf(shifts)];
+            const bool better = own > bestReach
+                || (own == bestReach
+                    && (moved(shifts) < moved(best)
+                        || (moved(shifts) == moved(best)
+                            && std::lexicographical_compare(
+                                shifts.begin(), shifts.end(), best.begin(), best.end()
+                            ))));
+            if (better) {
+                best = shifts;
+                bestReach = own;
+            }
+        });
+    }
 
     SweepResult result;
     result.margin = std::max(bestReach - 1, 0);
@@ -419,7 +423,7 @@ SweepResult Sweep::stepsResult() const {
             end = at[i];
             x = m_landings[this->indexOf(at)][i].x;
             const Cell edge = this->cellAt(beyond);
-            open = edge != Cell::Died && edge != Cell::Impossible;
+            open = !closes(edge);
         };
         walk(-1, window.low, window.lowOpen, window.lowX);
         walk(1, window.high, window.highOpen, window.highX);

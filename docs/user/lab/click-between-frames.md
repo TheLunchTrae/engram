@@ -31,7 +31,7 @@ Some things are measured in whole steps with Click Between Frames on. The lab st
 
 - A click in the first frame after a respawn or after you resume from a pause. Click Between Frames itself applies those on a step.
 - A click that the game buffers, such as a cube's jump that you press in the air before the landing. Where inside its step such a click lands makes no difference to the game. A window that ends on such a click stays in whole steps too.
-- An end of a window that no death marks, because the window reaches as far as the lab looked.
+- An end of a window that no death marks, because the window reaches as far as the lab looked or your run went.
 - What Engram's own click statistics know about a click. Only the lab's sweep measures finer.
 
 ## If a run does not repeat

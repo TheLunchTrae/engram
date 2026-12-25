@@ -402,6 +402,7 @@ When a run does not repeat, the panel says that the run did not replay the same 
 - While replays run, the label counts them: **Sweep 1 of 3, replay 5**.
 - A replay that dies respawns in the game's own time, and the next replay starts from the same checkpoint.
 - When the sweeps are done, the game pauses, the label reads **Done. The results are in the lab's panel**, and the panel lists each click with its window in steps and in milliseconds.
+- **A click right after the respawn**: record a run with a click made at once after the respawn, in a part with nothing to hit, and sweep it. The line reads **or more** on both sides and **best as recorded**.
 - **The last step counts**: record a run that ends a moment before a spike that your last click clears, and sweep that click. A shift that hits the spike just after the recording's end may pass, and one that hits it within the recording does not: no window reaches a shift whose replay you saw die.
 - **Stop** in the panel ends the replays and leaves the lab armed. **Disarm** ends them and removes the label.
 - **Taking over**: press the jump button during a replay. The lab stops, the label reads **Stopped: you took over**, your press acts as a press, and no button stays down after you let go.
