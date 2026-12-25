@@ -639,6 +639,10 @@ TEST_CASE("patterns that have a click in common have its cue tag in common") {
     const std::vector<ClickStat> entered = {tagged({false, 1, 1}, 60, 70), other};
     CHECK(cueSenseOf(entered, 1, store.cueTags()) == CueSense::Unset);
     CHECK(senseAlone(tagged({false, 1, 1}, 101, 115), store) == CueSense::Unset);
+    // It is tagged by itself.
+    REQUIRE(tag(store, entered, 1, CueSense::Audio));
+    CHECK(cueSenseOf(entered, 1, store.cueTags()) == CueSense::Audio);
+    CHECK(senseAlone(other, store) == CueSense::Visual);
 
     // A click at the same place of two patterns that begin in different
     // places is one click too.
