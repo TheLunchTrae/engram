@@ -189,11 +189,17 @@ class $modify(EngramPlayLayer, PlayLayer) {
         auto& fields = *m_fields.self();
         auto* tracker = fields.tracker.get();
         if (!tracker || !tracker->loggingClicks()) return;
-        PlayerObject* player = isPlayer1 || !m_player2 ? m_player1 : m_player2;
-        if (!player) return;
 
         Click click;
         click.kind = {down, button, isPlayer1 ? 1 : 2};
+        // The layer keeps its second player outside dual mode, out of the
+        // level and wherever it last was. An input of the second player's
+        // key is logged there only when the game moves that player with it.
+        const bool twoPlayerLevel = m_levelSettings && m_levelSettings->m_twoPlayerMode;
+        const bool second = m_player2 && playerMoved(click.kind, twoPlayerLevel, m_gameState.m_isDualMode) == 2;
+        PlayerObject* player = second ? m_player2 : m_player1;
+        if (!player) return;
+
         click.step = m_gameState.m_currentProgress;
         if (stamp) click.timeMs = sinceSpawnMs(*stamp, fields.spawnClock);
         click.x = player->getPositionX();

@@ -174,10 +174,12 @@ A click records:
 | Button, direction, player | The arguments of `handleButton`. |
 | Step | `m_gameState.m_currentProgress`, the game's step counter. `m_step` of the queued command stays 0. |
 | Timestamp | The command's `m_timestamp` minus the input clock at the spawn. Geode stamps inputs with the clock that `geode::utils::getInputTimestamp()` reads, which on Windows is the performance counter in seconds (`loader/src/platform/windows/util.cpp`, Geode SDK 6.1.0), and Engram reads the same clock when the attempt spawns. [Windows and macOS](#windows-and-macos) names the clock on a Mac. A result earlier than one second before the spawn, or later than a day after it, comes from another clock and is dropped. |
-| x, y | The position of the player the input is for. |
+| x, y | The position of the player the input moves, which `playerMoved` (core) names: the second player for an input of the second player's key in a two-player level while dual mode is on, and the first player everywhere else. |
 | Percent | `getCurrentPercent()`. |
 | Song time | `m_gameState.m_levelTime` plus the level settings' `m_songOffset`. It is where the song stands at this point of the level, in every mode and with the music off. A time warp trigger moves the level's time and not the song, so past one the value drifts from what is heard. |
 | x speed | `TravelSpeed` (core): the player's x over the last twelve frames of real time. It restarts at a spawn and after a stall. |
+
+A click's player says whose key the input came from, which is not always the player it moves. A key bound to the second player reaches `handleButton` with `isPlayer1` false in every level: Click Between Frames marks every input of such a key as the second player's (`src/windows.cpp`), and the game's own `EditorUI::playerTouchBegan`, inline in the 2.2091 bindings, queues one outside dual mode. The layer keeps its second player outside dual mode: `GJBaseGameLayer::removePlayer2` and `spawnPlayer2`, inline in the bindings, take `m_player2` out of the level and put it back at the first player's place without clearing the member, so between the two its position is no player's. That the game moves the first player with such an input outside dual mode, and both players in dual mode without two-player mode, is not in the bindings, which have no body for `handleButton`. Neither is what the game's **Flip 2-Player Controls** option does to the argument. [In-game checks](in-game-checks.md) confirms both.
 
 `AttemptRecorder` gives every spawn an ID, the session and the spawn's number, and keeps the open attempt's clicks under it. When the attempt's record is written, its track is written to `clicks.jsonl` behind it. A track holds at most 20,000 clicks; the rest are dropped and the track is marked.
 

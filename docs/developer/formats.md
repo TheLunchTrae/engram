@@ -128,9 +128,9 @@ Each click is an array of ten values, in the order the game applied the inputs:
 | 0 | `step`: the game's step counter, `m_gameState.m_currentProgress`, when the input was applied. It restarts at a level start and a start position and continues from a checkpoint's value. | 0 to 4,294,967,295, an integer |
 | 1 | `push`: 1 for a press, 0 for a release. | 0 or 1 |
 | 2 | `button`: the game's button number. 1 is jump, 2 is left, 3 is right. | 1 to 3 |
-| 3 | `player`: 1 or 2. | 1 or 2 |
+| 3 | `player`: 1 or 2, the player whose key the input came from. | 1 or 2 |
 | 4 | `time_ms`: the input's own timestamp, in milliseconds since the attempt's spawn, three decimals. `null` when the input did not reach the game through its input queue, or when its timestamp is earlier than one second before the spawn or later than a day after it. | −10¹⁰ to 10¹⁰, or `null` |
-| 5, 6 | `x`, `y`: where the input's player was, three decimals. | −10¹² to 10¹² |
+| 5, 6 | `x`, `y`: where the player that the input moves was, three decimals. [Architecture](architecture.md#click-logging) says which player that is. | −10¹² to 10¹² |
 | 7 | `pct`: the game's percent, five decimals. | 0 to 100 |
 | 8 | `song_ms`: where the level's song stands at this point of the level, one decimal. It is the level's own time plus the song offset of the level's settings, so it is the same in every mode, whether or not music plays. | −10¹⁰ to 10¹⁰ |
 | 9 | `speed`: how fast x was advancing, in units per second of real time, two decimals. 0 when not known. | 0 to 10⁷ |
