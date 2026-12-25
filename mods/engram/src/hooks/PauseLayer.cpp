@@ -46,7 +46,7 @@ class $modify(EngramPauseLayer, PauseLayer) {
     // hooked here as well. Where both hooks run, the second finds nothing
     // left to do.
     void onNormalMode(CCObject* sender) {
-        leavingPracticeMode();
+        endSeedWork();
         PauseLayer::onNormalMode(sender);
     }
 };

@@ -28,14 +28,14 @@ Every hook calls the original with the arguments it received and returns what th
 | `PlayLayer::resetLevel` | after the original | Reads the spawn position and the mode, gives the attempt its seed in practice mode when a seed option or the lab asks for one, and opens an attempt. Refreshes the practice label and picks the attempt's cues. |
 | `PlayLayer::destroyPlayer` | around the original, outermost | Reads the position before; after, records a death if the player is dead, or flags noclip if a hit did not kill. Does nothing after if the level was reset inside the original. After a death it takes back the cue helper's pending ticks, and in practice mode it can analyze the log for the label and the cues. |
 | `PlayLayer::levelComplete` | before the original | Records a completion. In practice mode it can analyze the log for the label and the cues. |
-| `PlayLayer::onQuit` | before the original | Ends an attempt in progress the same way `resetLevel` does. In practice mode, leaves no fixed seed behind. |
-| `PlayLayer::togglePracticeMode` | before the original | When practice mode is turned off: ends the lab's hold on the seed and leaves no fixed seed behind. |
+| `PlayLayer::onQuit` | before the original | Ends an attempt in progress the same way `resetLevel` does, and ends the seed work: the lab's hold, and in practice mode a fixed seed. |
+| `PlayLayer::togglePracticeMode` | before the original | When practice mode is turned off: ends the seed work. |
 | `PlayLayer::updateTimeWarp` | after the original | Remembers the level's time warp for the speed monitor. |
 | `PlayLayer::postUpdate` | after the original | Samples frame timing and the x speed, tells the tracker where the player is, flags the game's own ignore-damage option, lets the cue helper tick, hides the label and the cues outside practice mode, and ends the lab's hold on the seed there. |
 | `GJBaseGameLayer::processQueuedButtons` | before the original | On the play layer, while the attempt logs clicks: notes the timestamps of the queued inputs. |
 | `GJBaseGameLayer::handleButton` | before the original | On the play layer: records the input when the attempt logs clicks. |
 | `PauseLayer::customSetup` | after the original | Adds the Engram button to `left-button-menu`. |
-| `PauseLayer::onNormalMode` | before the original | The pause menu's way out of practice mode: does what the hook on `togglePracticeMode` does when practice mode is turned off. |
+| `PauseLayer::onNormalMode` | before the original | The pause menu's way out of practice mode: ends the seed work, as the hook on `togglePracticeMode` does. |
 | `LevelInfoLayer::init` | after the original | Adds the Engram button to `left-side-menu`. |
 
 `destroyPlayer` runs at `Priority::First`, so the original and every other mod's hook have run by the time Engram looks at the result. A mod that prevents the death is therefore seen as "hit, not dead".
@@ -337,19 +337,20 @@ The lab can ask for a seed too, through `holdSeed`: every coming attempt in prac
 `writeSeed` in `mods/engram/src/hooks/PlayLayer.cpp` is the only place where a mod of this repository writes the game's random state. It has two callers, both in practice mode on a tracked level:
 
 - `seedAttempt` runs after the original `resetLevel` has returned, so nothing that the reset does to the state comes after it. It writes the planned seed, if there is one, and then reads the state back: that value is the attempt's seed, logged with what set it. Outside practice mode it returns before it reads or writes. It does no file access and no allocation beyond the case's name.
-- `leaveNoFixedSeed` runs when practice mode or the level is about to be left, while the game is still in practice mode. When the last seed Engram wrote was a fixed one, it writes a new random seed and says so in Geode's log. Whether the game seeds an attempt outside practice mode itself cannot be read in the bindings, and a state that a fixed seed decided must not be what a normal-mode attempt starts from.
+- `endSeedWork` runs when practice mode or the level is about to be left or tracking is about to be turned off, while the level is still tracked and in practice mode. It ends the lab's hold, and when the last seed Engram wrote was a fixed one, it writes a new random seed and says so in Geode's log. Whether the game seeds an attempt outside practice mode itself cannot be read in the bindings, and a state that a fixed seed decided must not be what a normal-mode attempt starts from.
 
-Both callers read the mode themselves at the moment they act: `seedAttempt` takes it from `m_isPracticeMode` after the reset, as the attempt's own mode is taken, and `leaveNoFixedSeed` reads `m_isPracticeMode` before it writes. The lab's seed is honored by `SeedBook::plan`, for an attempt in practice mode only, and `holdSeed` refuses outside practice mode. No hook on a way out of practice mode is needed for the rule that nothing is written outside it, and a way out that no hook sees cannot break it.
+Both callers read the mode themselves at the moment they act: `seedAttempt` takes it from `m_isPracticeMode` after the reset, as the attempt's own mode is taken, and `endSeedWork` reads `m_isPracticeMode` before it writes. The lab's seed is honored by `SeedBook::plan`, for an attempt in practice mode only, and `holdSeed` refuses outside practice mode. No hook on a way out of practice mode is needed for the rule that nothing is written outside it, and a way out that no hook sees cannot break it.
 
 ### Leaving practice mode
 
-What a hook on a way out adds is promptness: the lab's hold ends at once, and `leaveNoFixedSeed` can run. A hook sees a way out only where the game calls the hooked function, and a build can inline a function into its caller ([Windows and macOS](#windows-and-macos)).
+What a hook on a way out adds is promptness: the lab's hold ends at once, and `endSeedWork` can give the game a random seed back. A hook sees a way out only where the game calls the hooked function, and a build can inline a function into its caller ([Windows and macOS](#windows-and-macos)).
 
 | Way out of practice mode | Nothing is written outside it | A fixed seed is not left behind |
 | --- | --- | --- |
 | The pause menu's button for normal mode | The mode is read at the respawn that follows. The lab's hold ends at the first frame or spawn outside practice mode, whatever led there. | The hook on `PauseLayer::onNormalMode`, before the original, and the hook on `PlayLayer::togglePracticeMode` where the game calls that function. Where both run, the second finds nothing to do. |
 | A mod that calls `PlayLayer::togglePracticeMode`, as Practice Checkpoint Permanence's Integrated Normal Mode does | The same. | The hook on `PlayLayer::togglePracticeMode`, before the original. |
 | Leaving the level, from the pause menu or the end screen | The tracker and its hold go with the play layer, and the next level's first spawn reads its own mode. | The hook on `PlayLayer::onQuit`, before the original. |
+| Turning tracking off in the panel, in practice mode | Nothing is planned for an untracked level, and turning tracking off ends the lab's hold. | The panel calls `endSeedWork` before it turns tracking off. |
 | A mod that clears `m_isPracticeMode` itself, or a play layer that goes away without `onQuit` | The mode is read at the respawn that follows. | Not covered. The fixed seed stays in the generator until the game or a seed option writes it again, because Engram writes nothing outside practice mode. |
 
 Completing the level in practice mode, a restart from the pause menu and the pause menu's full restart are not ways out: the level stays in practice mode, the next attempt starts through `resetLevel`, and `seedAttempt` reads the mode there as at any respawn. If one of them does leave practice mode in the game without passing one of the hooks above, the respawn still reads the mode and writes nothing, and the fixed seed is left as in the table's last row. The bindings hold no body of `PauseLayer::onRestart`, `onRestartFull`, `PlayLayer::resetLevelFromStart` or `fullReset` to read it from.
@@ -387,7 +388,7 @@ Not known from reading, and confirmed only by [the in-game checks](in-game-check
 - That the game does not write the state between `resetLevel` returning and the attempt's first step. If it does, a seed Engram sets has no effect, and the checks show it at once.
 - That the same seed from the same starting point gives the same case. It holds when every draw before the random part is made at a moment that the level and the starting point decide. A trigger that draws when the player touches something, or in an order that depends on where the player is, draws at a moment the player's clicks decide, and then one seed can give more than one case. The panel says so while a fixed seed is in use.
 - What else draws from the generator. The bodies of most triggers are not in the bindings.
-- Whether the game seeds an attempt itself at a full reset. `leaveNoFixedSeed` exists because this is not known.
+- Whether the game seeds an attempt itself at a full reset. The write in `endSeedWork` exists because this is not known.
 - That the place the Windows bodies write to is the generator's state in this build. Loom's use of the same functions on Windows speaks for it.
 - Which of the game's ways out of practice mode pass `PlayLayer::togglePracticeMode`. The bindings give the function an address on all three platforms, and addresses for `PauseLayer::onPracticeMode` and `onNormalMode`. Practice Checkpoint Permanence's source notes that the build for Windows has `togglePracticeMode` inlined in `PauseLayer::onPracticeMode`, the pause menu's way in, and hooks that function on Windows as well. Whether the same holds for `onNormalMode`, the way out, on any platform is not known, which is why Engram hooks both `onNormalMode` and `togglePracticeMode`.
 

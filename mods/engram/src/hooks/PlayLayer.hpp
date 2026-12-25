@@ -8,10 +8,12 @@ namespace engram::gd {
 // the player resumes.
 void refreshPracticeLabel();
 
-// For a hook outside the play layer that sees practice mode about to be left
-// while the game is still in it: ends the lab's hold on the seed and leaves
-// no fixed seed behind, as the play layer's own hook on togglePracticeMode
-// does. It reads the mode itself and writes nothing outside practice mode.
-void leavingPracticeMode();
+// For the moments outside the play layer's own hooks at which the seed of
+// the level being played stops being Engram's to set: the pause menu's way
+// out of practice mode, and tracking about to be turned off. Ends the lab's
+// hold on the seed and leaves no fixed seed behind, as the play layer's hook
+// on togglePracticeMode does. It reads the mode itself and writes nothing
+// outside practice mode or on an untracked level.
+void endSeedWork();
 
 } // namespace engram::gd

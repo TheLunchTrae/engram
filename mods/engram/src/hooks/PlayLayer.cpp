@@ -113,15 +113,24 @@ class $modify(EngramPlayLayer, PlayLayer) {
         return seed;
     }
 
-    // For the moment practice mode or the level is left, while the game is
-    // still in practice mode. A fixed seed is for practice attempts alone:
+    // For the moments the seed stops being Engram's to set, while the level
+    // is still tracked and in practice mode: practice mode or the level is
+    // about to be left, or tracking is about to be turned off. Nothing here
+    // is needed to keep a seed from being set outside practice mode: every
+    // write reads the mode itself.
+    //
+    // The lab's hold ends. And a fixed seed is for practice attempts alone:
     // whether the game seeds an attempt outside practice mode itself is not
     // known, so a state that a fixed seed decided is not left behind for
     // one. The game gets a new random seed instead.
-    void leaveNoFixedSeed() {
-        if (!m_fields->fixedSeedWritten || !m_isPracticeMode) return;
+    void endSeedWork() {
+        auto& fields = *m_fields.self();
+        auto* tracker = fields.tracker.get();
+        if (!tracker || !tracker->tracking()) return;
+        tracker->releaseSeed();
+        if (!fields.fixedSeedWritten || !m_isPracticeMode) return;
         this->writeSeed(freshSeed(), false);
-        log::info("Practice mode ends after a fixed seed: the game has a new random seed");
+        log::info("A fixed seed ends: the game has a new random seed");
     }
 
     bool init(GJGameLevel* level, bool dontCreateObjects) {
@@ -303,22 +312,12 @@ class $modify(EngramPlayLayer, PlayLayer) {
 
     void onQuit() {
         if (auto* tracker = m_fields->tracker.get()) this->endOpenAttempt(*tracker);
-        this->leaveNoFixedSeed();
+        this->endSeedWork();
         PlayLayer::onQuit();
     }
 
-    // For a hook that sees practice mode about to be left. Nothing here is
-    // needed to keep a seed from being set outside practice mode: every
-    // write reads the mode itself. This ends the lab's hold at once, also
-    // when no respawn follows before practice mode is entered again, and
-    // leaves no fixed seed behind.
-    void leavingPracticeMode() {
-        if (auto* tracker = m_fields->tracker.get()) tracker->releaseSeed();
-        this->leaveNoFixedSeed();
-    }
-
     void togglePracticeMode(bool practiceMode) {
-        if (!practiceMode) this->leavingPracticeMode();
+        if (!practiceMode) this->endSeedWork();
         PlayLayer::togglePracticeMode(practiceMode);
     }
 
@@ -495,6 +494,6 @@ void engram::gd::refreshPracticeLabel() {
     if (auto* layer = PlayLayer::get()) static_cast<EngramPlayLayer*>(layer)->refreshLabel();
 }
 
-void engram::gd::leavingPracticeMode() {
-    if (auto* layer = PlayLayer::get()) static_cast<EngramPlayLayer*>(layer)->leavingPracticeMode();
+void engram::gd::endSeedWork() {
+    if (auto* layer = PlayLayer::get()) static_cast<EngramPlayLayer*>(layer)->endSeedWork();
 }

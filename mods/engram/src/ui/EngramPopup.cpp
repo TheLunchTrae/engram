@@ -792,7 +792,11 @@ void EngramPopup::onDeleteCase(const std::string& name) {
 void EngramPopup::onToggleTracking(bool on) {
     if (!setTracked(m_ref, on)) warnNotSaved();
     // If the tracker cannot open the log, the rebuilt panel says so.
-    if (auto* tracker = trackerFor(m_ref)) tracker->setTracking(on);
+    if (auto* tracker = trackerFor(m_ref)) {
+        // A fixed seed does not outlast tracking.
+        if (!on) endSeedWork();
+        tracker->setTracking(on);
+    }
     if (m_onTrackingChanged) m_onTrackingChanged();
     this->rebuildLater();
 }
