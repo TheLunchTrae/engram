@@ -45,4 +45,6 @@ The lab measures only a run it can repeat exactly. Two options make a run unrepe
 
 Click Between Frames itself can stay on: see [Click Between Frames](click-between-frames.md).
 
+Turn noclip off as well, in a mod menu and in the game's own options. The lab does not notice it. A replay counts as survived when the player is alive at the end of the run, so with noclip every replay survives, every window comes out as wide as the lab looked, and those windows go to Engram like any other.
+
 Engram and the lab must come from the same release. If the lab says that they do not, open the installer and update both.

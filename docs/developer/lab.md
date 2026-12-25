@@ -190,6 +190,8 @@ A replay that has an input left for inside a step that the game did not update t
 
 A sweep with an untrusted replay has an untrusted result. The panel shows it as such, and Engram is not given its timings.
 
+Trust does not cover noclip. A replay passes when the players are alive, so under a mod's noclip or the game's ignore-damage option a replay that goes through an obstacle passes, and it stays on the recording's course when the recorded run was made the same way. Engram flags such an attempt in its own log ([Architecture](architecture.md#flags)), but its interface does not tell the lab, so the lab hands that window over like any other. The user guide tells the player to turn noclip off.
+
 ## Between replays
 
 - After a replay that passed or left the course, the session asks for a restart, and the hook before the next frame calls `PlayLayer::resetLevel`.
