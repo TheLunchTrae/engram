@@ -12,7 +12,7 @@ A section gets click statistics once you have passed it 20 times with your click
 
 ## The list
 
-The list has one row for each click that deaths are put down to, with the most deaths first.
+The list has one row for each click that deaths are put down to, with the most deaths first. It is about the section's latest 50 deaths, so a click you have mastered leaves the list as you go on, and the one that stops you now comes up.
 
 | Column | Meaning |
 | --- | --- |
@@ -20,13 +20,13 @@ The list has one row for each click that deaths are put down to, with the most d
 | Section | The section the click is in. |
 | Click | The click's number in the section, and whether it is a press or a release. |
 | At | Where in the level it is. |
-| Deaths | Deaths put down to this click, and their share of the section's deaths, as in 7 (41%). |
+| Deaths | How many of the section's latest deaths are put down to this click, and their share of those deaths, as in 7 (14%). |
 | Typical | Whether you usually make the click early or late, against the middle of the range you survived in. **On time** when there is no difference worth naming. |
 | Spread | How much your timing of the click varies. |
 
 The second line of a row says what the deaths were: late, early, missing, extra, or in range. It also gives the width of the range you survived within, and says when the click is a killer click, when it belongs to a [chain](#chains), and when its cue comes from Engram Lab.
 
-A click with 15% of a section's deaths or more, and at least three deaths, is a **killer click**. Its row is tinted. Both numbers are [settings](../reference/settings.md#clicks).
+A click with 15% of a section's latest deaths or more, and at least three of them, is a **killer click**. Its row is tinted. Both numbers are [settings](../reference/settings.md#clicks). If you ask for more than 50 deaths there, the list looks back over that many.
 
 ## How a death is put down to a click
 
@@ -46,7 +46,7 @@ Engram works from your passes, because a pass shows clicks that worked.
 
     No two runs are the same, so with few passes most runs have a click or two a little outside its range that did no harm. When every click is right or only a little out, the death goes to the one that is furthest out for how much you vary it.
 
-4. **A click's share is its deaths out of the section's.** Only deaths with recorded clicks count.
+4. **A click's share is its deaths out of the section's**, over the latest 50. Only deaths with recorded clicks count.
 
 With 20 passes the list is usually right about the click that stops you, and the counts are still rough, most of all in a section of many clicks. They settle as you pass the section more often.
 

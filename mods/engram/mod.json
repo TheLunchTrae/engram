@@ -211,7 +211,7 @@
 		"killer-share": {
 			"type": "int",
 			"name": "Killer click: share of deaths (%)",
-			"description": "A click is a killer click when at least this share of its section's deaths is put down to it.",
+			"description": "A click is a killer click when at least this share of its section's latest 50 deaths is put down to it.",
 			"default": 15,
 			"min": 1,
 			"max": 100
@@ -219,7 +219,7 @@
 		"killer-min-deaths": {
 			"type": "int",
 			"name": "Killer click: deaths",
-			"description": "A killer click also needs at least this many deaths.",
+			"description": "A killer click also needs at least this many of those deaths. Above 50, the latest deaths counted are this many.",
 			"default": 3,
 			"min": 1,
 			"max": 100

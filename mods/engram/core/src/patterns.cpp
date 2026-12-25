@@ -460,8 +460,10 @@ ClickPattern describe(const std::vector<const Entry*>& passes, Reference& refere
     return pattern;
 }
 
+// `latestDeaths` is how many of the section's deaths the killer share is
+// over.
 void finish(
-    ClickPattern& pattern, Reference& reference, const std::vector<Entry>& entries, int sectionDeaths,
+    ClickPattern& pattern, Reference& reference, const std::vector<Entry>& entries, int latestDeaths,
     const Config& config
 ) {
     for (std::size_t i = 0; i < pattern.clicks.size(); ++i) {
@@ -473,8 +475,8 @@ void finish(
         const bool endsMarked = stat.deaths.early > 0 && stat.deaths.late + stat.deaths.missing > 0;
         if (endsMarked) stat.centerX = (stat.lowX + stat.highX) / 2;
 
-        const int deaths = stat.deaths.total();
-        stat.deathShare = sectionDeaths > 0 ? static_cast<double>(deaths) / sectionDeaths : 0;
+        const int deaths = stat.latestDeaths.total();
+        stat.deathShare = latestDeaths > 0 ? static_cast<double>(deaths) / latestDeaths : 0;
         stat.killer = deaths >= config.killerMinDeaths && stat.deathShare >= config.killerShare;
     }
 
@@ -534,6 +536,7 @@ SectionClicks analyzeSection(
     }
     std::stable_sort(groups.begin(), groups.end(), [](const auto& a, const auto& b) { return a.size() > b.size(); });
 
+    const int latestDeaths = std::min(result.deaths, std::max(config.killerWindow, config.killerMinDeaths));
     std::vector<Reference> references;
     std::vector<const std::vector<const Entry*>*> others;
     for (const auto& group : groups) {
@@ -553,7 +556,7 @@ SectionClicks analyzeSection(
     for (const auto* group : others) {
         Reference alone(group->front()->inputs);
         result.otherPatterns.push_back(describe(*group, alone));
-        finish(result.otherPatterns.back(), alone, entries, result.deaths, config);
+        finish(result.otherPatterns.back(), alone, entries, latestDeaths, config);
     }
 
     // The clicks each pattern has in common with every pattern of the
@@ -571,7 +574,8 @@ SectionClicks analyzeSection(
 
     std::vector<Fit> fits(count);
     std::vector<int> beaten(count);
-    for (const Entry* death : deaths) {
+    for (std::size_t number = 0; number < deaths.size(); ++number) {
+        const Entry* death = deaths[number];
         for (std::size_t i = 0; i < count; ++i) fits[i] = fitOf(result.patterns[i], references[i].places, *death);
         const auto compare = [&](std::size_t a, std::size_t b) {
             return belongs(fits[a], fits[b], shared[a][b]);
@@ -619,7 +623,10 @@ SectionClicks analyzeSection(
             continue;
         }
         const auto second = static_cast<std::size_t>(blame.click);
-        pattern.clicks[second].deaths.add(blame.cause);
+        ClickStat& blamed = pattern.clicks[second];
+        blamed.deaths.add(blame.cause);
+        const bool latest = deaths.size() - number <= static_cast<std::size_t>(latestDeaths);
+        if (latest) blamed.latestDeaths.add(blame.cause);
 
         if (blame.cause == DeathCause::InRange && second >= 1 && reference.laid[second - 1]) {
             ClickLink& link = pattern.links[second - 1];
@@ -630,7 +637,7 @@ SectionClicks analyzeSection(
     }
 
     for (std::size_t i = 0; i < result.patterns.size(); ++i) {
-        finish(result.patterns[i], references[i], entries, result.deaths, config);
+        finish(result.patterns[i], references[i], entries, latestDeaths, config);
     }
     return result;
 }
@@ -763,14 +770,14 @@ ClickAnalysis analyzeClicks(
         for (std::size_t pattern = 0; pattern < section.patterns.size(); ++pattern) {
             const auto& stat = section.patterns[pattern].clicks;
             for (std::size_t click = 0; click < stat.size(); ++click) {
-                if (stat[click].deaths.total() > 0) {
+                if (stat[click].latestDeaths.total() > 0) {
                     result.ranked.push_back({section.section, static_cast<int>(pattern), static_cast<int>(click)});
                 }
             }
         }
     }
     std::stable_sort(result.ranked.begin(), result.ranked.end(), [&](const ClickRef& a, const ClickRef& b) {
-        return result.at(a).deaths.total() > result.at(b).deaths.total();
+        return result.at(a).latestDeaths.total() > result.at(b).latestDeaths.total();
     });
     return result;
 }

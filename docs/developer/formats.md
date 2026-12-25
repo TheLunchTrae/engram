@@ -281,7 +281,8 @@ A pattern has `passes`, `deaths`, `shared_deaths`, `clicks`, `links` and `chains
 | `bias_x` | `typical_x` minus `centre_x`. Negative is early. |
 | `window_ms`, `spread_ms`, `bias_ms` | The range's width, the spread and the bias as times at `speed`. `null` when the speed is not known. |
 | `deaths` | `total`, `early`, `late`, `missing`, `extra`, `in_range`. |
-| `death_share` | `deaths.total` over the section's `deaths`. |
+| `latest_deaths` | The same of the section's latest deaths alone, as many as `killer_window` in `config`, or `killer_min_deaths` when that is more. |
+| `death_share` | `latest_deaths.total` over the number of those latest deaths. |
 | `killer` | Whether the click is a killer click. |
 
 A link joins clicks `first` and `second`, which are neighbors. It has `low_gap` and `high_gap`, the range of the x between the two in passes; `correlation`, of the two clicks' x over the passes; `spread_gap` and `gap_samples`, the spread of that x over every run that made both clicks and how many runs that is; `in_range_deaths` and `off_gap_deaths`; and `dependent`. A chain has `first` and `last`, the indexes of its first and last click.

@@ -39,7 +39,7 @@ The words this repository uses, in the code, the files the mods write and the do
 - **Click pattern**: the passes of a section in which each player made the same clicks in the same order.
 - **Shared clicks**: the leading clicks two patterns of a section have in common: the same kind, with surviving ranges that meet. A death among them is a **shared death**: it does not say which pattern the player was on.
 - **Surviving range**: for a click of a pattern, the span of x it was at in passes. Its **center** is the middle of the range where deaths mark both of its ends, and the median of the passes otherwise. Where the player usually clicks is the **typical timing**, and its difference from the center is the **bias**, early or late. How much the player's timing of the click varies is its **spread**.
-- **Killer click**: a click that a set share of a section's deaths is put down to.
+- **Killer click**: a click that a set share of a section's latest deaths is put down to.
 - **Chain**: neighboring clicks of a pattern in which the later click's success depends on where the earlier one was.
 - **Cue**: the marker line and the tick the cue helper gives a killer click in practice mode.
 - **Cue tag**: the player's own note on what a click is timed by: something seen, something heard, or neither. It belongs to the section it was set in, by that section's anchor. It is not a cue of the cue helper, and no mod works it out.

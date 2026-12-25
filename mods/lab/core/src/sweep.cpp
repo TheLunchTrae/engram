@@ -91,7 +91,7 @@ std::vector<Target> planTargets(const Recording& recording, const ClickAnalysis&
                     for (int from = first; from + most - 1 <= last; ++from) {
                         int deaths = 0;
                         for (int i = from; i < from + most; ++i) {
-                            deaths += pattern.clicks[static_cast<std::size_t>(i)].deaths.total();
+                            deaths += pattern.clicks[static_cast<std::size_t>(i)].latestDeaths.total();
                         }
                         if (deaths > bestDeaths) {
                             bestDeaths = deaths;

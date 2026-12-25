@@ -139,6 +139,7 @@ TEST_CASE("a level export carries click statistics, cues, lab timings, cue tags 
     CHECK(click["bias_x"] == -4);
     CHECK(click["bias_ms"].get<double>() == doctest::Approx(-13.333).epsilon(0.001));
     CHECK(click["deaths"]["early"] == 4);
+    CHECK(click["latest_deaths"]["early"] == 4);
     CHECK(click["death_share"] == 1);
     CHECK(click["killer"] == true);
 

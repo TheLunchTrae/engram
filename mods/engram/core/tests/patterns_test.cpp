@@ -536,6 +536,39 @@ TEST_CASE("a click's death share is of the section's deaths, whichever pattern t
     CHECK(section.patterns[1].clicks[0].deathShare == doctest::Approx(0.9));
 }
 
+TEST_CASE("killer clicks and the list follow the section's latest deaths, and ranges the whole log") {
+    // The player used to die at the first press, and dies at the second one
+    // since then.
+    ClickScene scene = threeTaps();
+    scene.death(110, {press(90)}, 200);
+    Config config = smallConfig();
+    config.killerWindow = 20;
+    scene.death(260, {press(104), release(134), press(215)}, 3);
+    const ClickAnalysis early = analyzeScene(scene, config);
+    scene.death(260, {press(104), release(134), press(215)}, 17);
+    const ClickAnalysis later = analyzeScene(scene, config);
+
+    const std::vector<ClickStat>& first = early.sections[0].patterns[0].clicks;
+    CHECK(first[2].killer);
+    CHECK(first[2].deathShare == doctest::Approx(0.15));
+    CHECK(first[0].killer);
+    CHECK(first[0].latestDeaths.early == 17);
+    REQUIRE(early.ranked.size() == 2);
+    CHECK(early.ranked[0].click == 0);
+
+    const std::vector<ClickStat>& then = later.sections[0].patterns[0].clicks;
+    CHECK(then[2].deathShare == 1);
+    CHECK_FALSE(then[0].killer);
+    CHECK(then[0].deaths.early == 200);
+    CHECK(then[0].samples == 225);
+    REQUIRE(later.ranked.size() == 1);
+    CHECK(later.ranked[0].click == 2);
+
+    // A player who asks for more deaths than that has them counted.
+    config.killerMinDeaths = 21;
+    CHECK(analyzeScene(scene, config).sections[0].patterns[0].clicks[0].latestDeaths.early == 1);
+}
+
 TEST_CASE("two clicks are a chain when deaths keep both in range with a gap no pass has") {
     // In both scenes each click survived anywhere in a range 10 wide. In the
     // first the release always follows the press by 30; in the second the

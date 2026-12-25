@@ -64,7 +64,11 @@ struct ClickStat {
     int samples = 0;
 
     DeathTally deaths;
-    double deathShare = 0;      // of the section's deaths that have a click track
+    // Those of them among the section's latest deaths, which is as many as
+    // `Config::killerWindow`, and their share of all of those. They make a
+    // killer click, so that one the player has mastered stops being one.
+    DeathTally latestDeaths;
+    double deathShare = 0;
     bool killer = false;
 
     // Negative when the player typically clicks before the center: early.
@@ -184,7 +188,8 @@ struct ClickAnalysis {
     // The one case the statistics are of. Nothing for the level as the game
     // deals it: every attempt that is not on a fixed seed.
     std::optional<CaseKey> ofCase;
-    // Every click a death was put down to, most deaths first.
+    // Every click that one of its section's latest deaths was put down to,
+    // most of them first.
     std::vector<ClickRef> ranked;
 
     const ClickStat& at(const ClickRef& ref) const;
@@ -222,9 +227,10 @@ std::vector<std::optional<ClickPlace>> placesOf(
 
 // Click statistics for every section of `analysis`, from the attempts that
 // count toward statistics and have a click track. Statistics cover the whole
-// log. With `only`, they are the statistics of that one case instead: from
-// the attempts that ran it and that anchors count, whatever set their seed.
-// Attempts on different cases are never read together that way.
+// log, apart from killer clicks, which follow the latest deaths. With `only`,
+// they are the statistics of that one case instead: from the attempts that
+// ran it and that anchors count, whatever set their seed. Attempts on
+// different cases are never read together that way.
 ClickAnalysis analyzeClicks(
     const LevelLog& log, const ClickLog& clicks, const Analysis& analysis, const Config& config,
     const CaseKey* only = nullptr
