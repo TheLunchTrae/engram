@@ -70,8 +70,9 @@ struct CueTag {
     // The surviving range that the first click of the pattern had then. It
     // says where the places are counted from. Starts on both sides of a
     // click can be one anchor's, and the runs from the later one are then a
-    // pattern of the section that begins with another click: it has other
-    // clicks at its places, and the tag is for none of them.
+    // pattern of the section that begins with a later click. A pattern
+    // whose first click is apart from this range has other clicks at its
+    // places, and the tag is for none of them.
     double firstLowX = 0;
     double firstHighX = 0;
     CueSense sense = CueSense::Unset;
