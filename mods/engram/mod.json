@@ -278,13 +278,13 @@
 		"count-flagged": {
 			"type": "bool",
 			"name": "Count speedhack and noclip attempts",
-			"description": "Attempts made with a speedhack or noclip are always logged with a flag. Turn this on to let them count toward statistics and mastery too.",
+			"description": "Attempts in which a speedhack or noclip was detected are logged with a flag and left out. Turn this on to let them count toward statistics and mastery too.",
 			"default": false
 		},
 		"detect-speedhack-timing": {
 			"type": "bool",
 			"name": "Detect speedhacks from frame timing",
-			"description": "Compares game time with real time to spot speedhacks that do not announce themselves. Turn it off if clean attempts are being flagged.",
+			"description": "Compares game time with real time to spot speedhacks. Turn it off if clean attempts are being flagged. With this off, no speedhack is detected, and attempts made with one count like any other.",
 			"default": true
 		}
 	}

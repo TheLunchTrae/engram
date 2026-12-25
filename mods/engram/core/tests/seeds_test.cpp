@@ -244,6 +244,7 @@ TEST_CASE("a file this version did not write is kept aside, not read in part") {
         R"({"v":2,"cases":[]})",                                                    // a later version's
         R"({"v":1})",                                                               // no list of cases
         R"({"v":1,"cases":[{"name":"Left","start_pct":0,"seed":"1"},{"name":"left","start_pct":5,"seed":"2"}]})",
+        R"({"v":1,"cases":[{"name":"Left","start_pct":0,"seed":"1"},7]})",
         R"({"v":1,"cases":[{"name":" Left","start_pct":0,"seed":"1"}]})",           // a name the book would change
         R"({"v":1,"cases":[{"name":"Left","start_pct":120,"seed":"1"}]})",
         R"({"v":1,"cases":[{"name":"Left","start_pct":0,"seed":"18446744073709551616"}]})",

@@ -84,6 +84,8 @@ struct Attempt {
     std::optional<double> startX;
     std::optional<double> endX;
     std::optional<double> levelLength;
+    // The game's own number for the version of the level that was played.
+    std::optional<int> levelVersion;
     // Width of the bucket a percent value was floored into: 0 for exact live
     // values, 1 for the integer percents of imported history.
     double pctResolution = 0;

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <iosfwd>
 #include <optional>
 #include <string>
@@ -25,9 +26,18 @@ std::optional<std::string> readStream(std::istream& in, std::uintmax_t size);
 // the old file is then as it was.
 bool replaceFile(const std::filesystem::path& path, std::string_view content);
 
-// Moves a file that was read and not understood out of the way, next to
-// itself, as `<name>.corrupt`, or `<name>.corrupt.2` and so on when that name
-// is taken, so that a person can mend it. False when it could not be moved.
-bool setAside(const std::filesystem::path& path);
+// How a file that its store rewrites whole at every save was taken in.
+enum class Intake {
+    Whole,          // understood, or missing
+    MovedAside,     // not understood, and kept under another name
+    LeftInPlace,    // not read, or not moved aside: the store must never save over it
+};
+
+// Gives the content of the file at `path` to `understand`, which says whether
+// it could take all of it in. A file it could not is moved out of the way,
+// next to itself, as `<name>.corrupt`, or `<name>.corrupt.2` and so on when
+// that name is taken, so that a person can mend it and the next save does not
+// replace it.
+Intake takeIn(const std::filesystem::path& path, const std::function<bool(const std::string&)>& understand);
 
 } // namespace engram

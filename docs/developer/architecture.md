@@ -325,7 +325,7 @@ Linking the lab against Engram's mod was the alternative. It needs an import lib
 - An attempt whose write fails is counted, the panel shows the count as "not saved", and the next attempt is written normally. One case is not exact: a write that fails after the whole record and before its newline leaves a record on disk that is counted as not saved until the log is read again.
 - `setTracking(false)` discards the attempt in progress and closes the file. `setTracking(true)` reads the log and opens the file; recording starts at the next spawn. If the log cannot be read or opened, tracking stays off and the panel says so instead of showing statistics, until the switch is turned off and on again.
 - An import whose write fails and that cannot be read back closes the file in the middle of a visit, because memory can no longer be made to match it. The effect is the same: nothing more is recorded, the attempts that follow are not counted as "not saved", and the panel says that the log could not be opened.
-- With tracking on it also holds the level's `ClickFile`, `LabNotes` and `SeedBook`. If the click log cannot be opened, attempts are logged without clicks for the visit. If the seeds file cannot be read or understood, the level has no saved case for the visit and the panel's seeds page says why.
+- With tracking on it also holds the level's `ClickFile`, `LabNotes` and `SeedBook`. If the click log cannot be opened, attempts are logged without clicks for the visit. If the seeds file cannot be read or understood, the level has no saved case for the visit and the panel's seeds page says why. If the lab file cannot be, the level has no lab timing and no cue tag for the visit, and Geode's log says why.
 - It holds the seed the lab asked for, and what the attempt in progress started from, for the panel, the label and the lab.
 - `guidance()` analyzes the log and the click log for the panel, every time.
 - The practice label's guidance is refreshed when the log has changed since the last analysis and that analysis lies at least 200 times its cost back, which keeps analysis for the label at about half a percent of play time. The cost is the smaller of the last two measurements, so one analysis the system held up does not set the pace. Analysis is linear in the log. A build with optimization takes 1 ms at about 600 attempts and 3 to 7 ms at 2,000, and 16 to 32 ms at 8,000, at 3 to 8 inputs a second. Four fifths of that and more is click statistics.
@@ -429,6 +429,8 @@ Another mod that sets the state at a respawn and Engram do not add up: the hook 
 ## Storage
 
 Everything is under the mod's save directory. [Formats](formats.md) describes the files.
+
+`levels.json`, `lab.json` and `seeds.json` hold what the player chose or what took a sweep to find, and each is rewritten whole. `takeIn` (core) reads all three by one rule: a file that is not understood is moved aside, and one that cannot be read or moved is never saved over.
 
 A level's key is its ID for an online level, `main-<id>` for a main level, and `editor-<slug>-<hash>` of its name for an editor level, which has no ID of its own.
 

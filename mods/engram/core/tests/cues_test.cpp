@@ -1,4 +1,5 @@
 #include "engram/cues.hpp"
+#include "engram/file.hpp"
 
 #include "engram/analysis.hpp"
 #include "engram/patterns.hpp"
@@ -511,17 +512,48 @@ TEST_CASE("a lab timing that is not a usable window is not kept") {
     CHECK(store.timings().empty());
 }
 
-TEST_CASE("a lab timings file that is not understood is an empty store that the next save replaces") {
-    const auto path = scratchFile("broken");
-    std::filesystem::create_directories(path.parent_path());
-    std::ofstream(path) << R"({"v":1,"timings":[{"push":true,"button":9}, 5]} trailing)";
+TEST_CASE("a lab file of another form is kept aside, and the next save starts a new one") {
+    const std::string files[] = {
+        R"({"v":1,"timings":[{"push":true,"button":9}, 5]} trailing)",
+        R"({"v":2,"timings":[],"cue_tags":[{"cue":"audio"}]})",                  // a later version's
+        R"({"v":1,"cue_tags":[]})",
+        R"({"v":1,"timings":[],"cue_tags":{}})",
+        R"({"v":1,"timings":[],"case_timings":{}})",
+    };
+    for (const std::string& content : files) {
+        CAPTURE(content);
+        const auto path = scratchFile("foreign");
+        std::filesystem::create_directories(path.parent_path());
+        std::ofstream(path) << content;
+
+        LabNotes store = LabNotes::load(path);
+        CHECK(store.movedAside());
+        CHECK(store.timings().empty());
+        REQUIRE(store.add(timing(true, 105, 101, 1), kTolerance));
+        REQUIRE(store.save());
+
+        CHECK(LabNotes::load(path).timings().size() == 1);
+        CHECK(readFile(path.string() + ".corrupt") == content);
+    }
+}
+
+TEST_CASE("a lab file that cannot be read is never saved over") {
+    // A directory, which is no file to read, that is out of the way by the
+    // time of the save, as another program's lock on the file would be.
+    const auto path = scratchFile("unreadable");
+    std::filesystem::create_directories(path);
 
     LabNotes store = LabNotes::load(path);
-    CHECK(store.timings().empty());
-    REQUIRE(store.add(timing(true, 105, 101, 1), kTolerance));
-    REQUIRE(store.save());
+    std::filesystem::remove(path);
+    std::ofstream(path) << "the player's tags";
+    CHECK_FALSE(store.savable());
+    CHECK_FALSE(store.movedAside());
+    // What is added holds until the level is left.
+    CHECK(store.add(timing(true, 105, 101, 1), kTolerance));
+    CHECK(store.timings().size() == 1);
+    CHECK_FALSE(store.save());
 
-    CHECK(LabNotes::load(path).timings().size() == 1);
+    CHECK(readFile(path) == "the player's tags");
 }
 
 TEST_CASE("a lab timings file keeps the entries it understands") {
@@ -548,6 +580,8 @@ TEST_CASE("a reload keeps a lab timing only when it is one that could have been 
 
     CHECK(kept("most-clicks", R"("low_x":99,"high_x":103,"grain":1,"clicks":1000)") == 1);
     CHECK(kept("too-many-clicks", R"("low_x":99,"high_x":103,"grain":1,"clicks":1001)") == 0);
+    // 2^32 + 1: narrowed to an int first, it would be 1.
+    CHECK(kept("more-than-an-int", R"("low_x":99,"high_x":103,"grain":1,"clicks":4294967297)") == 0);
     // A window the wrong way around.
     CHECK(kept("inverted", R"("low_x":103,"high_x":99,"grain":1,"clicks":1)") == 0);
     CHECK(kept("eighth-of-a-step", R"("low_x":99,"high_x":103,"grain":0.125,"clicks":1)") == 1);
@@ -1050,47 +1084,63 @@ TEST_CASE("a cue tag is kept only when a reload would keep it") {
     CHECK_FALSE(tag(store, endless, 100'001, CueSense::Visual));
     CHECK(store.cueTags().empty());
     CHECK(tag(store, endless, 100'000, CueSense::Visual));
+}
 
-    const auto path = scratchFile("read-tags");
-    std::filesystem::create_directories(path.parent_path());
+TEST_CASE("a lab file with a cue tag that cannot be read is kept aside, not read in part") {
     const std::string input = R"({"push":true,"button":1,"player":1,)";
     const std::string first = R"("first_low_x":40,"first_high_x":50,)";
-    std::ofstream(path) << R"({"v":1,"timings":[],"cue_tags":[)"
-        + input + R"("anchor_pct":40,"place":4,"low_x":100,"high_x":110,)" + first + R"("cue":"audio"},)"
-        + input + R"("anchor_pct":40,"place":4,"low_x":200,"high_x":210,)" + first + R"("cue":"smell"},)"
-        + R"({"push":true,"button":1,"player":3,"anchor_pct":40,"place":4,"low_x":300,"high_x":310,)" + first
-        + R"("cue":"audio"},)"
-        + input + R"("anchor_pct":40,"place":4,"low_x":400,"high_x":410,)" + first + R"("cue":"unset"},)"
-        + input + R"("anchor_pct":40,"place":4,"low_x":510,"high_x":500,)" + first + R"("cue":"audio"},)"
-        // A tag without an end of its range. The end that is there is one
-        // that a reader would keep beside a missing end read as 0, here and
-        // for the first click's range below.
-        + input + R"("anchor_pct":40,"place":4,"low_x":0,)" + first + R"("cue":"audio"},)"
-        + input + R"("anchor_pct":40,"place":4,"high_x":610,)" + first + R"("cue":"audio"},)"
-        + input + R"("anchor_pct":40,"low_x":700,"high_x":710,)" + first + R"("cue":"audio"},)"
-        + input + R"("anchor_pct":40,"place":-1,"low_x":800,"high_x":810,)" + first + R"("cue":"audio"},)"
-        + input + R"("anchor_pct":40,"place":1.5,"low_x":900,"high_x":910,)" + first + R"("cue":"audio"},)"
-        + input + R"("anchor_pct":40,"place":4294967296,"low_x":950,"high_x":960,)" + first + R"("cue":"audio"},)"
-        + input + R"("anchor_pct":40,"place":100001,"low_x":982,"high_x":984,)" + first + R"("cue":"audio"},)"
-        + input + R"("anchor_pct":40,"place":4,"low_x":986,"high_x":988,)" + first + R"("cue":7},)"
-        // A tag that names no anchor, or one outside the level.
-        + input + R"("place":4,"low_x":970,"high_x":980,)" + first + R"("cue":"audio"},)"
-        + input + R"("anchor_pct":"40","place":4,"low_x":990,"high_x":992,)" + first + R"("cue":"audio"},)"
-        + input + R"("anchor_pct":-1,"place":4,"low_x":994,"high_x":996,)" + first + R"("cue":"audio"},)"
-        + input + R"("anchor_pct":100.5,"place":4,"low_x":997,"high_x":999,)" + first + R"("cue":"audio"},)"
-        // A tag without the whole range of its pattern's first click, or with
-        // one the wrong way around.
-        + input + R"("anchor_pct":40,"place":4,"low_x":1000,"high_x":1010,"first_high_x":50,"cue":"audio"},)"
-        + input + R"("anchor_pct":40,"place":4,"low_x":1020,"high_x":1030,"first_low_x":0,"cue":"audio"},)"
-        + input + R"("anchor_pct":40,"place":4,"low_x":1040,"high_x":1050,"first_low_x":50,"first_high_x":40,)"
-        + R"("cue":"audio"}, 7]})";
+    const std::string whole = input + R"("anchor_pct":40,"place":4,"low_x":100,"high_x":110,)" + first + R"("cue":"audio"})";
+    const auto load = [&](const std::string& tags) {
+        const auto path = scratchFile("read-tags");
+        std::filesystem::create_directories(path.parent_path());
+        std::ofstream(path) << R"({"v":1,"timings":[],"cue_tags":[)" + tags + "]}";
+        return LabNotes::load(path);
+    };
 
-    const LabNotes read = LabNotes::load(path);
-
+    const LabNotes read = load(whole);
+    CHECK_FALSE(read.movedAside());
     REQUIRE(read.cueTags().size() == 1);
     CHECK(read.cueTags()[0].anchorPct == 40);
     CHECK(read.cueTags()[0].place == 4);
     CHECK(read.cueTags()[0].firstHighX == 50);
     CHECK(read.cueTags()[0].lowX == 100);
     CHECK(read.cueTags()[0].sense == CueSense::Audio);
+
+    const std::string bad[] = {
+        input + R"("anchor_pct":40,"place":4,"low_x":200,"high_x":210,)" + first + R"("cue":"smell"})",
+        R"({"push":true,"button":1,"player":3,"anchor_pct":40,"place":4,"low_x":300,"high_x":310,)" + first
+            + R"("cue":"audio"})",
+        input + R"("anchor_pct":40,"place":4,"low_x":400,"high_x":410,)" + first + R"("cue":"unset"})",
+        input + R"("anchor_pct":40,"place":4,"low_x":510,"high_x":500,)" + first + R"("cue":"audio"})",
+        // A tag without an end of its range. The end that is there is one
+        // that a reader would keep beside a missing end read as 0, here and
+        // for the first click's range below.
+        input + R"("anchor_pct":40,"place":4,"low_x":0,)" + first + R"("cue":"audio"})",
+        input + R"("anchor_pct":40,"place":4,"high_x":610,)" + first + R"("cue":"audio"})",
+        input + R"("anchor_pct":40,"low_x":700,"high_x":710,)" + first + R"("cue":"audio"})",
+        input + R"("anchor_pct":40,"place":-1,"low_x":800,"high_x":810,)" + first + R"("cue":"audio"})",
+        input + R"("anchor_pct":40,"place":1.5,"low_x":900,"high_x":910,)" + first + R"("cue":"audio"})",
+        input + R"("anchor_pct":40,"place":4294967296,"low_x":950,"high_x":960,)" + first + R"("cue":"audio"})",
+        input + R"("anchor_pct":40,"place":100001,"low_x":982,"high_x":984,)" + first + R"("cue":"audio"})",
+        input + R"("anchor_pct":40,"place":4,"low_x":986,"high_x":988,)" + first + R"("cue":7})",
+        // A tag that names no anchor, or one outside the level.
+        input + R"("place":4,"low_x":970,"high_x":980,)" + first + R"("cue":"audio"})",
+        input + R"("anchor_pct":"40","place":4,"low_x":990,"high_x":992,)" + first + R"("cue":"audio"})",
+        input + R"("anchor_pct":-1,"place":4,"low_x":994,"high_x":996,)" + first + R"("cue":"audio"})",
+        input + R"("anchor_pct":100.5,"place":4,"low_x":997,"high_x":999,)" + first + R"("cue":"audio"})",
+        // A tag without the whole range of its pattern's first click, or with
+        // one the wrong way around.
+        input + R"("anchor_pct":40,"place":4,"low_x":1000,"high_x":1010,"first_high_x":50,"cue":"audio"})",
+        input + R"("anchor_pct":40,"place":4,"low_x":1020,"high_x":1030,"first_low_x":0,"cue":"audio"})",
+        input + R"("anchor_pct":40,"place":4,"low_x":1040,"high_x":1050,"first_low_x":50,"first_high_x":40,)"
+            + R"("cue":"audio"})",
+        "7",
+    };
+    for (const std::string& tag : bad) {
+        CAPTURE(tag);
+        const LabNotes damaged = load(whole + "," + tag);
+        CHECK(damaged.movedAside());
+        CHECK(damaged.cueTags().empty());
+        CHECK(damaged.savable());
+    }
 }

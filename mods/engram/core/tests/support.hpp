@@ -3,6 +3,8 @@
 #include "engram/clicks.hpp"
 #include "engram/types.hpp"
 
+#include <doctest/doctest.h>
+
 #include <cstdint>
 #include <filesystem>
 #include <random>
@@ -10,6 +12,11 @@
 #include <system_error>
 #include <utility>
 #include <vector>
+
+#if defined(__linux__)
+#include <csignal>
+#include <sys/resource.h>
+#endif
 
 namespace engram::test {
 
@@ -129,5 +136,32 @@ struct ClickScene {
         for (int i = 0; i < times; ++i) add(0, x / 10, Outcome::Died, inputs);
     }
 };
+
+#if defined(__linux__)
+
+// While it lives, no file may grow past `bytes`: a write that would is cut
+// short there, the way a full disk cuts it.
+class FileSizeLimit {
+public:
+    explicit FileSizeLimit(std::uintmax_t bytes) {
+        m_handler = std::signal(SIGXFSZ, SIG_IGN);
+        REQUIRE(getrlimit(RLIMIT_FSIZE, &m_saved) == 0);
+        rlimit tight = m_saved;
+        tight.rlim_cur = bytes;
+        REQUIRE(setrlimit(RLIMIT_FSIZE, &tight) == 0);
+    }
+    ~FileSizeLimit() {
+        setrlimit(RLIMIT_FSIZE, &m_saved);
+        std::signal(SIGXFSZ, m_handler);
+    }
+    FileSizeLimit(const FileSizeLimit&) = delete;
+    FileSizeLimit& operator=(const FileSizeLimit&) = delete;
+
+private:
+    rlimit m_saved{};
+    void (*m_handler)(int) = SIG_DFL;
+};
+
+#endif
 
 } // namespace engram::test

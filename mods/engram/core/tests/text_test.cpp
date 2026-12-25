@@ -84,7 +84,7 @@ TEST_CASE("the totals count the player's own attempts and name the others apart"
     REQUIRE(analysis.anchors.size() == 2);
 
     LevelLog log = builder.log;
-    CHECK(totalsLine(analysis, log, config, 0) == "2 anchors    6 attempts");
+    CHECK(totalsLine(analysis, log, config, 0, 0) == "2 anchors    6 attempts");
 
     // Two of the six were the lab's, one of them flagged, which the lab's
     // are not named for. One of the rest was flagged, and one was imported,
@@ -98,13 +98,13 @@ TEST_CASE("the totals count the player's own attempts and name the others apart"
     aggregate.count = 4;
     log.aggregates.push_back(aggregate);
 
-    CHECK(totalsLine(analysis, log, config, 0)
+    CHECK(totalsLine(analysis, log, config, 0, 0)
           == "2 anchors    3 attempts    1 flagged (not counted)    5 imported runs    2 lab replays");
 
     Config counting;
     counting.countFlagged = true;
     log.attempts[1].playback = false;
-    CHECK(totalsLine(analysis, log, counting, 2)
+    CHECK(totalsLine(analysis, log, counting, 0, 2)
           == "2 anchors    4 attempts    1 flagged    5 imported runs    1 lab replay    2 not saved");
 }
 
@@ -118,7 +118,37 @@ TEST_CASE("the totals name the attempts on a fixed seed") {
     // A new seed at every attempt is the level as the game deals it.
     log.attempts[2].seed.source = SeedSource::Fresh;
 
-    CHECK(totalsLine(analysis, log, {}, 0) == "1 anchor    4 attempts    2 on a fixed seed");
+    CHECK(totalsLine(analysis, log, {}, 0, 0) == "1 anchor    4 attempts    2 on a fixed seed");
+}
+
+TEST_CASE("the totals name the attempts recorded on another version of the level") {
+    test::LogBuilder builder;
+    builder.completed(0, 5);
+    const Analysis analysis = analyze(builder.log, {});
+    LevelLog log = builder.log;
+    log.attempts[0].levelVersion = 1;
+    log.attempts[1].levelVersion = 1;
+    log.attempts[2].levelVersion = 2;
+    // The lab's own, and one whose version was not recorded.
+    log.attempts[3].levelVersion = 1;
+    log.attempts[3].playback = true;
+
+    CHECK(totalsLine(analysis, log, {}, 2, 0) == "1 anchor    4 attempts    2 on another version    1 lab replay");
+    // A level without a version cannot be compared.
+    CHECK(totalsLine(analysis, log, {}, 0, 0) == "1 anchor    4 attempts    1 lab replay");
+}
+
+TEST_CASE("the panel says when the file of tracked levels was not taken in") {
+    const auto directory = test::scratchDirectory() / "text-prefs";
+    CHECK(trackingOffNote(PrefsStore::load(directory / "missing.json"))
+          == "Tracking is off for this level.\nEngram logs nothing and shows nothing while you play it.");
+
+    std::filesystem::create_directories(directory / "unreadable.json");
+    CHECK(trackingOffNote(PrefsStore::load(directory / "unreadable.json")).starts_with("Engram could not read"));
+
+    std::ofstream(directory / "damaged.json") << "x";
+    const PrefsStore damaged = PrefsStore::load(directory / "damaged.json");
+    CHECK(trackingOffNote(damaged).starts_with("Engram could not understand"));
 }
 
 TEST_CASE("the practice label names a seed the player fixed") {
@@ -194,7 +224,7 @@ TEST_CASE("the seeds page says first that a level's seeds file was not taken in"
 
     std::filesystem::create_directories(dir);
     std::ofstream(dir / "seeds.json", std::ios::binary) << "not a seeds file";
-    CHECK(seedNote(SeedBook::load(dir / "seeds.json")).find("seeds.json.corrupt") != std::string::npos);
+    CHECK(seedNote(SeedBook::load(dir / "seeds.json")).starts_with("Engram could not understand"));
 }
 
 TEST_CASE("a death breakdown names only what happened") {

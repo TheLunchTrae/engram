@@ -12,6 +12,8 @@ struct LevelRef {
     std::string key;        // directory name under the mod's save directory
     std::int64_t id = 0;    // the game's level ID; 0 for an unpublished editor level
     std::string name;
+    // The game's own number for the level's version. 0 when it has none.
+    int version = 0;
 
     bool valid() const { return !key.empty(); }
 };

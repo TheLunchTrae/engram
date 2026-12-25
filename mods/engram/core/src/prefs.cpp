@@ -8,7 +8,6 @@
 #include <cstdio>
 #include <optional>
 #include <string>
-#include <system_error>
 
 namespace engram {
 
@@ -77,25 +76,14 @@ std::string editorLevelKey(std::string_view name) {
 
 PrefsStore PrefsStore::load(const std::filesystem::path& path) {
     PrefsStore store;
-    store.m_path = path;
-
-    std::error_code error;
-    const auto status = std::filesystem::status(path, error);
-    if (status.type() == std::filesystem::file_type::not_found) return store;
-
-    // Saving replaces the file, so a store that could not take the file's
-    // choices in, or move it out of the way, never saves.
-    const auto content = readFile(path);
-    if (!content) {
-        store.m_path.clear();
-        return store;
-    }
-    const Json root = Json::parse(*content, nullptr, false);
-    if (understood(root)) {
+    const Intake intake = takeIn(path, [&](const std::string& content) {
+        const Json root = Json::parse(content, nullptr, false);
+        if (!understood(root)) return false;
         store.m_levels = parse(root);
-    } else if (!setAside(path)) {
-        store.m_path.clear();
-    }
+        return true;
+    });
+    store.m_movedAside = intake == Intake::MovedAside;
+    if (intake != Intake::LeftInPlace) store.m_path = path;
     return store;
 }
 

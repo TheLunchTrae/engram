@@ -10,12 +10,13 @@
 #include <string>
 
 #if defined(__linux__)
-#include <csignal>
-#include <sys/resource.h>
 #include <unistd.h>
 #endif
 
 using namespace engram;
+#if defined(__linux__)
+using test::FileSizeLimit;
+#endif
 
 namespace {
 
@@ -52,6 +53,7 @@ TEST_CASE("an attempt survives a round trip through the log") {
     attempt.startX = 12045.5;
     attempt.endX = 15999.25;
     attempt.levelLength = 27800;
+    attempt.levelVersion = 4;
     attempt.speedhack = true;
     attempt.playback = true;
 
@@ -73,6 +75,7 @@ TEST_CASE("an attempt survives a round trip through the log") {
     CHECK(read.startX.value() == doctest::Approx(12045.5));
     CHECK(read.endX.value() == doctest::Approx(15999.25));
     CHECK(read.levelLength.value() == doctest::Approx(27800));
+    CHECK(read.levelVersion == 4);
     CHECK(read.speedhack);
     CHECK_FALSE(read.noclip);
     CHECK(read.playback);
@@ -256,6 +259,9 @@ TEST_CASE("a value of the wrong type or out of range spoils its line") {
     CHECK_FALSE(reads((valid + "\"end_x\":1.1e12").c_str()));
     CHECK_FALSE(reads((valid + "\"level_len\":1.1e12").c_str()));
     CHECK_FALSE(reads((valid + "\"level_len\":-1").c_str()));
+    CHECK(reads((valid + "\"level_version\":1").c_str()));
+    CHECK_FALSE(reads((valid + "\"level_version\":0").c_str()));
+    CHECK_FALSE(reads((valid + "\"level_version\":2147483648").c_str()));
 
     LevelLog log;
     decodeLine("{\"type\":\"attempt\",\"v\":1.9,\"t\":5,\"start_pct\":0,\"end_pct\":1,\"outcome\":\"died\"}", log);
@@ -544,36 +550,13 @@ TEST_CASE("a record the reader would refuse is not written") {
     CHECK(file.lostAttempts() == 1);
     CHECK(file.log().attempts.empty());
     CHECK(std::filesystem::file_size(path) == 0);
+
+    // The count is of the log that is open.
+    REQUIRE(file.open(path));
+    CHECK(file.lostAttempts() == 0);
 }
 
 #if defined(__linux__)
-
-namespace {
-
-// While it lives, no file may grow past `bytes`: a write that would is cut
-// short there, the way a full disk cuts it.
-class FileSizeLimit {
-public:
-    explicit FileSizeLimit(std::uintmax_t bytes) {
-        m_handler = std::signal(SIGXFSZ, SIG_IGN);
-        REQUIRE(getrlimit(RLIMIT_FSIZE, &m_saved) == 0);
-        rlimit tight = m_saved;
-        tight.rlim_cur = bytes;
-        REQUIRE(setrlimit(RLIMIT_FSIZE, &tight) == 0);
-    }
-    ~FileSizeLimit() {
-        setrlimit(RLIMIT_FSIZE, &m_saved);
-        std::signal(SIGXFSZ, m_handler);
-    }
-    FileSizeLimit(const FileSizeLimit&) = delete;
-    FileSizeLimit& operator=(const FileSizeLimit&) = delete;
-
-private:
-    rlimit m_saved{};
-    void (*m_handler)(int) = SIG_DFL;
-};
-
-} // namespace
 
 TEST_CASE("the log keeps recording after a write that failed") {
     // The failed write gets nothing into the file, or its first 20 bytes.

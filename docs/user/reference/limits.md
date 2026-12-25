@@ -7,6 +7,7 @@ What the mods do not do, and where their numbers stop being exact.
 - Platformer levels are not supported. The **E** button does not appear for them, and the lab does not arm on them.
 - A level made in the editor is known by its name. Renaming it starts a new record, and two editor levels with the same name share one.
 - A copy of a level is a separate level with its own record.
+- A level that is updated or edited keeps its record, with the attempts from before. [When a level changes](../engram/tracking.md#when-a-level-changes) says what that does and how to start over.
 
 ## Attempts and anchors
 

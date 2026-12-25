@@ -40,7 +40,30 @@ TEST_CASE("a stream that ends before the file's size is a failed read, not a sho
     CHECK(readStream(grown, 21) == "three lines\nof a\nlog\nand one more\n");
 }
 
+TEST_CASE("a file that cannot be put in place is not reported as written") {
+    const auto path = test::scratchDirectory() / "file" / "in-the-way";
+    std::filesystem::create_directories(path / "inside");
+
+    CHECK_FALSE(replaceFile(path, "new"));
+    CHECK(std::filesystem::is_directory(path / "inside"));
+}
+
 #if defined(__linux__)
+
+TEST_CASE("a write cut short by a full disk leaves the old file as it was") {
+    const auto path = test::scratchDirectory() / "file" / "full-disk.json";
+    REQUIRE(replaceFile(path, "old"));
+    bool replaced = true;
+    {
+        const test::FileSizeLimit limit(20);
+        replaced = replaceFile(path, std::string(100, 'x'));
+    }
+
+    CHECK_FALSE(replaced);
+    CHECK(readFile(path) == "old");
+    CHECK(replaceFile(path, "new"));
+    CHECK(readFile(path) == "new");
+}
 
 TEST_CASE("a read error gives nothing and does not throw") {
     // A regular file by its type, and every read of it fails.

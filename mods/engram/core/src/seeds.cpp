@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <system_error>
 #include <utility>
 
 namespace engram {
@@ -72,55 +71,28 @@ std::optional<SeedOption> seedOptionFromString(std::string_view text) {
     return std::nullopt;
 }
 
-SeedBook SeedBook::load(const std::filesystem::path& path) {
-    SeedBook book;
-    book.m_path = path;
-
-    std::error_code error;
-    const auto status = std::filesystem::status(path, error);
-    if (status.type() == std::filesystem::file_type::not_found) return book;
-
-    // Saving replaces the file, so a book that could not take the file's
-    // cases in, or move it out of the way, never saves.
-    const auto content = readFile(path);
-    if (!content) {
-        book.m_path.clear();
-        return book;
+// The file as this version writes it: every case is taken in, or none is. A
+// case left out here would be gone from the file at the next save.
+bool SeedBook::read(const std::string& content) {
+    const Json root = Json::parse(content, nullptr, false);
+    if (!root.is_object()) return false;
+    const auto version = root.find("v");
+    const auto cases = root.find("cases");
+    if (version == root.end() || !version->is_number_integer() || version->get<std::int64_t>() != kSeedsVersion
+        || cases == root.end() || !cases->is_array()) {
+        return false;
     }
-
-    // Every case is taken in, or none is: a case left out here would be gone
-    // from the file at the next save.
-    const Json root = Json::parse(*content, nullptr, false);
-    bool understood = root.is_object();
-    if (understood) {
-        const auto version = root.find("v");
-        const auto cases = root.find("cases");
-        understood = version != root.end() && version->is_number_integer()
-            && version->get<std::int64_t>() == kSeedsVersion && cases != root.end() && cases->is_array();
-        if (understood) {
-            for (const Json& entry : *cases) {
-                const auto name = entry.is_object() ? entry.find("name") : entry.end();
-                const auto start = entry.is_object() ? entry.find("start_pct") : entry.end();
-                const auto seed = entry.is_object() ? seedField(entry, "seed") : std::nullopt;
-                if (!entry.is_object() || name == entry.end() || !name->is_string() || start == entry.end()
-                    || !start->is_number() || !seed
-                    || book.addCase(name->get<std::string>(), start->get<double>(), *seed) != CaseError::None
-                    // A name the book would have to change was not written by it.
-                    || book.m_cases.back().name != name->get<std::string>()) {
-                    understood = false;
-                    break;
-                }
-            }
+    for (const Json& entry : *cases) {
+        if (!entry.is_object()) return false;
+        const auto name = entry.find("name");
+        const auto start = entry.find("start_pct");
+        const auto seed = seedField(entry, "seed");
+        if (name == entry.end() || !name->is_string() || start == entry.end() || !start->is_number() || !seed
+            || addCase(name->get<std::string>(), start->get<double>(), *seed) != CaseError::None
+            // A name the book would have to change was not written by it.
+            || m_cases.back().name != name->get<std::string>()) {
+            return false;
         }
-    }
-    if (!understood) {
-        book.m_cases.clear();
-        if (setAside(path)) {
-            book.m_movedAside = true;
-        } else {
-            book.m_path.clear();
-        }
-        return book;
     }
 
     // The option is a switch, and a switch that cannot be read is off.
@@ -130,16 +102,25 @@ SeedBook SeedBook::load(const std::filesystem::path& path) {
         : std::nullopt;
     switch (chosen.value_or(SeedOption::Game)) {
         case SeedOption::Game: break;
-        case SeedOption::Fresh: book.useFresh(); break;
+        case SeedOption::Fresh: useFresh(); break;
         case SeedOption::Kept:
-            if (const auto kept = seedField(root, "kept")) book.keep(*kept);
+            if (const auto kept = seedField(root, "kept")) keep(*kept);
             break;
         case SeedOption::Case:
             if (const auto selected = root.find("case"); selected != root.end() && selected->is_string()) {
-                book.useCase(selected->get<std::string>());
+                useCase(selected->get<std::string>());
             }
             break;
     }
+    return true;
+}
+
+SeedBook SeedBook::load(const std::filesystem::path& path) {
+    SeedBook book;
+    const Intake intake = takeIn(path, [&](const std::string& content) { return book.read(content); });
+    if (intake != Intake::Whole) book = {};
+    book.m_movedAside = intake == Intake::MovedAside;
+    if (intake != Intake::LeftInPlace) book.m_path = path;
     return book;
 }
 

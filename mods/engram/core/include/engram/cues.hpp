@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -97,13 +98,20 @@ struct CueTag {
 
 // What Engram keeps for the lab about a level's clicks: the timings the lab
 // found and the cue tags the player set, in one small JSON file that is
-// rewritten whole on every change. The timings can be found again by
-// running the lab and a tag is set again with one click, so a file that
-// cannot be read or understood is an empty store, and the next save
-// replaces it.
+// rewritten whole on every change.
 class LabNotes {
 public:
+    // A missing file is an empty store. The lab does not find the player's
+    // tags again, so a file of another form is moved aside and one that
+    // cannot be read is never saved over, as PrefsStore does. An entry that
+    // is not a usable timing or tag is left out.
     static LabNotes load(const std::filesystem::path& path);
+
+    // Whether load() moved the file aside.
+    bool movedAside() const { return m_movedAside; }
+    // False for a store whose file could not be read or moved aside: what is
+    // added to it lasts until the level is left.
+    bool savable() const { return !m_path.empty(); }
 
     const std::vector<LabTiming>& timings() const { return m_timings; }
     const std::vector<CueTag>& cueTags() const { return m_cueTags; }
@@ -134,9 +142,12 @@ public:
     bool save() const;
 
 private:
+    bool read(const std::string& content);
+
     std::filesystem::path m_path;
     std::vector<LabTiming> m_timings;
     std::vector<CueTag> m_cueTags;
+    bool m_movedAside = false;
 };
 
 // The timings that click statistics of `ofCase` can be read with: those of

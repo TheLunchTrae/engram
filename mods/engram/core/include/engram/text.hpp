@@ -3,6 +3,7 @@
 #include "engram/analysis.hpp"
 #include "engram/config.hpp"
 #include "engram/patterns.hpp"
+#include "engram/prefs.hpp"
 #include "engram/scheduler.hpp"
 #include "engram/seeds.hpp"
 
@@ -48,13 +49,24 @@ std::string formatOffset(double distance, double speed);
 std::string deathBreakdown(const DeathTally& deaths);
 
 // The panel's line of totals: "9 anchors    120 attempts    3 flagged (not
-// counted)    15 on a fixed seed    40 imported runs    12 lab replays    2
-// not saved". The attempts are the player's own in this installation.
+// counted)    15 on a fixed seed    80 on another version    40 imported runs
+// 12 lab replays    2 not saved". The attempts are the player's own in this
+// installation.
 // Attempts the lab played in are named apart, flagged attempts are named so
 // that a detector gone wrong hides nothing, attempts on a fixed seed are
-// named because no section statistic counts them, and a part that is zero is
-// left out. `lost` is the attempts the log refused.
-std::string totalsLine(const Analysis& analysis, const LevelLog& log, const Config& config, int lost);
+// named because no section statistic counts them, attempts recorded on another
+// version of the level than `levelVersion` are named because they count and
+// may be about places that have changed, and a part that is zero is left out.
+// `levelVersion` is 0 where the level has none. `lost` is the attempts the
+// log refused.
+std::string totalsLine(
+    const Analysis& analysis, const LevelLog& log, const Config& config, int levelVersion, int lost
+);
+
+// What the panel says while tracking is off for the level. When the file of
+// the player's choices was not taken in, no level is tracked, and that is
+// said first.
+std::string trackingOffNote(const PrefsStore& prefs);
 
 // A seed option as the panel's button names it: "Game's own", "New every
 // attempt", "Keep seed", "Saved case".

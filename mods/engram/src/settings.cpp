@@ -2,7 +2,6 @@
 
 #include <Geode/Geode.hpp>
 
-#include <algorithm>
 #include <cstdint>
 
 using namespace geode::prelude;
@@ -41,17 +40,15 @@ Config readConfig(std::optional<double> levelLength) {
     config.anchorFreshDays = integer("anchor-fresh-days");
     config.countFlagged = Mod::get()->getSettingValue<bool>("count-flagged");
 
-    // Each pair is "passes out of a window": a window smaller than its passes
-    // could never be met, so the window grows to fit.
     config.acquirePasses = integer("acquire-passes");
-    config.acquireWindow = std::max(integer("acquire-window"), config.acquirePasses);
+    config.acquireWindow = integer("acquire-window");
     config.coldAttemptsPerDay = integer("cold-attempts-per-day");
-    config.coldPassesPerDay = std::min(integer("cold-passes-per-day"), config.coldAttemptsPerDay);
+    config.coldPassesPerDay = integer("cold-passes-per-day");
     config.coldDays = integer("cold-days");
     config.warmPasses = integer("warm-passes");
-    config.warmWindow = std::max(integer("warm-window"), config.warmPasses);
+    config.warmWindow = integer("warm-window");
     config.stablePasses = integer("stable-passes");
-    config.stableWindow = std::max(integer("stable-window"), config.stablePasses);
+    config.stableWindow = integer("stable-window");
     config.windowPasses = integer("window-passes");
 
     config.weightCold = real("weight-cold");
@@ -63,11 +60,10 @@ Config readConfig(std::optional<double> levelLength) {
     config.clickMinPasses = integer("click-min-passes");
     config.killerShare = integer("killer-share") / 100.0;
     config.killerMinDeaths = integer("killer-min-deaths");
-    // The settings are pass rates in percent. A fade that would end before
-    // it starts ends where it starts.
+    // The settings are pass rates in percent.
     config.cueFadeFrom = integer("cue-fade-from") / 100.0;
-    config.cueFadeTo = std::max(integer("cue-fade-to") / 100.0, config.cueFadeFrom);
-    return config;
+    config.cueFadeTo = integer("cue-fade-to") / 100.0;
+    return consistent(config);
 }
 
 SchedulerMode defaultSchedulerMode() {

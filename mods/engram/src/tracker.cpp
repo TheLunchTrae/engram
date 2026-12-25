@@ -114,13 +114,8 @@ void Tracker::setTracking(bool on) {
             "Skipped {} unreadable lines in the click log of level {}", m_clicks.log().malformedLines, m_level.key
         );
     }
-    m_lab = LabNotes::load(labNotesPath(m_level));
-    m_seeds = SeedBook::load(seedsPath(m_level));
-    if (m_seeds.movedAside()) {
-        log::warn("The seeds file of level {} could not be understood and was kept as seeds.json.corrupt", m_level.key);
-    } else if (!m_seeds.savable()) {
-        log::error("Could not read the seeds file of level {}; seed choices last until the level is left", m_level.key);
-    }
+    m_lab = loadLabNotes(m_level);
+    m_seeds = loadSeeds(m_level);
     if (m_file.log().malformedLines > 0) {
         log::warn(
             "Skipped {} unreadable lines in the attempt log of level {}", m_file.log().malformedLines, m_level.key
@@ -154,6 +149,7 @@ void Tracker::spawn(Mode mode, Position at, double levelLength, AttemptSeed seed
     start.timeMs = nowMs();
     start.tzOffsetMin = tzOffsetMinutes(start.timeMs);
     start.levelLength = m_levelLength;
+    if (m_level.version > 0) start.levelVersion = m_level.version;
     start.logClicks = m_clicks.isOpen() && (mode != Mode::Normal || logNormalClicks());
     start.seed = std::move(seed);
     m_recorder.begin(start);

@@ -68,6 +68,15 @@ Updating Engram again does not bring the earlier choices back by itself. To get 
 - The main levels and levels made in the editor have no level page with the button. Pause while playing the level: the button is in the pause menu.
 - Engram is not loaded. See [Engram does not load](#engram-does-not-load).
 
+### The panel says that Engram could not read or understand levels.json
+
+`levels.json` holds which levels are tracked, so tracking is off for every level. What Engram recorded is still there.
+
+- **Could not read.** Another program had the file open, or the disk did not answer. Engram leaves the file alone. Restart the game, and the levels are tracked again.
+- **Could not understand.** The file was damaged, or a later version of Engram wrote it. It is kept beside the new one as `levels.json.corrupt` in the [data folder](../engram/history.md#where-your-data-is). Turn tracking on again for each level you play. If you went back a version, see [My tracked levels are gone](#my-tracked-levels-are-gone-after-going-back-a-version).
+
+The panel says so only until you close the game. If every level is untracked and the data folder has a `levels.json.corrupt`, the second of the two is the likely reason.
+
 ### The panel says that Engram could not open its log
 
 Engram could not read or open the level's record, so nothing is recorded for the level until it can. Turn **Track this level** off and on to try again. If it keeps happening, check that the disk is not full and that no other program has a file in Engram's [data folder](../engram/history.md#where-your-data-is) open. Geode's log has the details.
@@ -82,7 +91,7 @@ Engram could not write its file of tracked levels and schedules. Your choice hol
 
 ### Clean attempts are flagged
 
-Turn off **Detect speedhacks from frame timing** in Engram's [settings](settings.md#flagged-attempts). Attempts that are flagged already stay flagged: to count them, turn on **Count speedhack and noclip attempts**.
+Turn off **Detect speedhacks from frame timing** in Engram's [settings](settings.md#flagged-attempts). Engram then detects no speedhack, and attempts made with one count like any other. Attempts that are flagged already stay flagged: to count them, turn on **Count speedhack and noclip attempts**.
 
 ## Anchors and recommendations
 
@@ -133,6 +142,10 @@ See [If no cue shows](../engram/cue-helper.md#if-no-cue-shows) and [If the tick 
 ### The L button is missing
 
 The lab's button is in the pause menu in practice mode only, on a level that is not a platformer. If it is missing there, Engram Lab is not installed or did not load: see [Engram Lab does not load](#engram-lab-does-not-load).
+
+### A level's lab timings and cue tags are gone
+
+Engram could not read or understand the level's `lab.json` in its [data folder](../engram/history.md#where-your-data-is). Leave the level and enter it again: a file that could only not be read is taken in then, and until it is, Engram saves no timing and no tag over it. A file that Engram could not understand is kept beside the new one as `lab.json.corrupt`. Geode's log says which of the two it was.
 
 ### The lab does not arm, or stops
 

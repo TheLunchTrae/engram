@@ -25,7 +25,7 @@ An earlier version may not read everything a later one saved, and the installer 
 | --- | --- |
 | Attempts and clicks | Keeps them, and leaves out the ones it cannot read. They count again after you update. |
 | Your choice of tracked levels | Sets the file aside as `levels.json.corrupt` in its [data folder](../engram/history.md#where-your-data-is) and starts with no level tracked. Updating again does not bring the choices back by itself: see [Troubleshooting](../reference/troubleshooting.md#my-tracked-levels-are-gone-after-going-back-a-version). |
-| Engram Lab's timings and your cue tags | Starts without them. You can measure the timings again with the lab. |
+| Engram Lab's timings and your cue tags | Sets the file aside as `lab.json.corrupt` in the level's folder and starts with no timing and no tag for the level. To get them back after you update again, close the game and rename the file to `lab.json`, in place of the one that is there. |
 | Engram Lab's timings for one case of a random level | A version from before them does not use them, and drops them when it saves a timing or a cue tag. A sweep finds them again. |
 | A level's seed option and saved cases | Sets the file aside as `seeds.json.corrupt` in the level's folder and starts with no saved case. A version from before the seed options leaves the file alone, and counts attempts on a kept seed or a saved case in the statistics until you update again. |
 

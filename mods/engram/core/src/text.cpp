@@ -105,10 +105,13 @@ std::string deathBreakdown(const DeathTally& deaths) {
     return text;
 }
 
-std::string totalsLine(const Analysis& analysis, const LevelLog& log, const Config& config, int lost) {
+std::string totalsLine(
+    const Analysis& analysis, const LevelLog& log, const Config& config, int levelVersion, int lost
+) {
     int live = 0;
     int flagged = 0;
     int fixedSeed = 0;
+    int otherVersion = 0;
     int replays = 0;
     std::int64_t imported = 0;
     for (const Attempt& attempt : log.attempts) {
@@ -120,6 +123,7 @@ std::string totalsLine(const Analysis& analysis, const LevelLog& log, const Conf
             ++live;
             if (attempt.flagged()) ++flagged;
             if (attempt.seed.fixed()) ++fixedSeed;
+            if (levelVersion > 0 && attempt.levelVersion && *attempt.levelVersion != levelVersion) ++otherVersion;
         }
     }
     for (const Aggregate& aggregate : log.aggregates) imported += aggregate.count;
@@ -132,10 +136,25 @@ std::string totalsLine(const Analysis& analysis, const LevelLog& log, const Conf
         + counted(live, "attempt", "attempts");
     if (flagged > 0) text += gap + std::to_string(flagged) + " flagged" + (config.countFlagged ? "" : " (not counted)");
     if (fixedSeed > 0) text += gap + std::to_string(fixedSeed) + " on a fixed seed";
+    if (otherVersion > 0) text += gap + std::to_string(otherVersion) + " on another version";
     if (imported > 0) text += gap + counted(imported, "imported run", "imported runs");
     if (replays > 0) text += gap + counted(replays, "lab replay", "lab replays");
     if (lost > 0) text += gap + std::to_string(lost) + " not saved";
     return text;
+}
+
+std::string trackingOffNote(const PrefsStore& prefs) {
+    if (!prefs.savable()) {
+        return "Engram could not read levels.json, its file of tracked levels, so tracking is off for every "
+               "level. What you turn on now lasts until the game closes. Restart the game to read the file "
+               "again.";
+    }
+    if (prefs.movedAside()) {
+        return "Engram could not understand levels.json, its file of tracked levels, and kept it beside "
+               "the new one, with .corrupt after its name. Tracking is off for every level until you turn it on again. What was "
+               "recorded is still there.";
+    }
+    return "Tracking is off for this level.\nEngram logs nothing and shows nothing while you play it.";
 }
 
 std::string_view seedOptionLabel(SeedOption option) {
@@ -194,8 +213,8 @@ std::string seedNote(const SeedBook& book) {
         return "Engram could not read this level's seeds file. What you choose here is not saved.";
     }
     if (book.movedAside()) {
-        return "Engram could not understand this level's seeds file and kept it as seeds.json.corrupt. "
-               "The list starts empty.";
+        return "Engram could not understand this level's seeds.json and kept it beside the new one, with "
+               ".corrupt after its name. The list starts empty.";
     }
     if (book.option() == SeedOption::Kept || book.option() == SeedOption::Case) {
         return "A seed repeats a case only from the same starting point, and may not where random triggers "

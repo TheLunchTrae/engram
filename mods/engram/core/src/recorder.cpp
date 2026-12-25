@@ -22,6 +22,7 @@ void AttemptRecorder::begin(const Start& start) {
     m_current.startPct = start.at.pct;
     m_current.startX = start.at.x;
     m_current.levelLength = start.levelLength;
+    m_current.levelVersion = start.levelVersion;
     m_current.source = Source::Live;
     m_current.seed = start.seed;
     m_open = true;

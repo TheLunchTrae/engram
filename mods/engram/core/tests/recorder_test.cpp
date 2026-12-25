@@ -2,6 +2,8 @@
 
 #include <doctest/doctest.h>
 
+#include <cmath>
+
 using namespace engram;
 
 namespace {
@@ -13,6 +15,7 @@ AttemptRecorder::Start startAt(double x, double pct, std::int64_t timeMs, Mode m
     start.timeMs = timeMs;
     start.tzOffsetMin = 120;
     start.levelLength = 30000;
+    start.levelVersion = 3;
     return start;
 }
 
@@ -33,6 +36,7 @@ TEST_CASE("a death closes the open attempt with everything the spawn recorded") 
     CHECK(attempt->startX == 3000);
     CHECK(attempt->endX == 9000);
     CHECK(attempt->levelLength == 30000);
+    CHECK(attempt->levelVersion == 3);
     CHECK(attempt->timeMs == 1000);
     CHECK(attempt->durationMs == 3500);
     CHECK(attempt->tzOffsetMin == 120);
@@ -86,6 +90,13 @@ TEST_CASE("respawns without a run in between leave no record") {
     }
     recorder.begin(startAt(3000, 10, 0));
     CHECK_FALSE(recorder.abort({3000 + AttemptRecorder::kMinAbortTravel / 2, 10}, 100));
+}
+
+TEST_CASE("a run that travelled backward is an attempt") {
+    AttemptRecorder recorder(1, "s1");
+    recorder.begin(startAt(3000, 10, 0));
+
+    CHECK(recorder.abort({2000, 7}, 1000));
 }
 
 TEST_CASE("a death without movement is still a death") {
@@ -195,8 +206,24 @@ TEST_CASE("an attempt that logs clicks keeps its inputs under its own ID") {
     CHECK(recorder.track()->attempt == "s1-2");
 }
 
-TEST_CASE("an attempt that does not log clicks has no track") {
+TEST_CASE("one bad reading does not cost the track") {
     AttemptRecorder recorder(1, "s1");
+    AttemptRecorder::Start start = startAt(0, 0, 0);
+    start.logClicks = true;
+    recorder.begin(start);
+    Click wild;
+    wild.pct = 100.01;
+    wild.x = std::nan("");
+    recorder.click(wild);
+
+    CHECK(readClickLog(encodeLine(*recorder.track())).tracks.size() == 1);
+}
+
+TEST_CASE("an attempt that does not log clicks has no track, whatever the one before it did") {
+    AttemptRecorder recorder(1, "s1");
+    AttemptRecorder::Start logged = startAt(0, 0, 0);
+    logged.logClicks = true;
+    recorder.begin(logged);
     recorder.begin(startAt(0, 0, 0));
     recorder.click(Click{});
 

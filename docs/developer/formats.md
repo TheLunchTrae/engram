@@ -26,7 +26,7 @@ When a format's version is raised, an earlier Engram does this with a file of th
 | --- | --- |
 | `attempts.jsonl`, `clicks.jsonl` | Skips and counts each line whose `v` it does not know, and never rewrites it. Those attempts are missing from its statistics and count again after an update. |
 | `levels.json` | Renames the file to `levels.json.corrupt` and reads it as empty: no level is tracked. A later version reads the new `levels.json`, so the earlier choices come back only when the file is renamed back by hand. |
-| `lab.json` | Reads it as empty and replaces it at the next save. The timings can be found again by running the lab. |
+| `lab.json` | Renames the file to `lab.json.corrupt` and reads it as empty: the level has no lab timing and no cue tag. They come back only when the file is renamed back by hand, under a version that reads it. |
 | `seeds.json` | Renames the file to `seeds.json.corrupt` and reads it as empty: the level has no saved case and the seed is the game's own. The cases come back only when the file is renamed back by hand, under a version that reads it. |
 | An export | Is not read back by Engram. |
 
@@ -53,6 +53,7 @@ A reader skips a line it cannot use, counts it, and never rewrites it. A line is
 | `tz` | −1440 to 1440 |
 | `start_x`, `end_x` | −10¹² to 10¹² |
 | `level_len` | 0 to 10¹² |
+| `level_version` | 1 to 2,147,483,647 |
 | `count` | 1 to 1,000,000,000 |
 | `level_id` | any 64-bit integer |
 | the counts of an `import` line | 0 to 2,147,483,647 |
@@ -72,7 +73,7 @@ Lines are in the order they were written. Imported attempts are older than the l
 {"type":"attempt","v":1,"level_id":128,"id":"1766473200123-a3f9-12","session":"1766473200123-a3f9",
  "t":1766473215500,"tz":60,"dur_ms":8421,"mode":"practice","start_x":12045.5,"start_pct":41.2034,
  "end_x":15230.25,"end_pct":52.1101,"outcome":"died","speedhack":false,"noclip":false,
- "source":"live","imported":false,"pct_res":0,"level_len":29230.0}
+ "source":"live","imported":false,"pct_res":0,"level_len":29230.0,"level_version":3}
 ```
 
 | Field | Meaning |
@@ -96,6 +97,13 @@ Lines are in the order they were written. Imported attempts are older than the l
 | `imported` | `true` when `source` is not `live`. |
 | `pct_res` | Width of the bucket the percents were rounded down into: 0 for exact values, 1 for whole percents. |
 | `level_len` | The level's length in world units when known. Optional. |
+| `level_version` | The version of the level that was played: the game's own number for it, `GJGameLevel::m_levelVersion`. Absent when the game has none, as 0 says, and in records of a source that does not say. See [below](#the-levels-version). |
+
+#### The level's version
+
+A level key does not change when the level does, so one log can hold attempts at two versions of a level. The percents of the two do not name the same places when the length changed, and their x do not when a click's place moved. `level_version` tells the attempts apart. Nothing leaves any out by it: an update that moved nothing would take a good record away. The panel's totals name the attempts whose version is known and is not the level's own.
+
+What is known about `m_levelVersion`, from the 2.2091 bindings: the game asks its server for a level's death data by the level's ID and version, `GJGameLevel::levelWasAltered` raises it by one when a level that had been uploaded is changed in the editor, and `EditLevelLayer::onTest` discards a saved platformer run that has another version than the level. It does not change with every edit, so two layouts of a level under construction can carry the same number. That an update from the level page raises it is not in the bindings: [In-game checks](in-game-checks.md#recording) confirms it.
 
 ### `aggregate`
 
@@ -130,6 +138,8 @@ An import is one write: its attempts, its aggregates and then the marker. If the
 ```
 
 `attempt` is the `id` of the attempt the inputs belong to. An attempt that logs clicks and has no inputs still has a line, with an empty `clicks`. `truncated` is `true` when the attempt had more than 20,000 inputs and the rest are missing; it is written only when true, and such a track is left out of click statistics.
+
+The log is read whole on the main thread, when a tracked level is entered and when its panel is opened on the level page, so its reader is quick with the lines that Engram writes: `PlainLine` in `clicks.cpp` reads a line spelled exactly as `encodeLine` spells it, without a JSON document. Any other line goes through the JSON parser, by the same rules. On a shared 4-core Linux machine, 20,000 attempts of 49 inputs (63 MB) took about 0.25 seconds to read, and 50,000 of them (158 MB) about 0.7 seconds.
 
 Each click is an array of ten values, in the order the game applied the inputs:
 
@@ -190,9 +200,11 @@ A click track whose attempt is not in the attempt log is ignored. The attempt re
 
 `case_timings` is there once the lab has found a timing of one case ([The lab](lab.md#one-case-at-a-time)). An entry has the fields of a timing and the case: where its attempts start as `case_start_pct`, in percent, and the seed as `case_seed`, in digits, as in the attempt log. The list is apart from `timings` so that a version that does not know of cases takes none of them for a timing of the whole level. An entry without a case that can be read, or with a start outside 0 to 100, is left out.
 
-`cue_tags` is there once the player has tagged a click. A tag has the input as `push`, `button` and `player`, the position of its section's anchor when the click was tagged as `anchor_pct`, in percent, the click's place among its player's clicks of the pattern as `place`, counted from 0, the click's surviving range when it was tagged as `low_x` and `high_x`, the surviving range of the player's first click there then as `first_low_x` and `first_high_x`, and `cue`: `visual`, `audio` or `none`, what the player times the click by. The anchor says which section the tag belongs to, and the place and the two ranges say which click of that section it is for ([Architecture](architecture.md#the-interface-for-other-mods)). A new tag replaces every tag that is for the click, and a click whose tag the player takes away has no entry. A tag stays in the file while no section starts within the anchor tolerance of its `anchor_pct`, and no click has it then. An entry is left out when it lacks a field, holds a value of the wrong type or a number that is not finite, names a button other than 1 to 3 or a player other than 1 or 2, has an `anchor_pct` outside 0 to 100, has a `place` outside 0 to 100,000, has `low_x` above `high_x` or `first_low_x` above `first_high_x`, or has a `cue` that is not one of the three. Engram refuses to store a tag it would leave out when reading.
+`cue_tags` is there once the player has tagged a click. A tag has the input as `push`, `button` and `player`, the position of its section's anchor when the click was tagged as `anchor_pct`, in percent, the click's place among its player's clicks of the pattern as `place`, counted from 0, the click's surviving range when it was tagged as `low_x` and `high_x`, the surviving range of the player's first click there then as `first_low_x` and `first_high_x`, and `cue`: `visual`, `audio` or `none`, what the player times the click by. The anchor says which section the tag belongs to, and the place and the two ranges say which click of that section it is for ([Architecture](architecture.md#the-interface-for-other-mods)). A new tag replaces every tag that is for the click, and a click whose tag the player takes away has no entry. A tag stays in the file while no section starts within the anchor tolerance of its `anchor_pct`, and no click has it then. A file is not taken in, as below, when a tag in it lacks a field, holds a value of the wrong type or a number that is not finite, names a button other than 1 to 3 or a player other than 1 or 2, has an `anchor_pct` outside 0 to 100, has a `place` outside 0 to 100,000, has `low_x` above `high_x` or `first_low_x` above `first_high_x`, or has a `cue` that is not one of the three. Engram refuses to store such a tag.
 
-A new timing replaces an earlier one for the same click: the same input of the same case with a `baseline_x` within 10 units, at the same `place` in a section that starts within the anchor tolerance, with a `first_x` within 10 units. A timing without a place replaces only one without a place. [Architecture](architecture.md#the-cue-helper) says which click a timing is read for. The timings can be found again by running the lab, so a file that cannot be read, or is not an object with `v` equal to `1` and an array `timings`, is read as empty and replaced by the next save. An entry is left out when it lacks a field, holds a value of the wrong type or a number that is not finite, names a button other than 1 to 3 or a player other than 1 or 2, has `low_x` above `high_x`, has a `grain` that is not above 0 and at most 1, has `clicks` outside 1 to 1,000, or has only some of `anchor_pct`, `place` and `first_x`, an `anchor_pct` outside 0 to 100, or a `place` outside 0 to 100,000. Engram refuses to store a timing it would leave out when reading.
+The lab does not find the player's tags again, so the file is treated as `seeds.json` is. One that is read and is not an object with `v` equal to `1`, an array `timings` and, where they are there, arrays `case_timings` and `cue_tags`, or that holds a tag this version would not have written, is renamed to `lab.json.corrupt`, or `lab.json.corrupt.2` and so on when that name is taken, and read as empty. One that cannot be read, or cannot be renamed, is left in place, and nothing is saved over it until the level is entered again or its tracking is switched on again. Geode's log names the file in both cases.
+
+A new timing replaces an earlier one for the same click: the same input of the same case with a `baseline_x` within 10 units, at the same `place` in a section that starts within the anchor tolerance, with a `first_x` within 10 units. A timing without a place replaces only one without a place. [Architecture](architecture.md#the-cue-helper) says which click a timing is read for. An entry is left out when it lacks a field, holds a value of the wrong type or a number that is not finite, names a button other than 1 to 3 or a player other than 1 or 2, has `low_x` above `high_x`, has a `grain` that is not above 0 and at most 1, has `clicks` outside 1 to 1,000, or has only some of `anchor_pct`, `place` and `first_x`, an `anchor_pct` outside 0 to 100, or a `place` outside 0 to 100,000. Engram refuses to store a timing it would leave out when reading.
 
 ## The seeds file
 
@@ -241,7 +253,7 @@ A missing file is a level with the game's own seed and no saved case. The cases 
 
 A level with no entry, or with `tracked` not `true`, is not tracked. `scheduler` is `blocked`, `interleaved`, `backward-chain` or `growing-windows`, and is absent until the player picks one.
 
-A file that is read and is not an object with `v` equal to `1` and an object `levels` is renamed to `levels.json.corrupt`, or `levels.json.corrupt.2` and so on when that name is taken, and read as empty: nothing is tracked, and nothing in the file is overwritten. A file that cannot be read or renamed is left in place, and Engram saves no choices until the game is restarted.
+A file that is read and is not an object with `v` equal to `1` and an object `levels` is renamed to `levels.json.corrupt`, or `levels.json.corrupt.2` and so on when that name is taken, and read as empty: nothing is tracked, and nothing in the file is overwritten. A file that cannot be read or renamed is left in place, and Engram saves no choices until the game is restarted. In both cases Geode's log names the file, and for the rest of that run of the game the panel says so on every level that is not tracked, in place of the note that tracking is off.
 
 ## The export schema
 
@@ -264,7 +276,7 @@ Exports are single JSON documents with `"schema": "engram.export"` and `"schema_
 | `lab_timings` | The timings of the lab timings file, those of one case with their `case_start_pct` and `case_seed`. Level exports only. |
 | `cue_tags` | The cue tags of the lab timings file. Level exports only. |
 | `saved_cases` | The saved cases of the seeds file: `name`, `start_pct`, `seed`. Level exports only. |
-| `attempts` | The attempt records, as in the log, with `seed`, `seed_from` and `case` where the log has them. |
+| `attempts` | The attempt records, as in the log, with `level_version`, `seed`, `seed_from` and `case` where the log has them. |
 | `click_tracks` | The click tracks of the exported attempts; see below. |
 | `aggregates`, `imports` | The other log records. Level exports only. |
 
@@ -295,7 +307,7 @@ A pattern has `passes`, `deaths`, `shared_deaths`, `clicks`, `links` and `chains
 
 A link joins clicks `first` and `second`, which are neighbors. It has `low_gap` and `high_gap`, the range of the x between the two in passes; `correlation`, of the two clicks' x over the passes; `spread_gap` and `gap_samples`, the spread of that x over every run that made both clicks and how many runs that is; `in_range_deaths` and `off_gap_deaths`; and `dependent`. A chain has `first` and `last`, the indexes of its first and last click.
 
-An entry of `click_tracks` has `attempt`, `truncated` and `clicks`. Each click has the values of the click log under their names: `step`, `push` (a boolean here), `button`, `player`, `time_ms`, `x`, `y`, `pct`, `song_ms` and `speed`. `song_ms` is what matches a click against the level's music outside the game.
+An entry of `click_tracks` has `attempt`, `truncated` and `clicks`. Each click has the values of the click log under their names: `step`, `push` (a boolean here), `button`, `player`, `time_ms`, `x`, `y`, `pct`, `song_ms` and `speed`. `song_ms` is what matches a click against the level's music outside the game. The click tracks are nearly all of a long export, so each one is a single line, and the rest of the document is indented.
 
 ## Imported history
 
