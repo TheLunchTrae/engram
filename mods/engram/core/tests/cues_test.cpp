@@ -731,7 +731,6 @@ TEST_CASE("patterns that have a click in common have its cue tag in common") {
     CHECK(cueSenseOf(entered, 1, store.cueTags()) == CueSense::Audio);
     CHECK(senseAlone(other, store) == CueSense::Visual);
 
-
     // A click at the same place of two patterns, with ranges that meet, is
     // one click where the patterns begin with the same click, and not where
     // they begin in different places.
