@@ -75,11 +75,16 @@ jobs:
 
   # A mod is published as one package for every platform. The jobs after this
   # one take the packages from here, never from a single platform's build.
+  # Any job of the run can replace an artifact by its name, and no other job
+  # can change these outputs.
   packages:
     name: Packages
     needs: mods
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      checksums: ${{ steps.checksums.outputs.checksums }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -96,7 +101,14 @@ jobs:
           fi
       - name: Merge each mod's builds into one package
         run: .github/scripts/merge-packages.sh "$RUNNER_TEMP/builds" "$RUNNER_TEMP/packages"
+      - name: Pass on the SHA-256 of each package
+        id: checksums
+        run: |
+          cd "$RUNNER_TEMP/packages"
+          checksums=$(sha256sum -- *.geode)
+          printf 'checksums<<END\n%s\nEND\n' "$checksums" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
         with:
           name: packages
           path: ${{ runner.temp }}/packages/*.geode
@@ -106,13 +118,18 @@ jobs:
   # --strict fails the build on a link to a page or a heading that is not
   # there, and guide-pages.py checks the built site for what the build does
   # not: the navigation, every other link, and that no built page names a
-  # file on another site to load. What pip installs runs in this job only,
-  # which has no part in the packages.
+  # file on another site to load.
+  #
+  # What pip installs runs in this job only, and the job is kept away from the
+  # packages: it starts after they are merged, and it can write to no cache
+  # that a later build of the mods would read.
   guide:
     name: User guide
     if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.release) }}
+    needs: packages
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    cache-mode: none
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # docs/requirements.txt names Zensical and everything it needs, each
@@ -145,7 +162,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: packages
+          artifact-ids: ${{ needs.packages.outputs.artifact-id }}
           path: ${{ runner.temp }}/package
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -167,12 +184,14 @@ jobs:
 
   # The installer installs a beta only when GitHub has a build record of it:
   # an attestation of a file with the package's SHA-256. This is the only job
-  # that may attest. It attests the packages as the site is about to hold
-  # them, before the site names them.
+  # that may attest. It attests what the Packages job made, by the SHA-256
+  # that job passed on, and nothing the site's artifact holds. A package that
+  # was replaced on its way to the site therefore has no build record, and its
+  # site is not published.
   records:
     name: Build records
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: site
+    needs: [packages, site]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -184,13 +203,9 @@ jobs:
         with:
           name: github-pages
           path: ${{ runner.temp }}/pages
-      - name: Unpack the site
-        run: |
-          mkdir "$RUNNER_TEMP/site"
-          tar -xf "$RUNNER_TEMP/pages/artifact.tar" -C "$RUNNER_TEMP/site"
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: ${{ runner.temp }}/site/beta/*/*.geode
+          subject-checksums: ${{ needs.packages.outputs.checksums }}
       # The question the installer asks, for each SHA-256 the list names, so
       # that a set the installer would refuse never reaches the site. It is
       # asked with the job's token: requests without a sign-in share one limit
@@ -199,7 +214,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          listed=$(jq -r '.mods[] | "\(.sha256) \(.id)"' "$RUNNER_TEMP/site/beta.json")
+          listed=$(tar -xOf "$RUNNER_TEMP/pages/artifact.tar" ./beta.json | jq -r '.mods[] | "\(.sha256) \(.id)"')
           while read -r sha256 id; do
             if records=$(gh api "repos/$GITHUB_REPOSITORY/attestations/sha256:$sha256" --jq '.attestations | length') \
               && [ "$records" -gt 0 ]; then
