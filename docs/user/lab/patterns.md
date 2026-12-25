@@ -93,7 +93,7 @@ So a tag never shows in a section that starts further than that distance from wh
 
 Closer than that, a click can show the tag you gave the click before it. This happens when you place a checkpoint again past a click, close enough to be the same anchor. The runs from the later checkpoint begin one click later, and they are runs of the same section. The lab tells the two kinds of run apart by where their first click is, which works when you make the first click after a checkpoint in about the same place every time. In a part where you click freely, as when flying a ship, those places overlap, and a click of the later runs shows the tag of the click before it.
 
-In a ship part a checkpoint one press on is usually that close. The default distance is 3 blocks, and at 6 presses a second one press is 1.7 blocks at normal speed and 3.2 blocks at 4x speed. To keep the tags of the two apart, place the checkpoint further on than the merge distance.
+In a ship part a checkpoint one press on is usually that close. The default distance is 3 blocks, and at 6 presses a second one press is 1.7 blocks at normal speed and 3.2 blocks at 4x speed. To keep the tags of the two apart, place the checkpoint further on than the merge distance, and do not place the first checkpoint again between the two: a start that you use more than either takes in both when each is within the merge distance of it. Checkpoints more than twice the merge distance apart are never one anchor.
 
 A tag that shows on two clicks this way is one tag: changing it on either click changes it on both, and setting it to **not set** removes it from both.
 

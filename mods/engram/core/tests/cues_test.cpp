@@ -838,7 +838,11 @@ TEST_CASE("a cue tag is kept only when a reload would keep it") {
         + R"("cue":"audio"},)"
         + input + R"("anchor_pct":40,"place":4,"low_x":400,"high_x":410,)" + first + R"("cue":"unset"},)"
         + input + R"("anchor_pct":40,"place":4,"low_x":510,"high_x":500,)" + first + R"("cue":"audio"},)"
-        + input + R"("anchor_pct":40,"place":4,"low_x":600,)" + first + R"("cue":"audio"},)"
+        // A tag without an end of its range. The end that is there is one
+        // that a reader would keep beside a missing end read as 0, here and
+        // for the first click's range below.
+        + input + R"("anchor_pct":40,"place":4,"low_x":0,)" + first + R"("cue":"audio"},)"
+        + input + R"("anchor_pct":40,"place":4,"high_x":610,)" + first + R"("cue":"audio"},)"
         + input + R"("anchor_pct":40,"low_x":700,"high_x":710,)" + first + R"("cue":"audio"},)"
         + input + R"("anchor_pct":40,"place":-1,"low_x":800,"high_x":810,)" + first + R"("cue":"audio"},)"
         + input + R"("anchor_pct":40,"place":1.5,"low_x":900,"high_x":910,)" + first + R"("cue":"audio"},)"
@@ -853,7 +857,7 @@ TEST_CASE("a cue tag is kept only when a reload would keep it") {
         // A tag without the whole range of its pattern's first click, or with
         // one the wrong way around.
         + input + R"("anchor_pct":40,"place":4,"low_x":1000,"high_x":1010,"first_high_x":50,"cue":"audio"},)"
-        + input + R"("anchor_pct":40,"place":4,"low_x":1020,"high_x":1030,"first_low_x":40,"cue":"audio"},)"
+        + input + R"("anchor_pct":40,"place":4,"low_x":1020,"high_x":1030,"first_low_x":0,"cue":"audio"},)"
         + input + R"("anchor_pct":40,"place":4,"low_x":1040,"high_x":1050,"first_low_x":50,"first_high_x":40,)"
         + R"("cue":"audio"}, 7]})";
 
