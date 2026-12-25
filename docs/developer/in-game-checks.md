@@ -426,6 +426,7 @@ Use a release of Engram that requires a newer installer than the one installed, 
 - **Update** in the row of a mod that nothing else has to change with installs it without asking first.
 - **A failure in the middle**: cut the connection while the second package downloads. Both rows say that the version could not be installed, one with the reason and the other naming the package that failed. The packages in `geode/mods` are the ones from before, with unchanged dates, and the folder has no `.part` or `.old` file. With the connection back, **Try again** asks first again and installs both.
 - **A package that cannot be replaced**: hold the second mod's package in `geode/mods` open in a program that keeps Windows from replacing it, then install the set. Both rows say that the version could not be installed, and that a package in the mods folder could not be replaced. Both packages in `geode/mods` are the ones from before, and the folder has no `.part` or `.old` file. After closing the program, **Try again** installs both.
+- **A version that does not fit**: with a Geode or a Geometry Dash older than the newest release of a mod is made for, and an earlier release that fits, select **Update** in the mod's row. The row says that the version is made for another version of the game or of Geode and that the earlier one is available, and the button installs that one. After a restart of the game, the row still offers the earlier one. The version that does not fit is still under **Versions**.
 - **An uninstall in the middle**: select **Uninstall** on Geode's page for one of the two mods while the set downloads. The row of the uninstalled mod says that it was uninstalled while it downloaded, and the other row says that nothing was installed. `geode/mods` holds no package of the uninstalled mod and the unchanged package of the other.
 
 ### Going back
@@ -516,6 +517,7 @@ These need a beta set on the beta site, which a push to `main` publishes.
 
 - With the installer and Engram installed and the lab not: the main menu does not offer the lab, at the first start and at later ones, with **Install betas** on and off. The installer's list shows **Engram Lab** as not installed with an **Install** button.
 - After **Install** and a restart, the lab is in Geode's mod list. A newer release of the lab is then offered on the main menu like any update.
+- **The lab next to a disabled Engram**: disable Engram on its page in Geode and install the lab. Its row says "Enable Engram to load it." After a restart without enabling Engram, the lab is not loaded and Geode says why. After enabling Engram, the row asks for a restart, and after it both load.
 - With neither Engram nor the lab installed, **Install** in the lab's row asks first and lists Engram and the lab. After **Install** and a restart, both load.
 
 ### Releases

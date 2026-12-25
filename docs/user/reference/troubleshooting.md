@@ -48,7 +48,7 @@ When one download of a set fails, nothing of the set is installed. The row says 
 | The file was not found. | The version was replaced while you were looking at it, as happens when a newer beta comes out. Select **Check again**. |
 | The download is not complete. | Select **Try again**. |
 | The download does not match the published checksum. | The installer deleted the download. Select **Try again**, and [report it](#report-a-problem) if it stays. |
-| It is made for another version of the game or of Geode. | The version does not fit your Geometry Dash or your Geode. Update Geode, or pick another version of the mod under **Versions**. |
+| It is made for another version of the game or of Geode. | The version does not fit your Geometry Dash or your Geode. The installer offers the newest version that may fit instead, when there is one. Otherwise update Geode, or pick another version of the mod under **Versions**. |
 | GitHub has no record of this build. | The installer installs a beta only when GitHub has a record of its build. Select **Check again**, and [report it](#report-a-problem) if it stays. |
 | Part of the set is in place. Restart the game to see what is installed. | An install failed, and the installer could not put everything back as it was. Restart the game, open the installer, and install what it offers. |
 

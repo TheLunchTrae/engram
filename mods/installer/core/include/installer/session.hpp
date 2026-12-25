@@ -81,10 +81,14 @@ public:
         // A package was installed since the game started. The game loads it
         // the next time it starts.
         bool restartPending = false;
-        // The package the list offers for the mod: the newest one that is
-        // newer than `installed`, or, with betas off and a beta installed,
-        // the newest release. Nothing when there is none.
+        // The package the list offers for the mod: of those not known not to
+        // fit this game, the newest one that is newer than `installed`, or,
+        // with betas off and a beta installed, the newest release. Nothing
+        // when there is none.
         std::optional<Package> offer;
+        // The newest version that would be offered if it fitted this game,
+        // when nothing is offered.
+        std::optional<Version> unfit;
         // The set that installs the offer. Without changes when there is no
         // offer or it is blocked.
         Plan plan;
@@ -130,9 +134,11 @@ public:
     // are remembered apart, because which of them is offered changes with
     // the betas setting and with whether the beta list could be read.
     void setDeclined(std::size_t mod, const Version& version);
-    // The version of the mod that does not fit this game. It is not brought
-    // up either.
-    void setUnfit(std::size_t mod, std::optional<Version> version);
+    // This version of the mod does not fit this game. It is not offered, and
+    // no set brings it in: it is installed only when the player asks for that
+    // very version. Returns every version of the mod that is known not to
+    // fit, which is what to remember.
+    std::span<const Version> addUnfit(std::size_t mod, const Version& version);
     // Whether betas are on: the beta set is offered next to the releases.
     // With betas off, a mod that has a beta installed is offered its newest
     // release, which is a step back. Turning betas off ends a running set
@@ -159,14 +165,21 @@ public:
     Planned planFor(const Package& package) const;
     // The set that failed last, worked out again.
     Planned retryPlan() const;
+    // Whether to try it again at all: not when a package it was asked for
+    // turned out not to fit this game, or needs one that did not.
+    bool canRetry() const;
+
+    // A disabled mod that this one needs, itself or through another one it
+    // needs. Geode loads this mod only once that one is enabled.
+    std::optional<std::size_t> disabledNeed(std::size_t mod) const;
 
     // The mods whose offers the game brings up by itself: those that are
     // installed, and those that are installed by default and that the player
     // did not remove. An offer is left out when it is blocked, and when its
-    // set would install a version that was declined or does not fit, or a
-    // mod that the game would not bring up by itself. The offers are
-    // installed as one set, so one that does not go with the ones before it
-    // in the list of mods is left out too.
+    // set would install a version that was declined, or a mod that the game
+    // would not bring up by itself. The offers are installed as one set, so
+    // one that does not go with the ones before it in the list of mods is
+    // left out too.
     std::vector<std::size_t> startupOffers() const;
     // The one set that installs every startup offer.
     Planned startupPlan() const;
@@ -241,6 +254,10 @@ private:
     // The packages that may be installed: the releases, and the betas while
     // betas are on.
     std::vector<Package> allowed() const;
+    bool isUnfit(const Package& package) const;
+    // The allowed packages that are not known not to fit this game: what is
+    // offered, and what a set may bring in by itself.
+    std::vector<Package> fitting() const;
     Planned planOf(std::span<const Package> asked) const;
     // Declines `version` of the mod, and returns the version of its kind
     // that is remembered as declined for it.
@@ -269,7 +286,7 @@ private:
         std::optional<Version> beta;
     };
     std::vector<Declined> m_declined;
-    std::vector<std::optional<Version>> m_unfit;
+    std::vector<std::vector<Version>> m_unfit;
     std::vector<Presence> m_presence;
     // Whether Geode had a package of the mod, readable or not, at its last
     // report.

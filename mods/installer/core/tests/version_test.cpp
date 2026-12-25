@@ -3,6 +3,7 @@
 #include <doctest/doctest.h>
 
 #include <string>
+#include <vector>
 
 using namespace installer;
 
@@ -30,10 +31,18 @@ TEST_CASE("only a whole version in Geode's form is a version") {
     for (const char* text : {
              "", "v", "1.2.3", "v1.2", "v1.2.3.4", "v1.2.x", "v1..3", "v1.2.3-", "v1.2.3-rc.1", "v1.2.3-Beta",
              "v1.2.3-beta.", "v1.2.3-beta.x", "v1.2.3-beta.1.2", "v1.2.3 ", " v1.2.3", "v1.2.3\n", "v-1.2.3",
-             "v1.2.3beta", "v1.2.1234567890",
+             "v1.2.3beta", "v1.2.3-beta2", "v1.2.1234567890",
          }) {
         CHECK_MESSAGE(!Version::parse(text).has_value(), text);
     }
+}
+
+TEST_CASE("a list of versions reads back, without what is no version") {
+    const std::vector<Version> versions{version("v0.3.0"), version("v0.3.1-beta.2")};
+    CHECK(versionList(versions) == "v0.3.0 v0.3.1-beta.2");
+    CHECK(parseVersionList(versionList(versions)) == versions);
+    CHECK(parseVersionList("").empty());
+    CHECK(parseVersionList(" v0.3.0  x v0.3.1-beta.2 ") == versions);
 }
 
 TEST_CASE("versions are ordered by their numbers first") {

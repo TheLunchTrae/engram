@@ -670,13 +670,13 @@ TEST_CASE("a version that does not fit is not brought up, next to the one the pl
         CHECK(session.startupOffers().empty());
     }
     SUBCASE("the version that does not fit") {
-        session.setUnfit(kMain, version("v1.1.0"));
+        session.addUnfit(kMain, version("v1.1.0"));
         check(session, {release(kMain, "v1.1.0")});
         CHECK(session.startupOffers().empty());
     }
     SUBCASE("any other version") {
         session.setDeclined(kMain, version("v1.1.0"));
-        session.setUnfit(kMain, version("v1.1.0"));
+        session.addUnfit(kMain, version("v1.1.0"));
         check(session, {release(kMain, "v1.1.0"), release(kMain, "v1.2.0")});
         CHECK(session.startupOffers() == Mods{kMain});
     }
@@ -762,10 +762,161 @@ TEST_CASE("an offer is not brought up when its set needs a version that does not
         CHECK(session.startupOffers() == Mods{kBase, kApp});
     }
     SUBCASE("the base does not fit") {
-        session.setUnfit(kBase, version("v1.1.0"));
+        session.addUnfit(kBase, version("v1.1.0"));
         check(session, {release(kBase, "v1.1.0"), release(kApp, "v1.1.0", {need(kBase, ">=v1.1.0")})});
         CHECK(session.startupOffers().empty());
     }
+}
+
+TEST_CASE("a version that does not fit makes way for an earlier one that does") {
+    Session session(kTrio);
+    const std::vector<Package> releases{
+        release(kApp, "v1.0.0"), release(kApp, "v1.1.0"), release(kApp, "v1.2.0"), release(kApp, "v1.3.0"),
+        release(kAddon, "v1.0.0", {need(kApp, ">=v1.0.0")}),
+    };
+    session.setInstalled(kApp, has("v1.0.0"));
+    check(session, releases);
+    REQUIRE(offered(session, kApp) == version("v1.3.0"));
+
+    // Every one that did not fit is remembered, so that the offer does not
+    // go back and forth between two of them.
+    session.addUnfit(kApp, version("v1.3.0"));
+    CHECK(offered(session, kApp) == version("v1.2.0"));
+    const auto unfit = session.addUnfit(kApp, version("v1.2.0"));
+    CHECK(std::vector(unfit.begin(), unfit.end()) == std::vector{version("v1.3.0"), version("v1.2.0")});
+    CHECK(offered(session, kApp) == version("v1.1.0"));
+    CHECK(session.startupOffers() == Mods{kApp});
+
+    SUBCASE("and none is offered when no newer one fits") {
+        session.addUnfit(kApp, version("v1.1.0"));
+        CHECK_FALSE(offered(session, kApp).has_value());
+        CHECK(session.entries()[kApp].unfit == version("v1.3.0"));
+        CHECK(session.startupOffers().empty());
+    }
+    SUBCASE("also in the set of a mod that needs it") {
+        session.setInstalled(kApp, std::nullopt);
+        CHECK(changes(session.entries()[kAddon].plan) == Versions{{kApp, version("v1.1.0")}, {kAddon, version("v1.0.0")}});
+    }
+    SUBCASE("but the player can still ask for that very version") {
+        const Planned planned = session.planFor(releases[3]);
+        REQUIRE(planned.ok());
+        CHECK(session.versions(kApp).size() == 3);
+        CHECK(session.request(planned.plan));
+    }
+}
+
+TEST_CASE("a version that needs one that does not fit makes way for an earlier one") {
+    Session session(kTrio);
+    session.setInstalled(kApp, has("v1.0.0"));
+    session.setInstalled(kAddon, has("v1.0.0", {need(kApp, ">=v1.0.0")}));
+    std::vector<Package> releases{release(kApp, "v1.2.0"), release(kAddon, "v1.2.0", {need(kApp, ">=v1.2.0")})};
+
+    SUBCASE("when there is an earlier one with a set") {
+        releases.push_back(release(kApp, "v1.1.0"));
+        releases.push_back(release(kAddon, "v1.1.0", {need(kApp, ">=v1.1.0")}));
+        check(session, releases);
+        REQUIRE(requestOffer(session, kAddon));
+        REQUIRE(session.startNext()->mod == kApp);
+        session.addUnfit(kApp, version("v1.2.0"));
+        session.finishDownload("It does not fit.");
+
+        CHECK_FALSE(session.canRetry());
+        CHECK(offered(session, kAddon) == version("v1.1.0"));
+        CHECK(changes(session.entries()[kAddon].plan) == Versions{{kApp, version("v1.1.0")}, {kAddon, version("v1.1.0")}});
+        CHECK(session.startupOffers() == Mods{kApp, kAddon});
+    }
+    SUBCASE("and says why when there is none") {
+        check(session, releases);
+        session.addUnfit(kApp, version("v1.2.0"));
+        CHECK(session.entries()[kAddon].blocked
+            == "Addon v1.2.0 needs App v1.2.0 or later, and no such version is available for your game.");
+        CHECK(session.startupOffers().empty());
+    }
+}
+
+TEST_CASE("a set is tried again only when what was asked for may still fit") {
+    Session session(kTrio);
+    check(session, {release(kApp, "v1.0.0"), release(kApp, "v1.1.0"), release(kAddon, "v1.0.0", {need(kApp, ">=v1.0.0")})});
+    CHECK_FALSE(session.canRetry());
+
+    SUBCASE("the package that does not fit was asked for") {
+        REQUIRE(requestOffer(session, kApp));
+        REQUIRE(session.startNext().has_value());
+        session.addUnfit(kApp, version("v1.1.0"));
+        session.finishDownload("It does not fit.");
+        CHECK_FALSE(session.canRetry());
+    }
+    SUBCASE("it was brought in, and an earlier one takes its place") {
+        REQUIRE(requestOffer(session, kAddon));
+        REQUIRE(session.startNext().has_value());
+        session.addUnfit(kApp, version("v1.1.0"));
+        session.finishDownload("It does not fit.");
+        CHECK(session.canRetry());
+        CHECK(changes(session.retryPlan().plan) == Versions{{kApp, version("v1.0.0")}, {kAddon, version("v1.0.0")}});
+    }
+}
+
+TEST_CASE("a disabled mod that a mod needs is found through the ones between them") {
+    Session session = trioOnReleases();
+    CHECK_FALSE(session.disabledNeed(kAddon).has_value());
+
+    session.setInstalled(kBase, disabled("v1.0.0"));
+    CHECK(session.disabledNeed(kAddon) == kBase);
+    CHECK(session.disabledNeed(kApp) == kBase);
+    CHECK_FALSE(session.disabledNeed(kBase).has_value());
+
+    // Needs that run in a circle end the search too.
+    session.setInstalled(kBase, has("v1.0.0", {need(kAddon, ">=v1.0.0")}));
+    CHECK_FALSE(session.disabledNeed(kAddon).has_value());
+}
+
+TEST_CASE("an offer that is blocked is not brought up, also when the offers before it would unblock it") {
+    Session session(kTrio);
+    session.setInstalled(kApp, has("v0.3.0"));
+    session.setInstalled(kAddon, has("v0.1.0", {need(kApp, ">=v0.1.0")}));
+    // The app moves to a major version that the installed add-on does not
+    // work with. The add-on's update does, and needs the base.
+    check(session, {
+        release(kBase, "v0.2.0"), release(kApp, "v1.0.0"), release(kAddon, "v0.2.0", {need(kBase, ">=v0.2.0")}),
+    });
+
+    REQUIRE_FALSE(session.entries()[kApp].blocked.empty());
+    CHECK(session.startupOffers() == Mods{kBase, kAddon});
+}
+
+TEST_CASE("installing a mod replaces a package of it that Geode cannot read") {
+    Session session(kMods);
+    session.setUnreadable(kMain);
+    check(session, {release(kMain, "v1.0.0")});
+    REQUIRE(requestOffer(session, kMain));
+    REQUIRE(session.startNext().has_value());
+
+    // Geode is asked again when the download has ended.
+    session.setUnreadable(kMain);
+    CHECK_FALSE(session.withdrawn());
+    session.finishDownload(std::nullopt);
+    session.finishSet(std::nullopt);
+
+    CHECK(session.entries()[kMain].installed == version("v1.0.0"));
+}
+
+TEST_CASE("a set that is withdrawn between two downloads names the uninstalled mod and ends") {
+    Session session = trioOnReleases();
+    auto releases = trioReleases();
+    releases.push_back(release(kBase, "v1.1.0"));
+    releases.push_back(release(kApp, "v1.1.0", {need(kBase, ">=v1.1.0")}));
+    check(session, releases);
+    REQUIRE(requestOffer(session, kApp));
+    REQUIRE(download(session) == kBase);
+
+    session.setInstalled(kApp, std::nullopt);
+    // The mod layer goes on to the next download, whose end ends the set.
+    REQUIRE(session.startNext().has_value());
+    session.finishDownload(std::nullopt);
+
+    CHECK_FALSE(session.busy());
+    CHECK(session.entries()[kApp].error == "It was uninstalled while it downloaded.");
+    CHECK(session.entries()[kBase].error == "App was uninstalled, so nothing was installed.");
 }
 
 TEST_CASE("uninstalling a mod of the running set withdraws the whole set") {
@@ -958,24 +1109,30 @@ TEST_CASE("what Geode reports does not undo a package installed since the game s
 // then may need something else, and later sets go by that.
 TEST_CASE("what a package installed since the game started needs is what its own mod.json said") {
     Session session(kTrio);
-    session.setInstalled(kApp, has("v1.0.0"));
+    session.setInstalled(kApp, has("v1.1.0"));
     session.setInstalled(kAddon, has("v1.0.0", {need(kApp, ">=v1.0.0")}));
-    check(session, {release(kApp, "v1.0.0"), release(kApp, "v1.1.0"), release(kAddon, "v1.0.0"), release(kAddon, "v1.1.0")});
+    // Published without what it needs.
+    check(session, {release(kApp, "v1.0.0"), release(kApp, "v1.1.0"), release(kAddon, "v1.1.0")});
     REQUIRE(requestOffer(session, kAddon));
     REQUIRE(session.startNext().has_value());
-    // The package says more than was published for it.
-    session.finishDownload(std::nullopt, {need(kApp, ">=v1.0.0")});
+    session.finishDownload(std::nullopt, {need(kApp, ">=v1.1.0")});
     session.finishSet(std::nullopt);
-    session.setInstalled(kAddon, has("v1.0.0", {}));
-    REQUIRE(requestOffer(session, kApp));
-    install(session);
+    session.setInstalled(kAddon, has("v1.0.0", {need(kApp, ">=v1.0.0")}));
 
-    // Going back with the app now takes the add-on along only if the add-on
-    // needs the newer app, and it needs v1.0.0 or later.
-    const Planned back = session.planFor(release(kApp, "v1.0.0"));
+    // The app cannot go back under the add-on, which has no earlier version.
+    CHECK_FALSE(session.planFor(release(kApp, "v1.0.0")).ok());
+}
 
-    REQUIRE(back.ok());
-    CHECK(changes(back.plan) == Versions{{kApp, version("v1.0.0")}});
+TEST_CASE("a mod whose requirements alone changed is planned with the new ones") {
+    Session session(kTrio);
+    session.setInstalled(kBase, has("v1.1.0"));
+    session.setInstalled(kApp, has("v1.1.0"));
+    check(session, {release(kBase, "v1.0.0"), release(kBase, "v1.1.0")});
+    REQUIRE(session.planFor(release(kBase, "v1.0.0")).ok());
+
+    session.setInstalled(kApp, has("v1.1.0", {need(kBase, ">=v1.1.0")}));
+
+    CHECK_FALSE(session.planFor(release(kBase, "v1.0.0")).ok());
 }
 
 TEST_CASE("the main menu asks once the check made for it has offers to bring up") {
@@ -1143,7 +1300,7 @@ TEST_CASE("an offer that needs a version that is not published is blocked, and n
     SUBCASE("the base it needs is not") {
         check(session, {release(kApp, "v1.1.0", {need(kBase, ">=v1.1.0")})});
         CHECK(offered(session, kApp) == version("v1.1.0"));
-        CHECK(session.entries()[kApp].blocked == "App v1.1.0 needs Base v1.1.0 or later, and no such version is available.");
+        CHECK(session.entries()[kApp].blocked == "App v1.1.0 needs Base v1.1.0 or later, and no such version is available for your game.");
         CHECK(session.entries()[kApp].plan.changes.empty());
         CHECK(session.startupOffers().empty());
         CHECK_FALSE(requestOffer(session, kApp));

@@ -103,10 +103,15 @@ void Session::report(std::size_t mod, std::optional<Installed> installed, bool g
     ++m_revision;
 }
 
-void Session::setUnfit(std::size_t mod, std::optional<Version> version) {
-    if (mod >= m_unfit.size()) return;
-    m_unfit[mod] = version;
-    ++m_revision;
+std::span<const Version> Session::addUnfit(std::size_t mod, const Version& version) {
+    if (mod >= m_unfit.size()) return {};
+    std::vector<Version>& unfit = m_unfit[mod];
+    if (std::ranges::find(unfit, version) == unfit.end()) {
+        unfit.push_back(version);
+        this->refreshOffers();
+        ++m_revision;
+    }
+    return unfit;
 }
 
 void Session::setDeclined(std::size_t mod, const Version& version) {
@@ -174,6 +179,23 @@ Planned Session::retryPlan() const {
     return this->planOf(m_failed->asked);
 }
 
+bool Session::canRetry() const {
+    const auto unfit = [this](const Package& package) { return this->isUnfit(package); };
+    return m_failed && std::ranges::none_of(m_failed->asked, unfit) && this->retryPlan().ok();
+}
+
+std::optional<std::size_t> Session::disabledNeed(std::size_t mod) const {
+    std::vector<std::size_t> needed{mod};
+    for (std::size_t next = 0; next < needed.size(); ++next) {
+        for (const Need& need : m_needs[needed[next]]) {
+            if (std::ranges::find(needed, need.mod) != needed.end()) continue;
+            if (m_entries[need.mod].disabled) return need.mod;
+            needed.push_back(need.mod);
+        }
+    }
+    return std::nullopt;
+}
+
 std::vector<std::size_t> Session::startupOffers() const {
     // Whether the game brings a mod up by itself.
     const auto bringsUp = [this](std::size_t mod) {
@@ -192,7 +214,7 @@ std::vector<std::size_t> Session::startupOffers() const {
         const bool wanted = together.ok() && std::ranges::all_of(together.plan.changes, [&](const Change& change) {
             const std::size_t changed = change.package.mod;
             const Version& version = change.package.version;
-            return bringsUp(changed) && !this->isDeclined(changed, version) && m_unfit[changed] != version;
+            return bringsUp(changed) && !this->isDeclined(changed, version);
         });
         if (wanted) {
             mods.push_back(mod);
@@ -387,8 +409,19 @@ std::vector<Package> Session::allowed() const {
     return allowed;
 }
 
+bool Session::isUnfit(const Package& package) const {
+    const std::vector<Version>& unfit = m_unfit[package.mod];
+    return std::ranges::find(unfit, package.version) != unfit.end();
+}
+
+std::vector<Package> Session::fitting() const {
+    std::vector<Package> fitting = this->allowed();
+    std::erase_if(fitting, [this](const Package& package) { return this->isUnfit(package); });
+    return fitting;
+}
+
 Planned Session::planOf(std::span<const Package> asked) const {
-    return planSet(m_mods, this->holdings(), this->allowed(), asked);
+    return planSet(m_mods, this->holdings(), this->fitting(), asked);
 }
 
 void Session::failWithdrawn() {
@@ -431,31 +464,48 @@ void Session::clearFailure() {
 }
 
 void Session::refreshOffers() {
-    const std::vector<Package> packages = this->allowed();
-    const auto installed = this->holdings();
+    const std::vector<Package> allowed = this->allowed();
 
     for (std::size_t mod = 0; mod < m_entries.size(); ++mod) {
         Entry& entry = m_entries[mod];
+        // With betas off and a beta installed, the way back is the newest
+        // release.
+        const bool leavesBeta = !m_betas && entry.installed && !entry.installed->isFinal();
+
+        const auto offerable = [&](const Package& package) {
+            return package.mod == mod && (!entry.installed || package.version > *entry.installed || leavesBeta);
+        };
 
         const Package* newest = nullptr;
-        for (const Package& package : packages) {
-            if (package.mod == mod && (!newest || package.version > newest->version)) newest = &package;
+        const Package* newestUnfit = nullptr;
+        for (const Package& package : allowed) {
+            if (!offerable(package)) continue;
+            const Package*& best = this->isUnfit(package) ? newestUnfit : newest;
+            if (!best || package.version > best->version) best = &package;
         }
 
         entry.offer.reset();
+        entry.unfit.reset();
         entry.plan = {};
         entry.blocked.clear();
-        if (!newest) continue;
-        if (!entry.installed || newest->version > *entry.installed) {
-            entry.offer = *newest;
-        } else if (!m_betas && !entry.installed->isFinal()) {
-            // Betas are off and a beta is installed: the way back is the
-            // newest release.
-            entry.offer = *newest;
+        if (!newest) {
+            if (newestUnfit) entry.unfit = newestUnfit->version;
+            continue;
         }
-        if (!entry.offer) continue;
+        // A version that needs one that does not fit cannot be installed
+        // either, so it makes way for the newest version that can.
+        const auto hasSet = [&](const Package& package) { return this->planOf({&package, 1}).ok(); };
+        if (!hasSet(*newest) && planSet(m_mods, this->holdings(), allowed, {newest, 1}).ok()) {
+            const Package* best = nullptr;
+            for (const Package& package : allowed) {
+                if (!offerable(package) || this->isUnfit(package) || !hasSet(package)) continue;
+                if (!best || package.version > best->version) best = &package;
+            }
+            if (best) newest = best;
+        }
+        entry.offer = *newest;
 
-        Planned planned = planSet(m_mods, installed, packages, {&*entry.offer, 1});
+        Planned planned = this->planOf({&*entry.offer, 1});
         if (planned.ok()) {
             entry.plan = std::move(planned.plan);
         } else {

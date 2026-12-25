@@ -12,6 +12,7 @@
 
 #include <installer/catalog.hpp>
 #include <installer/packages.hpp>
+#include <installer/place.hpp>
 #include <installer/text.hpp>
 
 #include <asp/fs/fs.hpp>
@@ -19,6 +20,7 @@
 
 #include <algorithm>
 #include <exception>
+#include <span>
 #include <utility>
 
 using namespace geode::prelude;
@@ -128,6 +130,52 @@ asp::fs::Path packageFile(const ManagedMod& mod) {
     return mods / fmt::format("{}.geode", mod.id);
 }
 
+// The staged packages of a set, in the order they were staged in, which is
+// the session's placing order.
+class StagedFiles final : public SetFiles {
+public:
+    explicit StagedFiles(std::span<const StagedPackage> staged) : m_staged(staged) {}
+
+    bool exists(std::size_t package, File file) override { return this->path(package, file).exists(); }
+    bool copy(std::size_t package, File from, File to) override {
+        const asp::fs::Path& path = this->path(package, from);
+        return done("Copying", path, [&] { return asp::fs::copy(path, this->path(package, to)); });
+    }
+    bool rename(std::size_t package, File from, File to) override {
+        const asp::fs::Path& path = this->path(package, to);
+        return done("Replacing", path, [&] { return asp::fs::rename(this->path(package, from), path); });
+    }
+    bool remove(std::size_t package, File file) override {
+        const asp::fs::Path& path = this->path(package, file);
+        return !path.exists() || done("Deleting", path, [&] { return asp::fs::remove(path); });
+    }
+
+private:
+    const asp::fs::Path& path(std::size_t package, File file) const {
+        const StagedPackage& staged = m_staged[package];
+        switch (file) {
+            case File::Download: return staged.part;
+            case File::Backup: return staged.backup;
+            case File::Package: break;
+        }
+        return staged.package;
+    }
+
+    template <class Operation>
+    static bool done(const char* what, const asp::fs::Path& path, Operation operation) {
+        try {
+            const auto result = operation();
+            if (result.isOk()) return true;
+            log::warn("{} {} failed: {}", what, path, result.unwrapErr());
+        } catch (const std::exception& error) {
+            log::warn("{} {} failed: {}", what, path, error.what());
+        }
+        return false;
+    }
+
+    std::span<const StagedPackage> m_staged;
+};
+
 } // namespace
 
 Installer& Installer::get() {
@@ -139,7 +187,7 @@ Installer& Installer::get() {
 
 Installer::Installer() : m_session(catalog()) {
     const auto mods = catalog();
-    // A version that did not fit is declined only for the Geode and the game
+    // A version that did not fit is left out only for the Geode and the game
     // it did not fit.
     const bool samePlatform = saved(kUnfitOnKey) == platform();
     save(kUnfitOnKey, platform());
@@ -150,7 +198,7 @@ Installer::Installer() : m_session(catalog()) {
                 m_session.setDeclined(mod, *declined);
             }
         }
-        m_session.setUnfit(mod, Version::parse(saved(unfitKey(mods[mod]))));
+        for (const Version& unfit : parseVersionList(saved(unfitKey(mods[mod])))) m_session.addUnfit(mod, unfit);
         m_session.setPresence(mod, parsePresence(saved(presenceKey(mods[mod]))));
         // What a set left behind when the game ended in the middle of it.
         (void)asp::fs::remove(besidePackages(mods[mod], ".part"));
@@ -319,7 +367,7 @@ void Installer::install(std::size_t mod) {
     // withdraws it.
     this->readGeode();
     const Session::Entry& entry = m_session.entries()[mod];
-    if (entry.activity == Session::Activity::Failed) {
+    if (entry.activity == Session::Activity::Failed && m_session.canRetry()) {
         this->propose(m_session.retryPlan());
     } else if (!entry.offer) {
         return;
@@ -468,7 +516,10 @@ void Installer::onDownloaded(const Session::Download& download, const web::WebRe
         placeError = "The packages could not be put in the mods folder.";
         log::error("Reading Geode's mods failed: {}", thrown.what());
     }
-    if (!placeError && !m_session.withdrawn()) placeError = this->placeSet();
+    if (!placeError && !m_session.withdrawn()) {
+        StagedFiles files(m_staged);
+        placeError = placeSet(m_staged.size(), files);
+    }
     if (placeError) log::warn("The set was not installed: {}", *placeError);
     const bool failed = placeError.has_value() || m_session.withdrawn();
     rememberDeclined(m_session.finishSet(std::move(placeError)));
@@ -492,7 +543,7 @@ Result<std::vector<Need>> Installer::stage(const Session::Download& download, co
     // Written into the mods folder under a name the game does not load, so
     // that a package in use is replaced only by one that passed every check,
     // and only together with the rest of its set.
-    Staged staged{besidePackages(managed, ".part"), packageFile(managed), besidePackages(managed, ".old")};
+    StagedPackage staged{besidePackages(managed, ".part"), packageFile(managed), besidePackages(managed, ".old")};
     if (const auto written = file::writeBinary(staged.part, data); written.isErr()) {
         log::warn("Writing {} failed: {}", staged.part, written.unwrapErr());
         (void)asp::fs::remove(staged.part);
@@ -510,12 +561,11 @@ Result<std::vector<Need>> Installer::stage(const Session::Download& download, co
         return reject(std::move(*problem));
     }
     if (const auto fits = metadata.checkTargetVersions(); fits.isErr()) {
-        // This version cannot load here, so the game stops bringing it up
-        // until Geode or the game is another version.
-        m_session.setUnfit(download.mod, package.version);
-        save(unfitKey(managed), package.version.toString());
+        // This version cannot load here, so it is not offered again until
+        // Geode or the game is another version.
+        save(unfitKey(managed), versionList(m_session.addUnfit(download.mod, package.version)));
         log::warn("{} {} does not fit this game: {}", managed.name, package.version.toString(), fits.unwrapErr());
-        return reject("It is made for another version of the game or of Geode.");
+        return reject(unfitText());
     }
     auto needs = needsOf(metadata);
     if (!needs) return reject("What the package requires could not be read.");
@@ -524,60 +574,8 @@ Result<std::vector<Need>> Installer::stage(const Session::Download& download, co
     return Ok(std::move(*needs));
 }
 
-std::optional<std::string> Installer::placeSet() {
-    // Each package in use is copied aside before it is replaced, and a
-    // rename replaces a file in one step. A set that cannot be put in place
-    // whole is taken out again, newest first, so that the folder ends up
-    // with the whole set or with what it had before. The packages are staged
-    // in the session's placing order, so the folder holds a set that Geode
-    // loads after each of them. Taking out stops at a package that cannot be
-    // taken out, because the ones before it are such a set only with it.
-    std::optional<std::string> error;
-    std::size_t placed = 0;
-    try {
-        for (; placed < m_staged.size(); ++placed) {
-            const Staged& staged = m_staged[placed];
-            (void)asp::fs::remove(staged.backup);
-            if (staged.package.exists()) {
-                if (const auto kept = asp::fs::copy(staged.package, staged.backup); kept.isErr()) {
-                    log::warn("Copying {} failed: {}", staged.package, kept.unwrapErr());
-                    error = "A package in the mods folder could not be copied.";
-                    break;
-                }
-            }
-            if (const auto renamed = asp::fs::rename(staged.part, staged.package); renamed.isErr()) {
-                log::warn("Replacing {} failed: {}", staged.package, renamed.unwrapErr());
-                error = "A package in the mods folder could not be replaced.";
-                break;
-            }
-        }
-    } catch (const std::exception& thrown) {
-        log::error("Putting the set in place failed: {}", thrown.what());
-        error = "The packages could not be put in the mods folder.";
-    }
-    if (!error) return std::nullopt;
-
-    for (; placed > 0; --placed) {
-        const Staged& staged = m_staged[placed - 1];
-        bool undone = false;
-        try {
-            const auto result = asp::fs::exists(staged.backup) ? asp::fs::rename(staged.backup, staged.package)
-                                                               : asp::fs::remove(staged.package);
-            undone = result.isOk();
-            if (!undone) log::error("Putting {} back failed: {}", staged.package, result.unwrapErr());
-        } catch (const std::exception& thrown) {
-            log::error("Putting {} back failed: {}", staged.package, thrown.what());
-        }
-        if (!undone) {
-            error = "Part of the set is in place. Restart the game to see what is installed.";
-            break;
-        }
-    }
-    return error;
-}
-
 void Installer::discardStaged() {
-    for (const Staged& staged : m_staged) {
+    for (const StagedPackage& staged : m_staged) {
         (void)asp::fs::remove(staged.part);
         (void)asp::fs::remove(staged.backup);
     }
