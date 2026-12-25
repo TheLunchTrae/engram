@@ -83,8 +83,8 @@ These belong to [Speedhack and noclip](../engram/tracking.md#speedhack-and-nocli
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| **Count speedhack and noclip attempts** | Off | Lets flagged attempts count toward statistics and mastery. They are recorded with their flag either way. |
-| **Detect speedhacks from frame timing** | On | Compares game time with real time to spot speedhacks that do not announce themselves. Turn it off if clean attempts are flagged. |
+| **Count speedhack and noclip attempts** | Off | Lets flagged attempts count toward statistics and mastery. What was flagged stays flagged either way. |
+| **Detect speedhacks from frame timing** | On | Compares game time with real time to spot speedhacks. Turn it off if clean attempts are flagged. With this off, no speedhack is detected, and attempts made with one count like any other. |
 
 ## Engram Lab
 

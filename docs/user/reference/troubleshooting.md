@@ -91,7 +91,7 @@ Engram could not write its file of tracked levels and schedules. Your choice hol
 
 ### Clean attempts are flagged
 
-Turn off **Detect speedhacks from frame timing** in Engram's [settings](settings.md#flagged-attempts). Attempts that are flagged already stay flagged: to count them, turn on **Count speedhack and noclip attempts**.
+Turn off **Detect speedhacks from frame timing** in Engram's [settings](settings.md#flagged-attempts). Engram then detects no speedhack, and attempts made with one count like any other. Attempts that are flagged already stay flagged: to count them, turn on **Count speedhack and noclip attempts**.
 
 ## Anchors and recommendations
 

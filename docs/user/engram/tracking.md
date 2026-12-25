@@ -48,9 +48,9 @@ Practice mode on a tracked level is also the only place where Engram sets anythi
 Attempts made with a speedhack or with noclip are recorded with a flag and left out of every statistic. The panel's totals show how many attempts were flagged.
 
 - **Noclip** is flagged when the game's own ignore-damage option is on, or when the player is hit and lives. The first object to hit the player in an attempt does not count.
-- **Speedhack** is flagged when the game's clock runs faster or slower than real time for a stretch of frames. The level's own time warp triggers are allowed for.
+- **Speedhack** is flagged when the game's clock runs faster or slower than real time for a stretch of frames. The level's own time warp triggers are allowed for. This is the only way Engram finds a speedhack.
 
-If the totals show flagged attempts that were clean, turn off **Detect speedhacks from frame timing** in the [settings](../reference/settings.md#flagged-attempts). To count flagged attempts anyway, turn on **Count speedhack and noclip attempts**.
+If the totals show flagged attempts that were clean, turn off **Detect speedhacks from frame timing** in the [settings](../reference/settings.md#flagged-attempts). Engram then detects no speedhack at all, and attempts made with one count like any other. To count flagged attempts anyway, turn on **Count speedhack and noclip attempts**.
 
 ## Which level is which
 
