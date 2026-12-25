@@ -467,6 +467,7 @@ ClickAnalysis analyzeClicks(
     const LevelLog& log, const ClickLog& clicks, const Analysis& analysis, const Config& config
 ) {
     ClickAnalysis result;
+    result.tolerancePct = config.anchorTolerancePct;
     const int sectionCount = analysis.sectionCount();
     if (sectionCount == 0) return result;
 

@@ -58,9 +58,11 @@ Result<std::vector<engram::CueTag>> engram::api::cueTags() {
     return Ok(tracker->records().cueTags);
 }
 
-Result<> engram::api::tagCue(std::vector<engram::ClickStat> clicks, int click, engram::CueSense sense) {
+Result<> engram::api::tagCue(
+    double anchorPct, std::vector<engram::ClickStat> clicks, int click, engram::CueSense sense
+) {
     GEODE_UNWRAP_INTO(Tracker* tracker, trackedLevel());
-    if (click < 0 || !tracker->tagCue(clicks, static_cast<std::size_t>(click), sense)) {
+    if (click < 0 || !tracker->tagCue(anchorPct, clicks, static_cast<std::size_t>(click), sense)) {
         return Err("The cue tag could not be saved");
     }
     return Ok();

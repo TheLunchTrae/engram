@@ -63,7 +63,7 @@ void compareBoard(PatternBoard& board, const std::vector<CueTag>& tags) {
     try {
         const Weights weights = readWeights();
         const std::vector<Habit> habits = habitsOf(board.analysis, weights);
-        const Evidence evidence{board.timings, tags, habits};
+        const Evidence evidence{board.timings, tags, board.analysis.tolerancePct, habits};
         for (const SectionClicks& section : board.analysis.sections) {
             auto comparison = compare(section, evidence, weights);
             if (comparison) board.comparisons.push_back(std::move(*comparison));
@@ -247,11 +247,13 @@ PatternBoard Lab::comparePatterns() const {
     return board;
 }
 
-std::string Lab::tagCue(PatternBoard& board, std::vector<ClickStat> clicks, int click, CueSense sense) const {
+std::string Lab::tagCue(
+    PatternBoard& board, double anchorPct, std::vector<ClickStat> clicks, int click, CueSense sense
+) const {
     if (!this->inPractice()) return "The lab works in practice mode.";
     const auto version = engram::api::version();
     if (version.isErr() || version.unwrap() != engram::api::kVersion) return kVersionsDiffer;
-    if (const auto kept = engram::api::tagCue(std::move(clicks), click, sense); kept.isErr()) {
+    if (const auto kept = engram::api::tagCue(anchorPct, std::move(clicks), click, sense); kept.isErr()) {
         log::error("Engram did not keep the cue tag: {}", kept.unwrapErr());
         return "Engram could not save the cue tag.";
     }

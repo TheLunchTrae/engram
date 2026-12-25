@@ -1,5 +1,8 @@
 #include "engram/cues.hpp"
 
+#include "engram/analysis.hpp"
+#include "engram/patterns.hpp"
+
 #include "support.hpp"
 
 #include <doctest/doctest.h>
@@ -56,13 +59,28 @@ ClickStat tagged(ClickKind kind, double low, double high) {
     return click;
 }
 
+// How far apart two starts of one anchor can be, and where the section starts
+// in every test that is about one section.
+constexpr double kTolerance = 0.3;
+constexpr double kStart = 40;
+
+bool tag(LabNotes& store, std::span<const ClickStat> clicks, std::size_t click, CueSense sense) {
+    return store.tag(kStart, kTolerance, clicks, click, sense);
+}
+
 // Tags a click, and reads its tag, as the only click of its pattern.
 bool tagAlone(LabNotes& store, const ClickStat& click, CueSense sense) {
-    return store.tag(std::span(&click, 1), 0, sense);
+    return tag(store, std::span(&click, 1), 0, sense);
 }
 
 CueSense senseAlone(const ClickStat& click, const LabNotes& store) {
     return cueSenseOf(std::span(&click, 1), 0, store.cueTags());
+}
+
+// The tag a click shows in the section that starts at `anchorPct`.
+CueSense senseIn(double anchorPct, std::span<const ClickStat> clicks, std::size_t click, const LabNotes& store) {
+    const std::vector<CueTag> own = sectionTags(store.cueTags(), anchorPct, kTolerance);
+    return cueSenseOf(clicks, click, own);
 }
 
 LabTiming timing(bool push, double baselineX, double x, std::int64_t timeMs) {
@@ -335,8 +353,8 @@ TEST_CASE("cue tags survive a save and a reload beside the timings") {
         LabNotes store = LabNotes::load(path);
         REQUIRE(store.add(timing(true, 105, 101, 1)));
         const std::vector<ClickStat> clicks = {tagged({true, 1, 1}, 100, 110), tagged({false, 2, 2}, 295, 305)};
-        REQUIRE(store.tag(clicks, 0, CueSense::Visual));
-        REQUIRE(store.tag(clicks, 1, CueSense::None));
+        REQUIRE(store.tag(0, kTolerance, clicks, 0, CueSense::Visual));
+        REQUIRE(store.tag(62.5, kTolerance, clicks, 1, CueSense::None));
         REQUIRE(store.save());
     }
 
@@ -345,14 +363,14 @@ TEST_CASE("cue tags survive a save and a reload beside the timings") {
     CHECK(store.timings().size() == 1);
     REQUIRE(store.cueTags().size() == 2);
     CHECK(store.cueTags()[0].kind == ClickKind{true, 1, 1});
+    CHECK(store.cueTags()[0].anchorPct == 0);
     CHECK(store.cueTags()[0].place == 0);
     CHECK(store.cueTags()[0].lowX == 100);
     CHECK(store.cueTags()[0].highX == 110);
     CHECK(store.cueTags()[0].sense == CueSense::Visual);
     CHECK(store.cueTags()[1].kind == ClickKind{false, 2, 2});
+    CHECK(store.cueTags()[1].anchorPct == 62.5);
     CHECK(store.cueTags()[1].place == 1);
-    CHECK(store.cueTags()[1].firstLowX == 100);
-    CHECK(store.cueTags()[1].firstHighX == 110);
     CHECK(store.cueTags()[1].sense == CueSense::None);
 }
 
@@ -365,16 +383,16 @@ TEST_CASE("a new cue tag takes the place of the old one for the same click, and 
         tagged({true, 1, 1}, 295, 305),
     };
     const auto sense = [&](std::size_t click) { return cueSenseOf(clicks, click, store.cueTags()); };
-    for (std::size_t click = 0; click < clicks.size(); ++click) REQUIRE(store.tag(clicks, click, CueSense::Visual));
+    for (std::size_t click = 0; click < clicks.size(); ++click) REQUIRE(tag(store, clicks, click, CueSense::Visual));
 
-    REQUIRE(store.tag(clicks, 0, CueSense::Audio));
+    REQUIRE(tag(store, clicks, 0, CueSense::Audio));
 
     CHECK(store.cueTags().size() == 3);
     CHECK(sense(0) == CueSense::Audio);
     CHECK(sense(1) == CueSense::Visual);
     CHECK(sense(2) == CueSense::Visual);
 
-    REQUIRE(store.tag(clicks, 0, CueSense::Unset));
+    REQUIRE(tag(store, clicks, 0, CueSense::Unset));
 
     CHECK(store.cueTags().size() == 2);
     CHECK(sense(0) == CueSense::Unset);
@@ -393,15 +411,15 @@ TEST_CASE("two clicks of a pattern whose surviving ranges overlap have a cue tag
     };
     const auto sense = [&](std::size_t click) { return cueSenseOf(clicks, click, store.cueTags()); };
 
-    REQUIRE(store.tag(clicks, 0, CueSense::Visual));
+    REQUIRE(tag(store, clicks, 0, CueSense::Visual));
     CHECK(sense(0) == CueSense::Visual);
     CHECK(sense(2) == CueSense::Unset);
 
-    REQUIRE(store.tag(clicks, 2, CueSense::Audio));
+    REQUIRE(tag(store, clicks, 2, CueSense::Audio));
     CHECK(sense(0) == CueSense::Visual);
     CHECK(sense(2) == CueSense::Audio);
 
-    REQUIRE(store.tag(clicks, 2, CueSense::Unset));
+    REQUIRE(tag(store, clicks, 2, CueSense::Unset));
     CHECK(sense(0) == CueSense::Visual);
     CHECK(sense(2) == CueSense::Unset);
 }
@@ -415,7 +433,7 @@ TEST_CASE("a click keeps its cue tag when more passes make its range overlap its
         tagged({false, 1, 1}, 118, 135),
         tagged({true, 1, 1}, 130, 150),
     };
-    REQUIRE(store.tag(first, 2, CueSense::Audio));
+    REQUIRE(tag(store, first, 2, CueSense::Audio));
 
     // More passes widen every range. The first press now reaches all of
     // the range the tag was set with.
@@ -427,13 +445,16 @@ TEST_CASE("a click keeps its cue tag when more passes make its range overlap its
     CHECK(cueSenseOf(later, 0, store.cueTags()) == CueSense::Unset);
     CHECK(cueSenseOf(later, 2, store.cueTags()) == CueSense::Audio);
 
-    REQUIRE(store.tag(later, 2, CueSense::Unset));
+    REQUIRE(tag(store, later, 2, CueSense::Unset));
     CHECK(store.cueTags().empty());
 }
 
-TEST_CASE("a cue tag from a section that starts elsewhere by now is for no click") {
-    LabNotes store = LabNotes::load(scratchFile("recut"));
-    // A jump, then three presses of a ship part whose ranges overlap.
+TEST_CASE("a cue tag is for the clicks of the section that starts at its anchor, and of no other") {
+    LabNotes store = LabNotes::load(scratchFile("anchors"));
+    // Three presses of a ship part whose ranges overlap, in a section that
+    // starts at 40%. The section that starts one press on, at 41%, begins
+    // with the second press: the click at a place of it is the neighbor of
+    // the click at that place here.
     const std::vector<ClickStat> ship = {
         tagged({true, 1, 1}, 110, 150),
         tagged({false, 1, 1}, 120, 165),
@@ -441,26 +462,144 @@ TEST_CASE("a cue tag from a section that starts elsewhere by now is for no click
         tagged({false, 1, 1}, 140, 200),
         tagged({true, 1, 1}, 150, 220),
     };
-    std::vector<ClickStat> whole = {tagged({true, 1, 1}, 50, 50), tagged({false, 1, 1}, 60, 60)};
-    whole.insert(whole.end(), ship.begin(), ship.end());
-    REQUIRE(store.tag(whole, 2, CueSense::Visual));
-    REQUIRE(store.tag(whole, 4, CueSense::Audio));
+    const std::span<const ClickStat> onePressOn = std::span(ship).subspan(2);
+    REQUIRE(store.tag(40, kTolerance, ship, 2, CueSense::Audio));
 
-    // An anchor between the jump and the ship part: the section starts with
-    // the first press of the ship part, and every place is two less.
-    for (std::size_t click = 0; click < ship.size(); ++click) {
-        CHECK(cueSenseOf(ship, click, store.cueTags()) == CueSense::Unset);
+    // The third press is at the tag's place there, and its range meets the
+    // tag's. Only the anchor tells the two sections apart.
+    for (std::size_t click = 0; click < onePressOn.size(); ++click) {
+        CHECK(senseIn(41, onePressOn, click, store) == CueSense::Unset);
     }
-    // The section as it was has its tags.
-    CHECK(cueSenseOf(whole, 2, store.cueTags()) == CueSense::Visual);
-    CHECK(cueSenseOf(whole, 4, store.cueTags()) == CueSense::Audio);
+    CHECK(senseIn(40, onePressOn, 2, store) == CueSense::Audio);
 
-    // A click of the shorter section is tagged by itself: the click at its
-    // place of the whole section, and the click it is there, keep theirs.
-    REQUIRE(store.tag(ship, 2, CueSense::None));
-    CHECK(cueSenseOf(ship, 2, store.cueTags()) == CueSense::None);
-    CHECK(cueSenseOf(whole, 2, store.cueTags()) == CueSense::Visual);
-    CHECK(cueSenseOf(whole, 4, store.cueTags()) == CueSense::Audio);
+    // A click of that section is tagged by itself, and untagged.
+    REQUIRE(store.tag(41, kTolerance, onePressOn, 2, CueSense::Visual));
+    CHECK(senseIn(41, onePressOn, 2, store) == CueSense::Visual);
+    CHECK(senseIn(40, ship, 2, store) == CueSense::Audio);
+    REQUIRE(store.tag(41, kTolerance, onePressOn, 2, CueSense::Unset));
+    CHECK(senseIn(41, onePressOn, 2, store) == CueSense::Unset);
+
+    // With the section starting at its own anchor again, the tag is its
+    // click's as it was.
+    CHECK(store.cueTags().size() == 1);
+    CHECK(senseIn(40, ship, 2, store) == CueSense::Audio);
+    CHECK(senseIn(40, ship, 4, store) == CueSense::Unset);
+}
+
+TEST_CASE("a cue tag stays with its section while the anchor moves within the tolerance") {
+    LabNotes store = LabNotes::load(scratchFile("moved-anchor"));
+    const std::vector<ClickStat> clicks = {tagged({true, 1, 1}, 100, 110), tagged({false, 1, 1}, 130, 140)};
+    REQUIRE(store.tag(40, kTolerance, clicks, 1, CueSense::Visual));
+
+    // The anchor is the most used start of its cluster, which can come to be
+    // another one within the tolerance.
+    CHECK(senseIn(40.25, clicks, 1, store) == CueSense::Visual);
+    CHECK(senseIn(39.75, clicks, 1, store) == CueSense::Visual);
+    // Further than that is another anchor.
+    CHECK(senseIn(40.35, clicks, 1, store) == CueSense::Unset);
+    CHECK(senseIn(39.65, clicks, 1, store) == CueSense::Unset);
+
+    // A tag set from where the anchor is by then takes the place of the one
+    // set from where it was.
+    REQUIRE(store.tag(40.25, kTolerance, clicks, 1, CueSense::Audio));
+    REQUIRE(store.cueTags().size() == 1);
+    CHECK(store.cueTags()[0].anchorPct == 40.25);
+    CHECK(senseIn(40.25, clicks, 1, store) == CueSense::Audio);
+
+    // With a merge distance of nothing, an anchor is one exact start.
+    CHECK(cueSenseOf(clicks, 1, sectionTags(store.cueTags(), 40.25, 0)) == CueSense::Audio);
+    CHECK(cueSenseOf(clicks, 1, sectionTags(store.cueTags(), 40.26, 0)) == CueSense::Unset);
+}
+
+namespace {
+
+// Taps of a ship part that the player makes anywhere over a stretch: 80
+// units apart, and all of them `shift` later than they come at the earliest.
+std::vector<Click> shipTaps(double firstX, int taps, double shift) {
+    std::vector<Click> inputs;
+    for (int tap = 0; tap < taps; ++tap) {
+        inputs.push_back(test::press(firstX + 80 * tap + shift));
+        inputs.push_back(test::release(firstX + 40 + 80 * tap + shift));
+    }
+    return inputs;
+}
+
+} // namespace
+
+TEST_CASE("in a ship part, a cue tag is not shown on a neighbor when a checkpoint one press on is an anchor") {
+    Config config;
+    config.clickMinPasses = 4;
+    config.clickPatternMinPasses = 3;
+    const auto analyzed = [&](const test::ClickScene& scene) {
+        return analyzeClicks(scene.log, scene.clicks, analyze(scene.log, config), config);
+    };
+    const auto own = [](const ClickAnalysis& clicks, std::size_t section, const LabNotes& store) {
+        return sectionTags(store.cueTags(), clicks.sections[section].fromPct, clicks.tolerancePct);
+    };
+
+    // Four taps from an anchor at 25%. The first press comes anywhere from
+    // x 300 to 420, and every press reaches into the range of the next.
+    test::ClickScene scene;
+    for (const double shift : {0.0, 30.0, 60.0, 90.0, 120.0}) {
+        scene.add(25, 100, Outcome::Completed, shipTaps(300, 4, shift));
+    }
+    const ClickAnalysis whole = analyzed(scene);
+    REQUIRE(whole.sections.size() == 2);
+    REQUIRE(whole.sections[1].state == ClickState::Ready);
+    const std::vector<ClickStat>& fromFirst = whole.sections[1].patterns[0].clicks;
+    REQUIRE(fromFirst.size() == 8);
+
+    // The player tags the second press.
+    LabNotes store = LabNotes::load(scratchFile("ship"));
+    REQUIRE(store.tag(whole.sections[1].fromPct, whole.tolerancePct, fromFirst, 2, CueSense::Audio));
+    CHECK(cueSenseOf(fromFirst, 2, own(whole, 1, store)) == CueSense::Audio);
+
+    // A checkpoint after the first tap, at 40%, and four runs from it. They
+    // begin with the second tap.
+    for (const double shift : {0.0, 30.0, 60.0, 90.0}) {
+        scene.add(40, 100, Outcome::Completed, shipTaps(410, 3, shift));
+    }
+    const ClickAnalysis split = analyzed(scene);
+    REQUIRE(split.sections.size() == 3);
+    REQUIRE(split.sections[2].fromPct == 40);
+    REQUIRE(split.sections[2].state == ClickState::Ready);
+    const std::vector<ClickStat>& fromSecond = split.sections[2].patterns[0].clicks;
+    REQUIRE(fromSecond.size() == 6);
+    // The third press is at the tag's place of that pattern, and its range
+    // meets the range the tag was set with.
+    REQUIRE(fromSecond[2].kind == store.cueTags()[0].kind);
+    REQUIRE(fromSecond[2].lowX <= store.cueTags()[0].highX);
+
+    for (const auto* patterns : {&split.sections[2].patterns, &split.sections[2].otherPatterns}) {
+        for (const ClickPattern& pattern : *patterns) {
+            for (std::size_t click = 0; click < pattern.clicks.size(); ++click) {
+                CHECK(cueSenseOf(pattern.clicks, click, own(split, 2, store)) == CueSense::Unset);
+            }
+        }
+    }
+
+    // Tagging the third press there, and taking that tag away, leaves the
+    // second press's tag.
+    REQUIRE(store.tag(split.sections[2].fromPct, split.tolerancePct, fromSecond, 2, CueSense::Visual));
+    CHECK(cueSenseOf(fromSecond, 2, own(split, 2, store)) == CueSense::Visual);
+    REQUIRE(store.tag(split.sections[2].fromPct, split.tolerancePct, fromSecond, 2, CueSense::Unset));
+    REQUIRE(store.cueTags().size() == 1);
+
+    // Four more days of play from the first checkpoint, placed again a
+    // little later each day. The second checkpoint is no anchor by then, and
+    // the first one's anchor has moved to the start that is used most.
+    for (int day = 1; day <= 4; ++day) {
+        for (const double shift : {15.0, 75.0}) {
+            scene.add(25.2, 100, Outcome::Completed, shipTaps(300, 4, shift)).timeMs = day * test::kDay;
+        }
+    }
+    const ClickAnalysis healed = analyzed(scene);
+    REQUIRE(healed.sections.size() == 2);
+    REQUIRE(healed.sections[1].fromPct == doctest::Approx(25.2));
+    const std::vector<ClickStat>& again = healed.sections[1].patterns[0].clicks;
+    REQUIRE(again.size() == 8);
+    CHECK(cueSenseOf(again, 2, own(healed, 1, store)) == CueSense::Audio);
+    CHECK(cueSenseOf(again, 4, own(healed, 1, store)) == CueSense::Unset);
 }
 
 TEST_CASE("a click keeps its cue tag as its surviving range widens, and loses every tag when it is untagged") {
@@ -500,6 +639,13 @@ TEST_CASE("patterns that have a click in common have its cue tag in common") {
     const std::vector<ClickStat> entered = {tagged({false, 1, 1}, 60, 70), other};
     CHECK(cueSenseOf(entered, 1, store.cueTags()) == CueSense::Unset);
     CHECK(senseAlone(tagged({false, 1, 1}, 101, 115), store) == CueSense::Unset);
+
+    // A click at the same place of two patterns that begin in different
+    // places is one click too.
+    const std::vector<ClickStat> early = {tagged({true, 1, 1}, 20, 24), tagged({true, 1, 2}, 300, 306)};
+    const std::vector<ClickStat> late = {tagged({true, 1, 1}, 50, 54), tagged({true, 1, 2}, 302, 310)};
+    REQUIRE(tag(store, early, 1, CueSense::None));
+    CHECK(cueSenseOf(late, 1, store.cueTags()) == CueSense::None);
 }
 
 TEST_CASE("of two cue tags that are for a click, the one set last is its tag") {
@@ -544,7 +690,7 @@ TEST_CASE("a cue tag whose range a click's surviving range does not meet is not 
     const std::vector<ClickStat> sooner = {begun, tagged({false, 1, 1}, 308, 314)};
     const std::vector<ClickStat> soon = {begun, tagged({false, 1, 1}, 320, 326)};
     const std::vector<ClickStat> late = {begun, tagged({false, 1, 1}, 360, 366)};
-    REQUIRE(store.tag(soon, 1, CueSense::Visual));
+    REQUIRE(tag(store, soon, 1, CueSense::Visual));
     CHECK(cueSenseOf(sooner, 1, store.cueTags()) == CueSense::Unset);
     CHECK(cueSenseOf(soon, 1, store.cueTags()) == CueSense::Visual);
     CHECK(cueSenseOf(late, 1, store.cueTags()) == CueSense::Unset);
@@ -561,43 +707,49 @@ TEST_CASE("a cue tag is kept only when a reload would keep it") {
     CHECK_FALSE(tagAlone(store, tagged({true, 1, 1}, 100, 110), static_cast<CueSense>(9)));
     // No click number 1 in a pattern of one.
     const ClickStat only = tagged({true, 1, 1}, 100, 110);
-    CHECK_FALSE(store.tag(std::span(&only, 1), 1, CueSense::Visual));
-    // A first click that a reload would not keep the range of.
-    const std::vector<ClickStat> badStart = {tagged({true, 1, 1}, 60, 50), only};
-    CHECK_FALSE(store.tag(badStart, 1, CueSense::Visual));
+    CHECK_FALSE(tag(store, std::span(&only, 1), 1, CueSense::Visual));
+    // A section that starts outside the level, or nowhere.
+    for (const double anchorPct : {-0.5, 100.5, std::nan("")}) {
+        CHECK_FALSE(store.tag(anchorPct, kTolerance, std::span(&only, 1), 0, CueSense::Visual));
+    }
+    // A tolerance that is no distance says nothing about which tags the
+    // click has.
+    for (const double tolerance : {-0.1, std::nan(""), HUGE_VAL}) {
+        CHECK_FALSE(store.tag(kStart, tolerance, std::span(&only, 1), 0, CueSense::Visual));
+    }
     // The last place a reload keeps, and the one after it.
     const std::vector<ClickStat> endless(100'002, only);
-    CHECK_FALSE(store.tag(endless, 100'001, CueSense::Visual));
+    CHECK_FALSE(tag(store, endless, 100'001, CueSense::Visual));
     CHECK(store.cueTags().empty());
-    CHECK(store.tag(endless, 100'000, CueSense::Visual));
+    CHECK(tag(store, endless, 100'000, CueSense::Visual));
 
     const auto path = scratchFile("read-tags");
     std::filesystem::create_directories(path.parent_path());
-    const std::string first = R"("first_low_x":40,"first_high_x":50)";
-    std::ofstream(path) << std::string(R"({"v":1,"timings":[],"cue_tags":[)") +
-        R"({"push":true,"button":1,"player":1,"place":4,"low_x":100,"high_x":110,)" + first + R"(,"cue":"audio"},)"
-        R"({"push":true,"button":1,"player":1,"place":4,"low_x":200,"high_x":210,)" + first + R"(,"cue":"smell"},)"
-        R"({"push":true,"button":1,"player":3,"place":4,"low_x":300,"high_x":310,)" + first + R"(,"cue":"audio"},)"
-        R"({"push":true,"button":1,"player":1,"place":4,"low_x":400,"high_x":410,)" + first + R"(,"cue":"unset"},)"
-        R"({"push":true,"button":1,"player":1,"place":4,"low_x":510,"high_x":500,)" + first + R"(,"cue":"audio"},)"
-        R"({"push":true,"button":1,"player":1,"place":4,"low_x":600,)" + first + R"(,"cue":"audio"},)"
-        R"({"push":true,"button":1,"player":1,"low_x":700,"high_x":710,)" + first + R"(,"cue":"audio"},)"
-        R"({"push":true,"button":1,"player":1,"place":-1,"low_x":800,"high_x":810,)" + first + R"(,"cue":"audio"},)"
-        R"({"push":true,"button":1,"player":1,"place":1.5,"low_x":900,"high_x":910,)" + first + R"(,"cue":"audio"},)"
-        R"({"push":true,"button":1,"player":1,"place":4294967296,"low_x":950,"high_x":960,)" + first
-        + R"(,"cue":"audio"},)"
-        R"({"push":true,"button":1,"player":1,"place":4,"low_x":970,"high_x":980,"first_high_x":50,"cue":"audio"},)"
-        R"({"push":true,"button":1,"player":1,"place":100001,"low_x":982,"high_x":984,)" + first
-        + R"(,"cue":"audio"},)"
-        R"({"push":true,"button":1,"player":1,"place":4,"low_x":986,"high_x":988,)" + first + R"(,"cue":7},)"
-        R"({"push":true,"button":1,"player":1,"place":4,"low_x":990,"high_x":995,"first_low_x":50,)"
-        R"("first_high_x":40,"cue":"audio"}, 7]})";
+    const std::string input = R"({"push":true,"button":1,"player":1,)";
+    std::ofstream(path) << R"({"v":1,"timings":[],"cue_tags":[)"
+        + input + R"("anchor_pct":40,"place":4,"low_x":100,"high_x":110,"cue":"audio"},)"
+        + input + R"("anchor_pct":40,"place":4,"low_x":200,"high_x":210,"cue":"smell"},)"
+        + R"({"push":true,"button":1,"player":3,"anchor_pct":40,"place":4,"low_x":300,"high_x":310,"cue":"audio"},)"
+        + input + R"("anchor_pct":40,"place":4,"low_x":400,"high_x":410,"cue":"unset"},)"
+        + input + R"("anchor_pct":40,"place":4,"low_x":510,"high_x":500,"cue":"audio"},)"
+        + input + R"("anchor_pct":40,"place":4,"low_x":600,"cue":"audio"},)"
+        + input + R"("anchor_pct":40,"low_x":700,"high_x":710,"cue":"audio"},)"
+        + input + R"("anchor_pct":40,"place":-1,"low_x":800,"high_x":810,"cue":"audio"},)"
+        + input + R"("anchor_pct":40,"place":1.5,"low_x":900,"high_x":910,"cue":"audio"},)"
+        + input + R"("anchor_pct":40,"place":4294967296,"low_x":950,"high_x":960,"cue":"audio"},)"
+        + input + R"("anchor_pct":40,"place":100001,"low_x":982,"high_x":984,"cue":"audio"},)"
+        + input + R"("anchor_pct":40,"place":4,"low_x":986,"high_x":988,"cue":7},)"
+        // A tag that names no anchor, or one outside the level.
+        + input + R"("place":4,"low_x":970,"high_x":980,"cue":"audio"},)"
+        + input + R"("anchor_pct":"40","place":4,"low_x":990,"high_x":992,"cue":"audio"},)"
+        + input + R"("anchor_pct":-1,"place":4,"low_x":994,"high_x":996,"cue":"audio"},)"
+        + input + R"("anchor_pct":100.5,"place":4,"low_x":997,"high_x":999,"cue":"audio"}, 7]})";
 
     const LabNotes read = LabNotes::load(path);
 
     REQUIRE(read.cueTags().size() == 1);
+    CHECK(read.cueTags()[0].anchorPct == 40);
     CHECK(read.cueTags()[0].place == 4);
-    CHECK(read.cueTags()[0].firstHighX == 50);
     CHECK(read.cueTags()[0].lowX == 100);
     CHECK(read.cueTags()[0].sense == CueSense::Audio);
 }

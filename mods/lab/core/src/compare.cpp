@@ -576,6 +576,11 @@ std::optional<Comparison> compare(const SectionClicks& section, const Evidence& 
     }
     if (candidates.size() < 2) return std::nullopt;
 
+    // A cue tag is for a click of the section it was set in.
+    const std::vector<CueTag> tags = sectionTags(evidence.tags, section.fromPct, evidence.tolerancePct);
+    Evidence own = evidence;
+    own.tags = tags;
+
     // Every pattern against every other. duels[i][j] has i before j.
     const std::size_t count = candidates.size();
     std::vector<std::vector<Duel>> duels(count);
@@ -583,7 +588,7 @@ std::optional<Comparison> compare(const SectionClicks& section, const Evidence& 
     std::vector<int> losses(count, 0);
     for (std::size_t i = 0; i < count; ++i) {
         for (std::size_t j = i + 1; j < count; ++j) {
-            duels[i].push_back(duel(candidates[i], candidates[j], evidence, weights));
+            duels[i].push_back(duel(candidates[i], candidates[j], own, weights));
             const Duel& fought = duels[i].back();
             if (fought.confidence < Confidence::Leaning) continue;
             const bool firstWon = fought.leader.which == candidates[i].which;
