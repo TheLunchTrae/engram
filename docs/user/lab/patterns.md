@@ -58,7 +58,7 @@ Under each of the other patterns the lab says what would settle the comparison: 
 A click's room is only measured once the lab has swept it. Before that the lab goes by where your deaths show the room ends.
 
 - A click that no death is put down to has no known end, and the lab takes it as one you nearly always make.
-- A click that you place where it has worked before and still die after counts as hard, whatever its room.
+- A click that you place where it has worked before and still die after counts as hard, whatever its room. So does one that you often die without making.
 
 To measure a new pattern, [record a run](measure.md) on it and select **Sweep every click**.
 

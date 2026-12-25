@@ -735,6 +735,22 @@ TEST_CASE("deaths after a click in its range count against it, whatever marks it
     CHECK(hitOf(all) < hitOf(often) / 2);
 }
 
+TEST_CASE("a run in which the click never came, or another came first, counts against it") {
+    // Fifteen runs made the click and lived. The cases differ in the five
+    // that did not make it.
+    const ClickStat clean = made(press(), 100, 20, 1, 15);
+    const auto hitOf = [](const ClickStat& click) { return rate(patternOf({click}), 0, {}, {}).clicks[0].hit; };
+    ClickStat missed = clean;
+    missed.deaths.missing = 5;
+    ClickStat strayed = clean;
+    strayed.deaths.extra = 5;
+
+    CHECK(hitOf(clean) > 0.99);
+    // Fifteen in twenty, with the five good samples it starts from.
+    CHECK(hitOf(missed) == doctest::Approx(0.8).epsilon(0.02));
+    CHECK(hitOf(strayed) == doctest::Approx(hitOf(missed)));
+}
+
 TEST_CASE("a chained click's deaths at a distance no pass has are no part of what the rest are a share of") {
     // The release has to come 20 to 40 units after the press, which the
     // player keeps to within half a unit. Ten deaths came at a distance

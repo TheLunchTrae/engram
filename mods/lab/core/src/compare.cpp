@@ -171,11 +171,14 @@ ClickRating rateClick(const ClickPattern& pattern, std::size_t i, const Evidence
     // to go wrong, and the click starts out a little short of certain.
     const bool unmarked = rating.room == Room::Unmarked;
     const double timed = unmarked || !(rating.spreadX > 0) ? 1 : 1 - ends * tail(rating.roomX / (2 * rating.spreadX));
-    // The share of the samples inside the room that lived to the next
-    // click. Every sample that did makes it likelier that the next one does.
-    const double count = std::max(0, rating.samples - outside);
+    // The share of the runs that got here, less those that mistimed the
+    // click, that lived to the next one. A run in which the click never
+    // came, or another came in its place, has no sample of it and is lost.
+    // Every run that lived makes it likelier that the next one does.
+    const int unmade = click.deaths.missing + click.deaths.extra;
+    const double count = std::max(0, rating.samples - outside) + unmade;
     const double worth = std::max(0.0, weights.assumedSamples);
-    const double lost = std::clamp(static_cast<double>(unexplained), 0.0, count);
+    const double lost = std::clamp(static_cast<double>(unexplained + unmade), 0.0, count);
     const double start = unmarked ? weights.unmarkedHit : 1;
     const double lived = count + worth > 0 ? (count - lost + worth * start) / (count + worth) : start;
     rating.hit = std::clamp(timed * lived, 0.0, 1.0);
