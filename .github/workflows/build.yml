@@ -55,14 +55,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # A beta's number is the count of commits up to this one.
+          # The stamped number is the count of commits up to this one.
           fetch-depth: 0
-      # A release is built at the versions in the repository. Every other
-      # build is stamped as a beta, so that a pull request checks what a push
-      # to main publishes.
-      - name: Stamp the beta versions
+      # A release is built at the versions in the repository. A push to main
+      # is stamped as a beta. Every other build goes the same way as an
+      # alpha, so that a pull request checks what a push to main publishes.
+      - name: Stamp the versions
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.release) }}
-        run: .github/scripts/stamp-betas.sh
+        run: .github/scripts/stamp-versions.sh ${{ github.event_name == 'push' && 'beta' || 'alpha' }}
       # One configure in the repository root builds every mod in mods/, and
       # the artifact, geode-build-<target>, holds each mod's package for the
       # one platform.
@@ -75,11 +75,16 @@ jobs:
 
   # A mod is published as one package for every platform. The jobs after this
   # one take the packages from here, never from a single platform's build.
+  # Any job of the run can replace an artifact by its name, and no other job
+  # can change these outputs.
   packages:
     name: Packages
     needs: mods
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      checksums: ${{ steps.checksums.outputs.checksums }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -96,7 +101,14 @@ jobs:
           fi
       - name: Merge each mod's builds into one package
         run: .github/scripts/merge-packages.sh "$RUNNER_TEMP/builds" "$RUNNER_TEMP/packages"
+      - name: Pass on the SHA-256 of each package
+        id: checksums
+        run: |
+          cd "$RUNNER_TEMP/packages"
+          checksums=$(sha256sum -- *.geode)
+          printf 'checksums<<END\n%s\nEND\n' "$checksums" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
         with:
           name: packages
           path: ${{ runner.temp }}/packages/*.geode
@@ -106,13 +118,18 @@ jobs:
   # --strict fails the build on a link to a page or a heading that is not
   # there, and guide-pages.py checks the built site for what the build does
   # not: the navigation, every other link, and that no built page names a
-  # file on another site to load. What pip installs runs in this job only,
-  # which has no part in the packages.
+  # file on another site to load.
+  #
+  # What pip installs runs in this job only, and the job is kept away from the
+  # packages: it starts after they are merged, and it can write to no cache
+  # that a later build of the mods would read.
   guide:
     name: User guide
     if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.release) }}
+    needs: packages
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    cache-mode: none
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # docs/requirements.txt names Zensical and everything it needs, each
@@ -141,11 +158,16 @@ jobs:
     needs: [packages, guide]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      # The attempt is part of the name, because a deployment fails when the
+      # run has two artifacts of the name it asks for, and running all jobs
+      # again uploads a second one.
+      artifact-name: github-pages-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: packages
+          artifact-ids: ${{ needs.packages.outputs.artifact-id }}
           path: ${{ runner.temp }}/package
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -163,16 +185,19 @@ jobs:
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
+          name: github-pages-${{ github.run_attempt }}
           path: ${{ runner.temp }}/site
 
   # The installer installs a beta only when GitHub has a build record of it:
   # an attestation of a file with the package's SHA-256. This is the only job
-  # that may attest. It attests the packages as the site is about to hold
-  # them, before the site names them.
+  # that may attest. It attests what the Packages job made, by the SHA-256
+  # that job passed on, and nothing the site's artifact holds. A package that
+  # was replaced on its way to the site therefore has no build record, and its
+  # site is not published.
   records:
     name: Build records
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: site
+    needs: [packages, site]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -182,15 +207,11 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: github-pages
+          name: ${{ needs.site.outputs.artifact-name }}
           path: ${{ runner.temp }}/pages
-      - name: Unpack the site
-        run: |
-          mkdir "$RUNNER_TEMP/site"
-          tar -xf "$RUNNER_TEMP/pages/artifact.tar" -C "$RUNNER_TEMP/site"
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: ${{ runner.temp }}/site/beta/*/*.geode
+          subject-checksums: ${{ needs.packages.outputs.checksums }}
       # The question the installer asks, for each SHA-256 the list names, so
       # that a set the installer would refuse never reaches the site. It is
       # asked with the job's token: requests without a sign-in share one limit
@@ -199,7 +220,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          listed=$(jq -r '.mods[] | "\(.sha256) \(.id)"' "$RUNNER_TEMP/site/beta.json")
+          listed=$(tar -xOf "$RUNNER_TEMP/pages/artifact.tar" ./beta.json | jq -r '.mods[] | "\(.sha256) \(.id)"')
           while read -r sha256 id; do
             if records=$(gh api "repos/$GITHUB_REPOSITORY/attestations/sha256:$sha256" --jq '.attestations | length') \
               && [ "$records" -gt 0 ]; then
@@ -215,7 +236,7 @@ jobs:
   publish:
     name: Publish the site
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: records
+    needs: [site, records]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -243,6 +264,8 @@ jobs:
       - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         id: deployment
         if: steps.newest.outputs.publish == 'true'
+        with:
+          artifact_name: ${{ needs.site.outputs.artifact-name }}
 
   release:
     name: Release
@@ -275,7 +298,7 @@ jobs:
           fi
           version=$(jq -r .version "$manifest")
           # A release has a version without a suffix. Versions with one are
-          # the betas that the Build workflow stamps.
+          # the betas and test builds that the Build workflow stamps.
           if ! [[ $version =~ ^v[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}$ ]]; then
             echo "::error file=$manifest::The version in $manifest is \"$version\". A release needs one such as v1.2.3."
             exit 1
@@ -286,7 +309,7 @@ jobs:
             exit 1
           fi
           # A release is built at the version in the repository, never at a
-          # beta version.
+          # stamped version.
           built=$(unzip -p "$package" mod.json | jq -r .version)
           if [ "$built" != "$version" ]; then
             echo "::error::The package was built as $built, and $manifest has $version."
@@ -295,6 +318,9 @@ jobs:
           # Each mod has its own tags, so two mods can be at the same version.
           tag="$MOD-$version"
           tags=$(git ls-remote --tags origin | sed 's|.*refs/tags/||; s|\^{}$||')
+          newest_release() {
+            { grep -E "^$1-v[0-9]+\.[0-9]+\.[0-9]+$" <<<"$tags" || true; } | sed "s|^$1-||" | sort -V | tail -n 1
+          }
           if grep -qxF "$tag" <<<"$tags"; then
             echo "::error file=$manifest::The tag $tag exists already. Set the next version in $manifest."
             exit 1
@@ -321,7 +347,7 @@ jobs:
               exit 1
             fi
             slug=$(basename "$(dirname "$other")")
-            newest=$({ grep -E "^$slug-v[0-9]+\.[0-9]+\.[0-9]+$" <<<"$tags" || true; } | sed "s|^$slug-||" | sort -V | tail -n 1)
+            newest=$(newest_release "$slug")
             needed=${requirement#>=}
             # Geode meets a requirement only with a version of the same major
             # number.
@@ -335,11 +361,11 @@ jobs:
             printf '\n## Requires\n\n%s' "$requires" >> "$RUNNER_TEMP/notes.md"
           fi
           # The installer is the package a player downloads by hand, so the
-          # repository's latest release is always one of the installer's.
-          if [ "$MOD" = installer ]; then
+          # repository's latest release is always the installer's highest
+          # version.
+          latest=false
+          if [ "$MOD" = installer ] && [ "$(printf '%s\n' "$(newest_release installer)" "$version" | sort -V | tail -n 1)" = "$version" ]; then
             latest=true
-          else
-            latest=false
           fi
           gh release create "$tag" "$package" \
             --target "$GITHUB_SHA" \

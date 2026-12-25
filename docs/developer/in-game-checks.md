@@ -456,6 +456,7 @@ These need a beta set on the beta site, which a push to `main` publishes.
 - **Update** in Engram's row while the installer is still on a release asks first and lists the betas of Engram and the installer. **Update** in the installer's own row installs its beta without asking first.
 - **Turning the setting off in the middle**: select **Update** for a set of betas, and while it downloads, open the installer's page in Geode with **i** and turn **Install betas** off. Back in the list, no row is downloading, and no beta was installed: the packages in `geode/mods` are the ones from before, and the folder has no `.part` or `.old` file.
 - After another push to `main` is published, the next start offers the newer set.
+- With a branch's test build installed and the setting on, the list offers the betas of `main`, also when the number of the test build is the higher one. This holds for a branch that does not raise the mods' versions.
 - **Without the beta site**: add a line to the `hosts` file that points `engram.traejks.dev` at `127.0.0.1`. With the setting on, **Check again** leaves a note in the list that the betas could not be read, and the list still shows the releases and offers no step back. With the setting off, **Check again** shows no such note. Remove the line afterward.
 - **Without GitHub's answer about a beta**: with the setting on and a beta offered in the list, add a line to the `hosts` file that points `api.github.com` at `127.0.0.1`, and select **Update**. The row ends with a reason that can be read and a **Try again** button, without showing a percentage above 0. The packages in `geode/mods` are the ones from before, and the folder has no `.part` file. After removing the line, **Try again** installs the set.
 - After turning the setting off, the installer's list shows each mod that has a beta with its latest release and a **Go back** button, without a restart of the game.
@@ -518,7 +519,7 @@ These need a beta set on the beta site, which a push to `main` publishes.
 - The release of each mod on GitHub has the tag `<mod>-<version>`, the mod's name and version as its title, the mod's package, and the changelog section as its text.
 - The text of a release of Engram ends with a **Requires** heading and a line that names the installer's ID and a requirement. A release of the lab has one that names Engram's ID. A release of the installer has no such heading.
 - A release run for Engram while the installer has no release that meets Engram's requirement fails, names the installer, and tags nothing.
-- The latest-release link leads to the installer's newest release, also right after a release of Engram.
+- The latest-release link leads to the installer's highest version, also right after a release of Engram.
 
 ### Publishing the site
 
@@ -533,4 +534,5 @@ These are checked on GitHub, not in the game.
 - A pull request's `Build` run has the **User guide** and **Site** jobs and skips **Build records** and **Publish the site**. The site is unchanged, and nothing is attested. A `Build` run started by hand, without a release, does the same.
 - A pull request that links, in a page of `docs/user/`, to a page that is not there fails the **User guide** job. So does one that adds a page without adding it to `nav` in `docs/zensical.toml`.
 - Running an earlier `Build` run of `main` again, or only its **Publish the site** job, publishes nothing: the job gives a notice that `main` has moved on, and the site is unchanged.
+- Selecting **Re-run all jobs** on the newest `Build` run of `main`, after it published, publishes the site again.
 - A release run skips **User guide**, **Site**, **Build records** and **Publish the site**, and its packages have versions without a suffix.

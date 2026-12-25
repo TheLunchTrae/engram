@@ -80,6 +80,7 @@ The words this repository uses, in the code, the files the mods write and the do
 - **Package**: a mod's `.geode` file, named after the mod's ID. It is what a build makes, a release holds and Geode loads. A published package holds the mod's binaries for Windows and for macOS.
 - **Release**: one published version of one mod: a GitHub release with the tag `<mod's directory>-<version>` and the mod's package. Its version has no suffix.
 - **Beta**: a build of a mod from the main branch, with a version such as `v0.2.1-beta.57`. It is never a release.
+- **Test build**: a build of the mods from a pull request or a run by hand, with versions such as `v0.2.1-alpha.57`, which come before every beta of the same numbers. It is on no site: a tester installs it by hand.
 - **Beta set**: the betas of every mod from one commit, published together on the **beta site**. The site holds one set at a time.
 - **User guide**: the docs for players, in `docs/user/`. It is published as a site at the beta site's address, in one deployment with the beta set.
 - **Build record**: an attestation that the repository holds on GitHub for a package: a signed statement, made by the `Build` workflow, that a run of it built a file with the package's SHA-256. Every package of a beta set has one, and the installer installs a beta only when GitHub lists one for it.

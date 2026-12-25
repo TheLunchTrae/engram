@@ -1,6 +1,6 @@
 # Betas
 
-A beta is the newest state of the mods, built each time their code changes. It has what the next release will have, earlier and untried.
+A beta is the newest state of the mods, built each time anything in the Engram project changes, this guide included. It has what the next release will have, earlier and untried. A new beta can therefore hold the same mods as the one before it.
 
 Betas are off unless you turn them on. [Beta builds](beta-builds.md) lists the betas that are on the site now.
 

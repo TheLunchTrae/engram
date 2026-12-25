@@ -131,7 +131,7 @@ The `Build` workflow checks the list before it publishes it: `installer_beta_lis
 
 ### Beta versions
 
-`.github/scripts/stamp-betas.sh` gives every mod of a build its beta version, in the working tree of the run only. Nothing is committed, and a core test holds that every `mod.json` in the repository has a version without a suffix.
+`.github/scripts/stamp-versions.sh` gives every mod of a push to `main` its beta version, in the working tree of the run only. Nothing is committed, and a core test holds that every `mod.json` in the repository has a version without a suffix.
 
 A beta version is `<base>-beta.<number>`:
 
@@ -140,18 +140,20 @@ A beta version is `<base>-beta.<number>`:
 
 So a beta sorts above every release of its mod and every earlier beta, and below the next release: with `v0.2.0` in `mod.json`, the betas are `v0.2.0-beta.57` until `v0.2.0` is released and `v0.2.1-beta.61` after it.
 
+A test build, which is the build of a pull request or of a run by hand, is stamped the same way with `-alpha` in place of `-beta`. A branch counts more commits than `main` has once the branch is merged as one commit, so a number alone would put the branch's build above the betas that follow. An alpha comes before every beta of the same base, so the installer offers a tester the betas of `main` in its place. The workflow checks an alpha set the way it checks a beta set, and publishes none.
+
 Geode compares versions the same way, and two facts shape a beta set. Core tests hold the installer's side of the first.
 
 - A version with a suffix is older than the same numbers without one, and `ComparableVersionInfo::compareWithReason` meets `>=` with any version that is at least the one named and has the same major number. So `v0.2.1-beta.57` meets `>=v0.2.0` and does not meet `>=v0.2.1`. This was read in `loader/include/Geode/utils/VersionInfo.hpp`, SDK 6.1.0.
 - The Geode CLI checks a mod's dependencies at build time with the Rust `semver` crate, which accepts a version with a suffix only for a requirement that names one with the same three numbers. This was read in `check_dependencies` in the CLI's `src/project.rs`, CLI 4.0.2.
 
-The stamping script therefore rewrites each requirement on another mod of the repository to `>=` that mod's own beta version. The mods of one build require each other, so a beta of one mod is installed together with the betas of the mods it requires, and the next release of each meets the requirement too.
+The stamping script therefore rewrites each requirement on another mod of the repository to `>=` that mod's own stamped version. The mods of one build require each other, so a beta of one mod is installed together with the betas of the mods it requires, and the next release of each meets the requirement too.
 
 ### Build records
 
 The list and the packages come from one site, so the SHA-256 in the list says nothing about where a package was built. The installer therefore installs a beta only when GitHub has a build record of it: an [artifact attestation](https://docs.github.com/en/actions/security-guides/using-artifact-attestations-to-establish-provenance-for-builds) that this repository holds for a file with the package's SHA-256.
 
-**Making them.** The `Build records` job of the `Build` workflow runs for a push to `main`, after the site is written and before it is published. It takes the packages out of the site that is about to be published and attests them with `actions/attest`. The action signs a statement that this run of the workflow built files with those SHA-256s, and stores it with the repository. The job then asks GitHub for the record of every SHA-256 in the site's list, and fails when one has none, so a set that the installer would refuse is not published. The job is the only one with permission to attest: `attestations: write` to store the statement and `id-token: write` to sign it. It has no permission to write to GitHub Pages.
+**Making them.** The `Build records` job of the `Build` workflow runs for a push to `main`, after the site is written and before it is published. It attests, with `actions/attest`, the SHA-256s that the `Packages` job passed on when it made the packages, and takes none from the site. The action signs a statement that this run of the workflow built files with those SHA-256s, and stores it with the repository. The job then asks GitHub for the record of every SHA-256 in the site's list, and fails when one has none. So a set with a package that `Packages` did not make, which the installer would refuse, is not published. The job is the only one with permission to attest: `attestations: write` to store the statement and `id-token: write` to sign it. It has no permission to write to GitHub Pages.
 
 An attestation is public. It names the repository, the workflow, the commit, and each file's name and SHA-256, and its signature is in Sigstore's public log.
 
