@@ -44,4 +44,14 @@ class $modify(LabPauseLayer, PauseLayer) {
         menu->addChild(button);
         this->addChild(menu, 10);
     }
+
+    void onNormalMode(CCObject* sender) {
+        // The pause menu's way out of practice mode. Before the original,
+        // while the level is still in practice mode: playback ends here and
+        // lets go of its buttons. The hook on PlayLayer::togglePracticeMode
+        // does the same for a call of that function, and a build of the game
+        // that has the function inline in this one never makes that call.
+        if (Lab* lab = Lab::active()) lab->disarm();
+        PauseLayer::onNormalMode(sender);
+    }
 };

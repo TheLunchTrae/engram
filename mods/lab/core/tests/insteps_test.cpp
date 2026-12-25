@@ -253,6 +253,29 @@ TEST_CASE("the second player's parts place an input when only the second is move
     CHECK(repeats(bench.allParts.at(1), recorded));
 }
 
+TEST_CASE("a click of the second player's key is placed by the player it is logged at") {
+    // Whether the press's window is known inside a step. The second
+    // player's key moves the second player in a two-player level's dual
+    // mode only, and the first player everywhere else.
+    const auto fineWith = [](bool secondInParts, bool twoPlayerDual) {
+        Bench bench = splitLevel();
+        bench.key = 2;
+        bench.secondInParts = secondInParts;
+        bench.twoPlayerDual = twoPlayerDual;
+        REQUIRE(recordAndStart(bench, {inside(press(2), 10, 0.5, 0.5)}) == Refusal::None);
+        bench.replay();
+        REQUIRE(bench.session.progress().notice == Notice::Done);
+        return bench.session.findings().at(0).result.clicks.at(0).fine;
+    };
+
+    // The first player is moved in parts and the second buffers.
+    CHECK(fineWith(false, false));
+    CHECK_FALSE(fineWith(false, true));
+    // The first player buffers and the second is moved in parts.
+    CHECK_FALSE(fineWith(true, false));
+    CHECK(fineWith(true, true));
+}
+
 TEST_CASE("inputs between steps and inside steps are replayed together") {
     for (const bool late : {false, true}) {
         CAPTURE(late);

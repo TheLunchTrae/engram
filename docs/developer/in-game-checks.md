@@ -239,6 +239,7 @@ When a run does not repeat, the panel says that the run did not replay the same 
 - **Replays**: a sweep of one click takes at most seven replays more than the same sweep with **Click on Steps** on.
 - **A chain**: **Sweep flagged clicks** on a section with a flagged chain gives each click a window in milliseconds, and the recommended timings are whole steps from where you clicked.
 - **A click in the first frame**: respawn with the button up and press within the first frame, then sweep. That click's window is a whole number of steps wide, shown in milliseconds.
+- **The second player's key**: in a level without two-player mode, record a single cube jump over a spike made with a key bound to the second player's jump, the Up arrow unless it was rebound, and sweep it. The window is in milliseconds to a tenth, as it is for the same jump made with the first player's key.
 - **The comparison**: after a sweep, the Patterns view's Cue tags list shows the swept click's room from the sweep, and `lab.json` has the timing with `"grain": 0.125`.
 
 **Settings**
@@ -271,6 +272,8 @@ When a run does not repeat, the panel says that the run did not replay the same 
 - In normal mode the pause menu has no **L** button, the key does nothing, and no label shows, during play and on the end screen.
 - From a start position without practice mode the same holds.
 - **Leaving practice mode while armed**: arm the lab, then turn practice mode off in the pause menu. The label is gone when the game resumes, and nothing is played back.
+- **Leaving practice mode while playback holds a button**, on Windows and on a Mac: record a run with a hold of a second or more, start a sweep, pause while a replay is holding the button, and turn practice mode off with the pause menu's button. The level restarts in normal mode without the label, and the icon does not jump or fly by itself. In `clicks.jsonl`, the line of the replay that was paused ends with a release, which the lab made before practice mode ended. A line that ends with the press means that neither `PauseLayer::onNormalMode` nor `PlayLayer::togglePracticeMode` reached the lab's hook: note the platform in [The lab](lab.md#when-the-lab-may-act).
+- **The game's practice mode key while playback holds a button**, on Windows and on a Mac: the same, but turn practice mode off with the game's own key for it while the replay is holding, without pausing. The key is in the game's keybinding options. The result is the same.
 - **Practice Checkpoint Permanence, Integrated Normal Mode**: start a sweep, and while a replay is running switch to normal mode with PCP's key. Playback stops at once, the label disappears, no button stays held, and the attempt that follows in normal mode is the player's alone: its line in `attempts.jsonl` has no `playback`, and its line in `clicks.jsonl`, with **Log clicks in normal mode** on, holds only inputs you made. This confirms that PCP leaves practice mode through `PlayLayer::togglePracticeMode`.
 
 ### Steps and recording
@@ -296,6 +299,7 @@ When a run does not repeat, the panel says that the run did not replay the same 
 - **The last step counts**: record a run that ends a moment before a spike that your last click clears, and sweep that click. A shift that hits the spike just after the recording's end may pass, and one that hits it within the recording does not: no window reaches a shift whose replay you saw die.
 - **Stop** in the panel ends the replays and leaves the lab armed. **Disarm** ends them and removes the label.
 - **Taking over**: press the jump button during a replay. The lab stops, the label reads **Stopped: you took over**, your press acts as a press, and no button stays down after you let go.
+- **Taking over during a hold**: record a run with a hold of a second or more, start a sweep, and press the jump button while a replay is holding. In `clicks.jsonl`, the replay's line has the lab's press, then a release at the `x` of your press, then your press. This confirms that the lab's hook on `handleButton` runs ahead of Engram's.
 - **Taking over at the respawn**: hold the jump button down from just before a replay's respawn. The attempt that follows is yours: its line in `attempts.jsonl` has no `playback`.
 - **Restarting during a replay** with the restart key stops the lab, and no button stays down in the attempt that follows.
 - **The level's end**: record a run that ends shortly before the end of a short level, and sweep its last click late enough that a replay finishes the level. The lab stops, the label reads **Stopped: a replay reached the level's end**, the game's own end screen shows, and nothing restarts. This confirms `m_levelEndAnimationStarted` and `m_hasCompletedLevel`.
