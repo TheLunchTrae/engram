@@ -4,6 +4,7 @@
 - Click log: on tracked levels, every press and release of practice and start-position attempts is logged with its step, timestamp, position, percent and song time. Normal-mode attempts log clicks when the setting is on.
 - Click statistics: per section, passes are grouped into click patterns, and each click gets its surviving range, typical timing, spread, bias and share of deaths. The panel ranks killer clicks, and chains of clicks that depend on each other are flagged.
 - Cue helper: in practice mode, a marker line and a tick at killer clicks, fading as the section's pass rate rises.
+- History import: reads every file that Death Tracker has for a level, falls back to the game's own counts when Death Tracker has nothing, skips only runs from when Engram was recording, and says why when nothing can be imported.
 - An interface for Engram Lab, and lab timings for the cue helper.
 - For Engram Lab's pattern comparison: a death past the clicks two patterns share goes to the pattern whose click was mistimed, and cue tags are kept with the lab's timings.
 - A lab timing says how finely its window is known, so that a window Engram Lab measured inside steps with Click Between Frames counts for what it is.

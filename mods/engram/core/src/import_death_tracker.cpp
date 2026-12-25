@@ -6,9 +6,13 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <iterator>
 #include <locale>
+#include <optional>
 #include <sstream>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace engram {
 
@@ -114,18 +118,53 @@ std::optional<double> number(std::string_view text) {
     return value;
 }
 
+// The times when the mod itself was recording the level, in Unix seconds,
+// because that is what the file keeps: a run that began in the second of a
+// live attempt's start is that attempt.
+class RecordedTimes {
+public:
+    explicit RecordedTimes(const LevelLog& log) {
+        // Death Tracker stamps a death from 0% when it saves it: at the next
+        // pause, or when the level is completed or left. That can be most of
+        // a run after the last attempt the mod logged, when tracking was
+        // turned off in that pause.
+        constexpr std::int64_t kSavedWithinSeconds = 5 * 60;
+        for (const auto& attempt : log.attempts) {
+            if (attempt.imported()) continue;
+            const std::int64_t end = (attempt.timeMs + attempt.durationMs) / 1000 + kSavedWithinSeconds;
+            m_spans.push_back({attempt.timeMs / 1000, end});
+        }
+        std::sort(m_spans.begin(), m_spans.end());
+        // Joined where they meet, so that of the spans that begin before a
+        // time only the last can hold it.
+        std::size_t kept = 0;
+        for (std::size_t i = 1; i < m_spans.size(); ++i) {
+            if (m_spans[i].first <= m_spans[kept].second) {
+                m_spans[kept].second = std::max(m_spans[kept].second, m_spans[i].second);
+            } else {
+                m_spans[++kept] = m_spans[i];
+            }
+        }
+        if (!m_spans.empty()) m_spans.resize(kept + 1);
+    }
+
+    bool hold(std::int64_t unixSeconds) const {
+        const auto after = std::upper_bound(
+            m_spans.begin(), m_spans.end(), unixSeconds,
+            [](std::int64_t time, const Span& span) { return time < span.first; }
+        );
+        return after != m_spans.begin() && unixSeconds <= std::prev(after)->second;
+    }
+
+private:
+    using Span = std::pair<std::int64_t, std::int64_t>;     // first and last second
+    std::vector<Span> m_spans;
+};
+
 struct Reader {
     std::int64_t levelId;
-    int tzOffsetMin;
-    std::optional<std::int64_t> beforeMs;
+    RecordedTimes recorded;
     ImportResult result;
-
-    // True for a run stamped at or after the cutoff: the mod's own log covers
-    // that time, so the run is already there. The file keeps whole seconds,
-    // so the run that began in the cutoff's own second is the same run.
-    bool overlaps(std::optional<std::int64_t> unixSeconds) const {
-        return beforeMs && unixSeconds && *unixSeconds >= *beforeMs / 1000;
-    }
 
     void aggregate(Mode mode, double startPct, double endPct, double resolution, std::int64_t count) {
         if (count <= 0) return;
@@ -175,7 +214,8 @@ struct Reader {
                 }
                 const auto began = timestamp(occurrence, "runStartTimestamp");
                 const auto ended = timestamp(occurrence, "runEndTimestamp");
-                if (overlaps(began ? began : ended)) {
+                const auto stamp = began ? began : ended;
+                if (stamp && recorded.hold(*stamp)) {
                     ++result.skippedOverlap;
                     continue;
                 }
@@ -190,7 +230,6 @@ struct Reader {
                 attempt.levelId = levelId;
                 attempt.session = std::string(kImportedSession);
                 attempt.timeMs = *began * 1000;
-                attempt.tzOffsetMin = tzOffsetMin;
                 attempt.durationMs = ended && *ended >= *began ? (*ended - *began) * 1000 : 0;
                 attempt.mode = mode;
                 attempt.outcome = endPct >= 100.0 ? Outcome::Completed : Outcome::Died;
@@ -239,7 +278,11 @@ struct Reader {
 
     void deathMap(const Json& root, const char* key, bool fromZero) {
         const auto it = root.find(key);
-        if (it == root.end() || !it->is_object()) return;
+        if (it == root.end()) return;
+        if (!it->is_object()) {
+            ++result.skippedInvalid;
+            return;
+        }
         const auto entries = it->find("entries");
         if (entries != it->end() && entries->is_array()) {
             for (const auto& item : *entries) entry(item, fromZero && !item.contains("startUnits"));
@@ -251,21 +294,16 @@ struct Reader {
 
 } // namespace
 
-int ImportResult::aggregateRuns() const {
-    std::int64_t total = 0;
-    for (const auto& aggregate : aggregates) total += aggregate.count;
-    return static_cast<int>(std::min<std::int64_t>(total, 2'000'000'000));
-}
-
-ImportResult importDeathTracker(
-    std::string_view generalJson, std::int64_t levelId, int tzOffsetMin, std::optional<std::int64_t> beforeMs
-) {
-    Reader reader{levelId, tzOffsetMin, beforeMs, {}};
+ImportResult importDeathTracker(std::string_view generalJson, std::int64_t levelId, const LevelLog& log) {
+    Reader reader{levelId, RecordedTimes(log), {}};
     const Json root = Json::parse(generalJson, nullptr, false);
     if (!root.is_object()) {
         reader.result.error = "general.dt is not a JSON object";
         return reader.result;
     }
+    // A file that says something, but nothing under a name known here, is one
+    // that could not be read, not one without history.
+    if (!root.empty() && !root.contains("deaths") && !root.contains("runs")) ++reader.result.skippedInvalid;
     reader.deathMap(root, "deaths", true);
     reader.deathMap(root, "runs", false);
 
@@ -277,19 +315,6 @@ ImportResult importDeathTracker(
         }
     );
     return reader.result;
-}
-
-ImportMarker makeImportMarker(const ImportResult& result, Source source, std::int64_t nowMs) {
-    ImportMarker marker;
-    marker.source = source;
-    marker.timeMs = nowMs;
-    marker.attempts = static_cast<int>(result.attempts.size());
-    marker.aggregates = static_cast<int>(result.aggregates.size());
-    marker.aggregateRuns = result.aggregateRuns();
-    marker.skippedCheated = result.skippedCheated;
-    marker.skippedOverlap = result.skippedOverlap;
-    marker.skippedInvalid = result.skippedInvalid;
-    return marker;
 }
 
 } // namespace engram

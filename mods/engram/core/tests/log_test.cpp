@@ -423,7 +423,7 @@ TEST_CASE("what the importers produce is what the log reads back") {
     native.startPosDeathCounts = "50,63,4";
     native.completions = 2;
 
-    for (const ImportResult& result : {importDeathTracker(deathTracker, 77, -300), importNative(native, 77)}) {
+    for (const ImportResult& result : {importDeathTracker(deathTracker, 77, {}), importNative(native, 77)}) {
         const auto path = scratchFile("importers");
         LogFile file;
         REQUIRE(file.open(path));
@@ -514,6 +514,20 @@ TEST_CASE("an import whose marker the reader would refuse is not written") {
     CHECK(file.log().attempts.empty());
 
     CHECK(file.appendImport(result, makeImportMarker(result, Source::DeathTracker, 5)));
+}
+
+TEST_CASE("an imported record the reader would refuse is left out and the rest is written") {
+    const auto path = scratchFile("refused-import");
+    ImportResult result = smallImport();
+    result.attempts[0].timeMs = -5;
+    LogFile file;
+    REQUIRE(file.open(path));
+
+    REQUIRE(file.appendImport(result, makeImportMarker(result, Source::DeathTracker, 5000)));
+
+    const LevelLog reloaded = readLogFile(path).value();
+    CHECK(reloaded.malformedLines == 0);
+    CHECK(reloaded.attempts.size() == 2);
 }
 
 TEST_CASE("a record the reader would refuse is not written") {
