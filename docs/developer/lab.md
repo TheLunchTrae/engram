@@ -38,7 +38,7 @@ Every hook calls the original with the arguments it received and returns what th
 | `PlayLayer::onQuit` | before the original | Disarms the lab. |
 | `GJBaseGameLayer::update` | before the original | On the play layer, while armed: stops the lab when the level has ended, carries out a restart or a pause the session asked for, and refreshes the indicator. |
 | `GJBaseGameLayer::processCommands` | around the original | On the play layer, while armed: one step. Before and after, applies the inputs that are due, takes the click track of a replay that passed, and lets go of its buttons; after, records or compares where the players are. |
-| `GJBaseGameLayer::handleButton` | before the original | On the play layer, while armed: tells the session of an input that is the player's own. |
+| `GJBaseGameLayer::handleButton`, before Engram's hook | before the original | On the play layer, while armed: tells the session of an input that is the player's own. |
 | `PauseLayer::customSetup` | after the original | In practice mode, on a level that is not a platformer: adds the lab button to `left-button-menu`. |
 | `PauseLayer::onNormalMode` | before the original | Disarms the lab: the pause menu's button is turning practice mode off. |
 | `PlayerObject::update`, before Click Between Frames' hook | around the original | On the level's first player: tells the session that the game's own update of the players begins and ends, and by how much it moves them. |
@@ -49,7 +49,7 @@ The hooks on `PlayerObject` and the one at `0x84c80` are for Click Between Frame
 
 While the lab is disarmed, each hook on `GJBaseGameLayer` compares one pointer and one flag and goes on, and each hook on `PlayerObject` a few more. While it is armed, a step reads four positions and appends to a buffer that was reserved when the lab was armed.
 
-The lab applies an input by calling `GJBaseGameLayer::handleButton` on the play layer, the function the game itself applies inputs through. Every hook on it runs, so Engram logs a played-back input like any other.
+The lab applies an input by calling `GJBaseGameLayer::handleButton` on the play layer, the function the game itself applies inputs through. Every hook on it runs, so Engram logs a played-back input like any other. The one call that does not start at the first hook is the release of playback's buttons when the player takes over: the lab makes it from inside its own hook on `handleButton`, and such a call goes on to the hooks after the lab's only ([What must hold](#what-must-hold)). The lab therefore asks Geode for a priority just ahead of Engram's hook on the function, by Engram's ID, so that Engram logs those releases too, ahead of the player's input. A hook of another mod that runs before the lab's does not see them.
 
 The hooks are the same on Windows and on macOS. [Architecture](architecture.md#windows-and-macos) says what was read about the game for each.
 

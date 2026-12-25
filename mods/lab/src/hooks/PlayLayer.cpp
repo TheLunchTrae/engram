@@ -57,6 +57,17 @@ class $modify(LabPlayLayer, PlayLayer) {
 };
 
 class $modify(LabBaseGameLayer, GJBaseGameLayer) {
+    static void onModify(auto& self) {
+        // Ahead of Engram's hook on handleButton. When the player takes
+        // over, the lab lets go of playback's buttons from inside its own
+        // hook, and a call to a hooked function from inside one of its hooks
+        // reaches only the hooks after that one. Engram's hook then logs
+        // those releases, and logs them before the player's input.
+        if (!self.setHookPriorityBefore("GJBaseGameLayer::handleButton", "thelunchtrae.engram")) {
+            log::warn("Could not set the hook priority of GJBaseGameLayer::handleButton");
+        }
+    }
+
     void update(float dt) {
         if (Lab* lab = Lab::of(this)) lab->betweenFrames();
         GJBaseGameLayer::update(dt);
