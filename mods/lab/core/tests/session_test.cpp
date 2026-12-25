@@ -670,6 +670,21 @@ TEST_CASE("a click on its own is moved as far as the single limit, and a chain a
     REQUIRE(chain.session.findings().size() == 1);
     CHECK(chain.session.findings()[0].result.clicks[0].high == 1);
     CHECK(chain.session.findings()[0].result.clicks[0].highOpen);
+
+    // Every sweep goes by its own target, not by the first one's.
+    Bench mixed;
+    mixed.session.arm();
+    mixed.play({{press(), 5}, {release(), 12}, {press(), 19}, {release(), 26}, {press(), 33}}, kLength);
+    const ClickAnalysis flagged = analysisOf(
+        {stat(press(), 4, 6), stat(release(), 11, 13), stat(press(), 18, 20), stat(release(), 25, 27),
+         stat(press(), 32, 34, true)},
+        {{0, 1}, {2, 3}}
+    );
+    REQUIRE(mixed.start(Scope::Flagged, limits, flagged) == Refusal::None);
+    mixed.replay();
+    REQUIRE(mixed.session.findings().size() == 3);
+    CHECK(mixed.session.findings()[1].result.clicks[0].high == 1);
+    CHECK(mixed.session.findings()[2].result.clicks[0].high == 3);
 }
 
 TEST_CASE("a run with more inputs than a recording holds is not recorded") {

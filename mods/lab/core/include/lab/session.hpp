@@ -209,6 +209,7 @@ private:
     void beginRun();
     bool nextShifts();
     void closeSweep();
+    void beginSweep();
     std::span<const Planned> due(int step);
     void applied(const Planned& input);
     Slot slotOf(Place place) const;

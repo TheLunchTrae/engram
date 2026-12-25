@@ -131,11 +131,13 @@ void Session::closeSweep() {
     m_findings.push_back({m_sweep->result(), Handover::Waiting});
     m_sweep.reset();
     ++m_target;
-    if (m_target >= m_targets.size()) return;
+    if (m_target < m_targets.size()) this->beginSweep();
+}
+
+void Session::beginSweep() {
     const Target& target = m_targets[m_target];
-    m_sweep.emplace(
-        m_recording, target, target.clicks.size() > 1 ? m_limits.jointRadius : m_limits.radius, m_limits.maxRuns
-    );
+    const int radius = target.clicks.size() > 1 ? m_limits.jointRadius : m_limits.radius;
+    m_sweep.emplace(m_recording, target, radius, m_limits.maxRuns);
 }
 
 void Session::beginRun() {
@@ -367,11 +369,7 @@ void Session::verified(bool same) {
         if (++m_verified < 2) return;
         m_state = State::Sweeping;
         m_target = 0;
-        const Target& target = m_targets.front();
-        m_sweep.emplace(
-            m_recording, target, target.clicks.size() > 1 ? m_limits.jointRadius : m_limits.radius,
-            m_limits.maxRuns
-        );
+        this->beginSweep();
         return;
     }
     if (m_otherLayout) m_layoutDiffered = true;
