@@ -579,6 +579,8 @@ TEST_CASE("a reload keeps a lab timing only when it is one that could have been 
 
     CHECK(kept("most-clicks", R"("low_x":99,"high_x":103,"grain":1,"clicks":1000)") == 1);
     CHECK(kept("too-many-clicks", R"("low_x":99,"high_x":103,"grain":1,"clicks":1001)") == 0);
+    // 2^32 + 1: narrowed to an int first, it would be 1.
+    CHECK(kept("more-than-an-int", R"("low_x":99,"high_x":103,"grain":1,"clicks":4294967297)") == 0);
     // A window the wrong way around.
     CHECK(kept("inverted", R"("low_x":103,"high_x":99,"grain":1,"clicks":1)") == 0);
     CHECK(kept("eighth-of-a-step", R"("low_x":99,"high_x":103,"grain":0.125,"clicks":1)") == 1);

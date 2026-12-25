@@ -74,6 +74,14 @@ TEST_CASE("choices survive a save and a reload") {
     CHECK_FALSE(std::filesystem::exists(path.string() + ".tmp"));
 }
 
+TEST_CASE("turning tracking off keeps the level's name") {
+    PrefsStore store = PrefsStore::load(scratchFile("name"));
+    store.setTracked("123", true, "Stereo Madness");
+    store.setTracked("123", false);
+
+    CHECK(store.get("123").name == "Stereo Madness");
+}
+
 TEST_CASE("choosing a scheduler does not turn tracking on") {
     PrefsStore store = PrefsStore::load(scratchFile("scheduler-only"));
     store.setScheduler("123", SchedulerMode::Interleaved);

@@ -550,6 +550,10 @@ TEST_CASE("a record the reader would refuse is not written") {
     CHECK(file.lostAttempts() == 1);
     CHECK(file.log().attempts.empty());
     CHECK(std::filesystem::file_size(path) == 0);
+
+    // The count is of the log that is open.
+    REQUIRE(file.open(path));
+    CHECK(file.lostAttempts() == 0);
 }
 
 #if defined(__linux__)
