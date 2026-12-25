@@ -88,8 +88,6 @@ class $modify(EngramPlayLayer, PlayLayer) {
         return Mode::Normal;
     }
 
-    // Gives the attempt that just spawned its seed and says what it is.
-    //
     // The one place where a mod of this repository writes the game's random
     // state, which the level's random triggers draw from. Its two callers
     // run in practice mode on a tracked level. `fixed` says that the seed is

@@ -130,8 +130,11 @@ void Tracker::setTracking(bool on) {
 }
 
 SeedPlan Tracker::planSeed(Mode mode, double startPct, double levelLength) {
+    if (mode != Mode::Practice) {
+        m_labSeed.reset();
+        return {};
+    }
     if (!tracking()) return {};
-    if (mode != Mode::Practice) m_labSeed.reset();
     // Only a case asks where the attempt starts.
     double tolerancePct = 0;
     if (m_seeds.option() == SeedOption::Case) {

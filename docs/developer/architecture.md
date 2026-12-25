@@ -343,6 +343,8 @@ With tracking off there is no seed work at all, and on an untracked level the op
 
 A **fixed seed** is one that Engram repeats: a kept seed, a saved case's, or the lab's. An attempt on one ran one case of the level, not the level as the game deals it, so `Attempt::countedInStatistics` leaves it out of the section tallies, the rolling and cold rates, mastery and the click statistics. It still started somewhere, which is what an anchor is about, so `Attempt::counted` takes it in for anchors. An attempt on a new random seed is the level as dealt and counts everywhere. The panel's totals name the number of attempts on a fixed seed.
 
+What is left out is left out of everything that is worked out from entries: an hour on one case does not move the recommendation, and the first entries after it are that day's cold attempts although the player is warm. The cue helper's cues come from the statistics of the level as dealt, also during an attempt on a fixed seed.
+
 `analyzeClicks` takes a case to give the click statistics of that case alone: the attempts that started within the tolerance of the case's starting point from exactly its seed, whatever set it, so that the game dealing the case by chance counts with the attempts that were given it. `ClickAnalysis::ofCase` says which case an analysis is of. The lab asks for this through `caseClickAnalysis`, and never has two cases in one comparison. Two seeds are one case only when they are the same number: the game's generator, as the bindings show it, never lets the bits above the low 31 reach a draw, but Engram does not rest on that.
 
 ### What is known, and how
