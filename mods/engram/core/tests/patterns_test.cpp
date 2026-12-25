@@ -466,8 +466,6 @@ TEST_CASE("click statistics leave out attempts on a fixed seed, and a case's sta
     // The game dealt case 77 once by itself, which counts both ways.
     scene.pass({press(503)});
     scene.log.attempts.back().seed = {SeedSource::Game, 77, {}};
-    // The same seed from another starting point is another case.
-    scene.add(50, 100, Outcome::Completed, {press(900)}).seed = {SeedSource::Kept, 77, {}};
     // The lab's replay of the case is not the player's run.
     scene.pass({press(504)});
     scene.log.attempts.back().seed = {SeedSource::Lab, 77, {}};
@@ -491,6 +489,20 @@ TEST_CASE("click statistics leave out attempts on a fixed seed, and a case's sta
     const ClickAnalysis other = analyzeClicks(scene.log, scene.clicks, analysis, config, &second);
     CHECK(other.sections[0].passes == 5);
     CHECK(other.sections[0].patterns[0].clicks[0].lowX == doctest::Approx(700));
+}
+
+TEST_CASE("an attempt is on a case only from the case's starting point and from its seed") {
+    Attempt attempt;
+    attempt.startPct = 40;
+    attempt.seed.state = 7;
+
+    CHECK(attempt.onCase({40.2, 7}, 0.3));
+    // The same seed from another starting point is another case.
+    CHECK_FALSE(attempt.onCase({41, 7}, 0.3));
+    CHECK_FALSE(attempt.onCase({40.2, 8}, 0.3));
+    // An attempt whose seed was never read is on no case, not on case 0.
+    attempt.seed.state.reset();
+    CHECK_FALSE(attempt.onCase({40, 0}, 0.3));
 }
 
 TEST_CASE("a section where x runs backward in half of its passes or more has no click statistics") {
