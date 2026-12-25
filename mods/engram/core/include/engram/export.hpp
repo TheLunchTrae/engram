@@ -4,9 +4,11 @@
 #include "engram/config.hpp"
 #include "engram/cues.hpp"
 #include "engram/scheduler.hpp"
+#include "engram/seeds.hpp"
 #include "engram/types.hpp"
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -32,11 +34,12 @@ struct LevelRecords {
     const ClickLog& clicks;
     const std::vector<LabTiming>& labTimings;
     const std::vector<CueTag>& cueTags;
+    std::span<const SavedCase> savedCases = {};
 };
 
 // Everything known about a level: anchors, per-section and per-range
 // statistics, the current recommendation, click statistics, cues, lab
-// timings, cue tags and the raw records.
+// timings, cue tags, saved cases and the raw records.
 std::string exportLevel(const LevelRecords& records, const Config& config, const ExportInfo& info);
 
 // The same shape for one session: the level's anchors, with statistics and

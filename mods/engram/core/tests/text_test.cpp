@@ -4,6 +4,10 @@
 
 #include <doctest/doctest.h>
 
+#include <filesystem>
+#include <fstream>
+#include <string>
+
 using namespace engram;
 
 namespace {
@@ -46,10 +50,10 @@ TEST_CASE("the practice label says to move, or to stay when already there") {
     recommendation.startAnchor = 1;
     recommendation.startPct = analysis.anchors[1].pct;
 
-    CHECK(practiceLabel(analysis, recommendation, 70.25, config) == "Engram: go to 40% (anchor 2 of 3)");
-    CHECK(practiceLabel(analysis, recommendation, 40.1, config) == "Engram: stay at 40% (anchor 2 of 3)");
+    CHECK(practiceLabel(analysis, recommendation, 70.25, config, {}) == "Engram: go to 40% (anchor 2 of 3)");
+    CHECK(practiceLabel(analysis, recommendation, 40.1, config, {}) == "Engram: stay at 40% (anchor 2 of 3)");
     // A spawn that is no anchor yet is not the target either.
-    CHECK(practiceLabel(analysis, recommendation, 55, config) == "Engram: go to 40% (anchor 2 of 3)");
+    CHECK(practiceLabel(analysis, recommendation, 55, config, {}) == "Engram: go to 40% (anchor 2 of 3)");
 }
 
 TEST_CASE("an input is named by what it does, and by button and player when they are not the first") {
@@ -102,6 +106,95 @@ TEST_CASE("the totals count the player's own attempts and name the others apart"
     log.attempts[1].playback = false;
     CHECK(totalsLine(analysis, log, counting, 2)
           == "2 anchors    4 attempts    1 flagged    5 imported runs    1 lab replay    2 not saved");
+}
+
+TEST_CASE("the totals name the attempts on a fixed seed") {
+    test::LogBuilder builder;
+    builder.completed(0, 4);
+    const Analysis analysis = analyze(builder.log, {});
+    LevelLog log = builder.log;
+    log.attempts[0].seed.source = SeedSource::Kept;
+    log.attempts[1].seed.source = SeedSource::Case;
+    // A new seed at every attempt is the level as the game deals it.
+    log.attempts[2].seed.source = SeedSource::Fresh;
+
+    CHECK(totalsLine(analysis, log, {}, 0) == "1 anchor    4 attempts    2 on a fixed seed");
+}
+
+TEST_CASE("the practice label names a seed the player fixed") {
+    test::LogBuilder builder;
+    builder.completed(0, 4);
+    const Config config;
+    const Analysis analysis = analyze(builder.log, config);
+    const Recommendation recommendation = recommend(analysis, SchedulerMode::Blocked, config, 0);
+    const std::string plain = practiceLabel(analysis, recommendation, 0, config, {});
+
+    CHECK(practiceLabel(analysis, recommendation, 0, config, {SeedSource::Kept, 7, {}}) == plain + " - kept seed");
+    CHECK(practiceLabel(analysis, recommendation, 0, config, {SeedSource::Case, 7, "Left path"})
+          == plain + " - case Left path");
+    for (const SeedSource source : {SeedSource::Game, SeedSource::Fresh, SeedSource::Lab}) {
+        CHECK(practiceLabel(analysis, recommendation, 0, config, {source, 7, {}}) == plain);
+    }
+}
+
+TEST_CASE("the panel says what the seed option does") {
+    SeedBook book;
+    CHECK(seedOptionSummary(book) == "Engram leaves the seed to the game.");
+    book.useFresh();
+    CHECK(seedOptionSummary(book) == "Every attempt in practice mode starts from a new random seed.");
+    book.keep(1'234);
+    CHECK(seedOptionSummary(book) == "Every attempt in practice mode starts from seed 1234.");
+    REQUIRE(book.addCase("Left path", 12.34, 5) == CaseError::None);
+    REQUIRE(book.useCase("Left path"));
+    CHECK(seedOptionSummary(book)
+          == "Attempts in practice mode that start at 12.3% start from the seed of \"Left path\".");
+}
+
+TEST_CASE("the panel says what is known of the attempt's seed") {
+    SeedBook book;
+    const AttemptSeed dealt{SeedSource::Game, 42, {}};
+    const AttemptSeed unread;
+
+    CHECK(attemptSeedSummary(book, nullptr, 0, false, 0.3)
+          == "Start an attempt in practice mode to keep its seed or save it as a case.");
+    CHECK(attemptSeedSummary(book, &unread, 0, false, 0.3)
+          == "This attempt started outside practice mode, so Engram did not read its seed.");
+    CHECK(attemptSeedSummary(book, &dealt, 12.34, false, 0.3)
+          == "This attempt started at 12.3% from seed 42, the game's own.");
+    CHECK(attemptSeedSummary(book, &dealt, 12.34, true, 0.3)
+          == "The lab sets the seed for its replays until it is done.");
+
+    // A selected case that the attempt did not start at is named: the two
+    // differ only in where the attempt started.
+    REQUIRE(book.addCase("Left path", 40, 5) == CaseError::None);
+    REQUIRE(book.useCase("Left path"));
+    const AttemptSeed onCase{SeedSource::Case, 5, "Left path"};
+    CHECK(attemptSeedSummary(book, &onCase, 40.1, false, 0.3)
+          == "This attempt started at 40.1% from seed 5, of \"Left path\".");
+    CHECK(attemptSeedSummary(book, &dealt, 12, false, 0.3)
+          == "This attempt started at 12% from seed 42, the game's own. The case is for starts at 40%.");
+}
+
+TEST_CASE("the seeds page says first that a level's seeds file was not taken in") {
+    // A book that was never loaded saves nowhere, as one whose file could
+    // not be read does.
+    SeedBook unsaved;
+    CHECK(seedNote(unsaved).find("could not read") != std::string::npos);
+
+    const auto dir = test::scratchDirectory() / "text-seeds";
+    std::filesystem::remove_all(dir);
+    SeedBook book = SeedBook::load(dir / "seeds.json");
+    const std::string plain = seedNote(book);
+    CHECK(plain.find("could not") == std::string::npos);
+    // A seed in use is told what it cannot promise and what its attempts
+    // are left out of.
+    book.keep(7);
+    CHECK(seedNote(book) != plain);
+    CHECK(seedNote(book).find("count toward no section or click statistic") != std::string::npos);
+
+    std::filesystem::create_directories(dir);
+    std::ofstream(dir / "seeds.json", std::ios::binary) << "not a seeds file";
+    CHECK(seedNote(SeedBook::load(dir / "seeds.json")).find("seeds.json.corrupt") != std::string::npos);
 }
 
 TEST_CASE("a death breakdown names only what happened") {

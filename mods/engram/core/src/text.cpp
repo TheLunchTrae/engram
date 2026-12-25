@@ -48,12 +48,17 @@ std::string headline(const Analysis& analysis, const Recommendation& recommendat
 }
 
 std::string practiceLabel(
-    const Analysis& analysis, const Recommendation& recommendation, double spawnPct, const Config& config
+    const Analysis& analysis, const Recommendation& recommendation, double spawnPct, const Config& config,
+    const AttemptSeed& seed
 ) {
     const auto here = snapToAnchor(analysis.anchors, spawnPct, 0, config.anchorTolerancePct);
     const bool onTarget = here && *here == recommendation.startAnchor;
-    return std::string(onTarget ? "Engram: stay at " : "Engram: go to ") + formatPct(recommendation.startPct)
-        + " (" + anchorName(analysis, recommendation) + ")";
+    std::string text = std::string(onTarget ? "Engram: stay at " : "Engram: go to ")
+        + formatPct(recommendation.startPct) + " (" + anchorName(analysis, recommendation) + ")";
+    // The lab's replays have the lab's own indicator.
+    if (seed.source == SeedSource::Kept) text += " - kept seed";
+    if (seed.source == SeedSource::Case) text += " - case " + seed.caseName;
+    return text;
 }
 
 std::string clickName(const ClickKind& kind) {
@@ -103,6 +108,7 @@ std::string deathBreakdown(const DeathTally& deaths) {
 std::string totalsLine(const Analysis& analysis, const LevelLog& log, const Config& config, int lost) {
     int live = 0;
     int flagged = 0;
+    int fixedSeed = 0;
     int replays = 0;
     std::int64_t imported = 0;
     for (const Attempt& attempt : log.attempts) {
@@ -113,6 +119,7 @@ std::string totalsLine(const Analysis& analysis, const LevelLog& log, const Conf
         } else {
             ++live;
             if (attempt.flagged()) ++flagged;
+            if (attempt.seed.fixed()) ++fixedSeed;
         }
     }
     for (const Aggregate& aggregate : log.aggregates) imported += aggregate.count;
@@ -124,10 +131,95 @@ std::string totalsLine(const Analysis& analysis, const LevelLog& log, const Conf
     std::string text = counted(static_cast<std::int64_t>(analysis.anchors.size()), "anchor", "anchors") + gap
         + counted(live, "attempt", "attempts");
     if (flagged > 0) text += gap + std::to_string(flagged) + " flagged" + (config.countFlagged ? "" : " (not counted)");
+    if (fixedSeed > 0) text += gap + std::to_string(fixedSeed) + " on a fixed seed";
     if (imported > 0) text += gap + counted(imported, "imported run", "imported runs");
     if (replays > 0) text += gap + counted(replays, "lab replay", "lab replays");
     if (lost > 0) text += gap + std::to_string(lost) + " not saved";
     return text;
+}
+
+std::string_view seedOptionLabel(SeedOption option) {
+    switch (option) {
+        case SeedOption::Game: return "Game's own";
+        case SeedOption::Fresh: return "New every attempt";
+        case SeedOption::Kept: return "Keep seed";
+        case SeedOption::Case: return "Saved case";
+    }
+    return "Game's own";
+}
+
+std::string seedOptionSummary(const SeedBook& book) {
+    switch (book.option()) {
+        case SeedOption::Game: break;
+        case SeedOption::Fresh: return "Every attempt in practice mode starts from a new random seed.";
+        case SeedOption::Kept:
+            if (const auto kept = book.keptSeed()) {
+                return "Every attempt in practice mode starts from seed " + seedText(*kept) + ".";
+            }
+            break;
+        case SeedOption::Case:
+            if (const SavedCase* selected = book.selectedCase()) {
+                return "Attempts in practice mode that start at " + formatPct(selected->startPct)
+                    + " start from the seed of \"" + selected->name + "\".";
+            }
+            break;
+    }
+    return "Engram leaves the seed to the game.";
+}
+
+std::string attemptSeedSummary(
+    const SeedBook& book, const AttemptSeed* seed, double startPct, bool labHolds, double tolerancePct
+) {
+    if (labHolds) return "The lab sets the seed for its replays until it is done.";
+    if (!seed) return "Start an attempt in practice mode to keep its seed or save it as a case.";
+    if (!seed->state) return "This attempt started outside practice mode, so Engram did not read its seed.";
+
+    std::string text = "This attempt started at " + formatPct(startPct) + " from seed " + seedText(*seed->state);
+    switch (seed->source) {
+        case SeedSource::Game: text += ", the game's own."; break;
+        case SeedSource::Fresh: text += ", a new one."; break;
+        case SeedSource::Kept: text += ", the kept one."; break;
+        case SeedSource::Case: text += ", of \"" + seed->caseName + "\"."; break;
+        case SeedSource::Lab: text += ", set by the lab."; break;
+    }
+    const SavedCase* selected = book.selectedCase();
+    if (selected && std::abs(selected->startPct - startPct) > tolerancePct) {
+        text += " The case is for starts at " + formatPct(selected->startPct) + ".";
+    }
+    return text;
+}
+
+std::string seedNote(const SeedBook& book) {
+    if (!book.savable()) {
+        return "Engram could not read this level's seeds file. What you choose here is not saved.";
+    }
+    if (book.movedAside()) {
+        return "Engram could not understand this level's seeds file and kept it as seeds.json.corrupt. "
+               "The list starts empty.";
+    }
+    if (book.option() == SeedOption::Kept || book.option() == SeedOption::Case) {
+        return "A seed repeats a case only from the same starting point, and may not where random triggers "
+               "fire at moments your clicks decide. Attempts on a fixed seed count toward no section or click "
+               "statistic.";
+    }
+    return "The seed decides what the level's random triggers pick. A level that makes its own randomness "
+           "from item counters does not follow it.";
+}
+
+std::string describe(CaseError error) {
+    switch (error) {
+        case CaseError::None: break;
+        case CaseError::NameEmpty: return "Give the case a name.";
+        case CaseError::NameTooLong:
+            return "A name has at most " + std::to_string(kMaxCaseName) + " characters.";
+        case CaseError::NameCharacter:
+            return "A name is made of letters, digits, spaces and - _ . , ' ( ) # + ! ? & :";
+        case CaseError::NameTaken: return "This level already has a case of that name.";
+        case CaseError::TooMany:
+            return "A level keeps at most " + std::to_string(kMaxCases) + " cases. Delete one first.";
+        case CaseError::BadStart: return "Engram does not know where this attempt started.";
+    }
+    return {};
 }
 
 } // namespace engram

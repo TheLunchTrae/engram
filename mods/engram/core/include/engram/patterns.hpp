@@ -175,6 +175,9 @@ struct ClickAnalysis {
     // where its section starts, and is matched to a section by the same
     // distance.
     double tolerancePct = 0;
+    // The one case the statistics are of. Nothing for the level as the game
+    // deals it: every attempt that is not on a fixed seed.
+    std::optional<CaseKey> ofCase;
     // Every click a death was put down to, most deaths first.
     std::vector<ClickRef> ranked;
 
@@ -182,9 +185,13 @@ struct ClickAnalysis {
 };
 
 // Click statistics for every section of `analysis`, from the attempts that
-// count and have a click track. Statistics cover the whole log.
+// count toward statistics and have a click track. Statistics cover the whole
+// log. With `only`, they are the statistics of that one case instead: from
+// the attempts that ran it and that anchors count, whatever set their seed.
+// Attempts on different cases are never read together that way.
 ClickAnalysis analyzeClicks(
-    const LevelLog& log, const ClickLog& clicks, const Analysis& analysis, const Config& config
+    const LevelLog& log, const ClickLog& clicks, const Analysis& analysis, const Config& config,
+    const CaseKey* only = nullptr
 );
 
 } // namespace engram

@@ -9,10 +9,12 @@
 #include <engram/cues.hpp>
 #include <engram/export.hpp>
 #include <engram/log.hpp>
+#include <engram/seeds.hpp>
 #include <engram/types.hpp>
 
 #include <functional>
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace engram::gd {
@@ -32,11 +34,15 @@ protected:
     bool init(GJGameLevel* level, std::function<void()> onTrackingChanged);
 
 private:
+    // What fills the body of a tracked level's panel.
+    enum class Page { Sections, Clicks, Seeds };
+
     // A level's records as its files hold them.
     struct StoredRecords {
         LevelLog log;
         ClickLog clicks;
         LabNotes lab;
+        SeedBook seeds;
     };
 
     // The records of the tracked level: the tracker's while the level is
@@ -61,6 +67,28 @@ private:
     // deaths are put down to.
     void buildSectionList(const Guidance& guidance);
     void buildClickList(const Guidance& guidance);
+    // The seed option and the saved cases, in place of the recommendation,
+    // the list and the actions. `tracker` is the level's tracker while the
+    // level is being played: only then is there an attempt whose seed can be
+    // kept or saved.
+    void buildSeeds(const SeedBook& seeds, Tracker* tracker, double tolerancePct);
+    // The seed book of the tracked level: the tracker's while the level is
+    // being played, and otherwise the file's, as currentRecords read it.
+    // Null when there is none. Asked for again at every use: leaving the
+    // level or importing history ends the book it gave before.
+    SeedBook* seedBook();
+    // Saves the book after a change the player made on the seeds page and
+    // builds the panel again.
+    void seedsChanged(const SeedBook& seeds);
+    // Where the attempt in progress started and its seed. Tells the player
+    // and gives nothing when the level is not being played, or when the
+    // attempt started outside practice mode, where the seed is not read.
+    std::optional<CaseKey> attemptCase();
+
+    void onSeedOption(SeedOption option);
+    void onSaveCase();
+    void onUseCase(const std::string& name);
+    void onDeleteCase(const std::string& name);
 
     void onToggleTracking(bool on);
     void onCycleSchedule(int step);
@@ -73,7 +101,10 @@ private:
     geode::Ref<GJGameLevel> m_level;
     std::function<void()> m_onTrackingChanged;
     LevelRef m_ref;
-    bool m_showClicks = false;
+    Page m_page = Page::Sections;
+    // The first case the seeds page lists, and the name being typed there.
+    std::size_t m_firstCase = 0;
+    std::string m_caseName;
     std::optional<StoredRecords> m_stored;
     std::vector<geode::Ref<cocos2d::CCNode>> m_built;
 };

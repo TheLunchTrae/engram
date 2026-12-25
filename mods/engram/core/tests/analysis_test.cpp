@@ -293,6 +293,37 @@ TEST_CASE("an attempt the lab played inputs in counts toward nothing, whatever t
     }
 }
 
+TEST_CASE("an attempt on a fixed seed counts toward its anchor and toward no section statistic") {
+    // Five passes from 60% make it an anchor, and the runs from the level
+    // start end before it. The logs differ only in what set the seed of
+    // those five.
+    const auto logWith = [](SeedSource source) {
+        LogBuilder builder;
+        builder.died(0, 30, 4);
+        builder.completed(60, 5);
+        for (std::size_t i = 4; i < builder.log.attempts.size(); ++i) {
+            builder.log.attempts[i].seed = {source, 77, source == SeedSource::Case ? "Left path" : ""};
+        }
+        return builder.log;
+    };
+
+    for (const SeedSource source : {SeedSource::Game, SeedSource::Fresh}) {
+        const Analysis analysis = analyze(logWith(source), {});
+        REQUIRE(analysis.sectionCount() == 2);
+        CHECK(analysis.sections[1].all.total == 5);
+    }
+    for (const SeedSource source : {SeedSource::Kept, SeedSource::Case, SeedSource::Lab}) {
+        const Analysis analysis = analyze(logWith(source), {});
+        REQUIRE(analysis.sectionCount() == 2);
+        CHECK(analysis.anchors[1].pct == doctest::Approx(60));
+        CHECK(analysis.anchors[1].support == 5);
+        CHECK(analysis.sections[1].all.total == 0);
+        CHECK(analysis.sections[1].mastery == Mastery::New);
+        // The runs from the level start are not on a fixed seed.
+        CHECK(analysis.sections[0].all.total == 4);
+    }
+}
+
 TEST_CASE("count-only history fills the imported tally and nothing else") {
     Aggregate deaths;
     deaths.startPct = 0;

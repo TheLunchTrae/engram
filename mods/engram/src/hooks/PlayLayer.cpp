@@ -9,6 +9,7 @@
 #include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 
+#include <engram/seeds.hpp>
 #include <engram/speed.hpp>
 #include <engram/text.hpp>
 
@@ -23,9 +24,10 @@ using namespace geode::prelude;
 using namespace engram;
 using namespace engram::gd;
 
-// Every hook in this file only reads the game. Each one calls the original
-// with the arguments it was given and returns what the original returned:
-// input, physics, speed and hitboxes are never changed.
+// Each hook in this file calls the original with the arguments it was given
+// and returns what the original returned: input, physics, speed and hitboxes
+// are never changed. They only read the game, with one exception: seedAttempt
+// sets the game's random state as a practice attempt starts.
 class $modify(EngramPlayLayer, PlayLayer) {
     struct Fields {
         std::unique_ptr<Tracker> tracker;
@@ -81,6 +83,25 @@ class $modify(EngramPlayLayer, PlayLayer) {
         if (m_isPracticeMode) return Mode::Practice;
         if (m_isTestMode) return Mode::StartPos;
         return Mode::Normal;
+    }
+
+    // Gives the attempt that just spawned its seed and says what it is.
+    //
+    // This is the one place where a mod of this repository writes the game's
+    // random state, which the level's random triggers draw from. It happens
+    // in practice mode on a tracked level, when the player's seed option or
+    // the lab's replay asks for a seed, and after the game's own reset has
+    // returned, so that nothing the reset does to the state comes after it.
+    // Everywhere else the state is not even read.
+    AttemptSeed seedAttempt(Tracker& tracker, Mode mode, double startPct) {
+        AttemptSeed seed;
+        const SeedPlan plan = tracker.planSeed(mode, startPct, m_levelLength);
+        if (mode != Mode::Practice) return seed;
+        if (plan.seed) GameToolbox::fast_srand(*plan.seed);
+        seed.source = plan.source;
+        seed.state = GameToolbox::getfast_srand();
+        seed.caseName = plan.caseName;
+        return seed;
     }
 
     bool init(GJGameLevel* level, bool dontCreateObjects) {
@@ -146,7 +167,8 @@ class $modify(EngramPlayLayer, PlayLayer) {
             // label is right if tracking is turned on before the next spawn.
             fields.spawnPct = at.pct;
             if (tracker->tracking()) {
-                tracker->spawn(this->mode(), at, m_levelLength);
+                const Mode mode = this->mode();
+                tracker->spawn(mode, at, m_levelLength, this->seedAttempt(*tracker, mode, at.pct));
 
                 fields.spawns += 1;
                 fields.speed.reset();
@@ -264,6 +286,15 @@ class $modify(EngramPlayLayer, PlayLayer) {
         PlayLayer::onQuit();
     }
 
+    void togglePracticeMode(bool practiceMode) {
+        // The lab's hold on the seed ends with practice mode, also when no
+        // respawn follows before practice mode is entered again.
+        if (!practiceMode) {
+            if (auto* tracker = m_fields->tracker.get()) tracker->releaseSeed();
+        }
+        PlayLayer::togglePracticeMode(practiceMode);
+    }
+
     void updateTimeWarp(float timeWarp) {
         PlayLayer::updateTimeWarp(timeWarp);
         auto& fields = *m_fields.self();
@@ -363,8 +394,10 @@ class $modify(EngramPlayLayer, PlayLayer) {
             if (fields.label) fields.label->setVisible(false);
             return;
         }
+        const auto* spawned = tracker->spawned();
         const auto text = practiceLabel(
-            guidance.analysis, guidance.recommendation, fields.spawnPct, guidance.config
+            guidance.analysis, guidance.recommendation, fields.spawnPct, guidance.config,
+            spawned ? spawned->seed : AttemptSeed{}
         );
 
         if (!fields.label) {

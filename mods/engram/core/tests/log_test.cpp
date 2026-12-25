@@ -105,6 +105,75 @@ TEST_CASE("an attempt's ID and playback mark are written only when it has them")
     CHECK(with.find("\"playback\":true") != std::string::npos);
 }
 
+TEST_CASE("an attempt's seed survives the log with every digit, and what set it") {
+    Attempt attempt = test::run(40, 55, Outcome::Died, 1000);
+    // Past 2^53, where a number held as a double is rounded.
+    attempt.seed = {SeedSource::Case, 18'446'744'073'709'551'615ull, "Left path"};
+
+    const std::string line = encodeLine(attempt);
+    CHECK(line.find(R"("seed":"18446744073709551615")") != std::string::npos);
+
+    LevelLog log;
+    decodeLine(line, log);
+    REQUIRE(log.attempts.size() == 1);
+    CHECK(log.attempts[0].seed.source == SeedSource::Case);
+    CHECK(log.attempts[0].seed.state == 18'446'744'073'709'551'615ull);
+    CHECK(log.attempts[0].seed.caseName == "Left path");
+    CHECK(log.attempts[0].seed.fixed());
+}
+
+TEST_CASE("a line from before seeds were logged is an attempt on the game's own seed") {
+    LevelLog log;
+    decodeLine(R"({"type":"attempt","v":1,"t":1000,"outcome":"died","start_pct":0,"end_pct":10})", log);
+
+    REQUIRE(log.attempts.size() == 1);
+    CHECK(log.attempts[0].seed.source == SeedSource::Game);
+    CHECK_FALSE(log.attempts[0].seed.state);
+    CHECK(log.attempts[0].countedInStatistics(false));
+}
+
+TEST_CASE("an attempt's seed fields are written only when there is something to say") {
+    Attempt plain = test::run(0, 10, Outcome::Died, 1000);
+    Attempt read = plain;
+    read.seed.state = 7;
+    Attempt kept = read;
+    kept.seed.source = SeedSource::Kept;
+
+    const std::string none = encodeLine(plain);
+    CHECK(none.find("\"seed") == std::string::npos);
+    CHECK(none.find("\"case\"") == std::string::npos);
+    // A seed that Engram only read is the game's own, which is not spelled out.
+    CHECK(encodeLine(read).find(R"("seed":"7")") != std::string::npos);
+    CHECK(encodeLine(read).find("\"seed_from\"") == std::string::npos);
+    CHECK(encodeLine(kept).find(R"("seed_from":"kept")") != std::string::npos);
+    CHECK(encodeLine(kept).find("\"case\"") == std::string::npos);
+}
+
+TEST_CASE("a seed the reader cannot hold spoils its line") {
+    const std::string head = R"({"type":"attempt","v":1,"t":1000,"outcome":"died","start_pct":0,"end_pct":10,)";
+    const std::string fields[] = {
+        R"("seed":7})",                         // a number, which a reader may have rounded
+        R"("seed":"18446744073709551616"})",    // one past 64 bits
+        R"("seed":"-1"})",
+        R"("seed":"0x1f"})",
+        R"("seed":""})",
+        R"("seed":"7","seed_from":"dice"})",
+        R"("seed":"7","seed_from":"case","case":3})",
+    };
+    for (const std::string& field : fields) {
+        CAPTURE(field);
+        LevelLog log;
+        decodeLine(head + field, log);
+        CHECK(log.attempts.empty());
+        CHECK(log.malformedLines == 1);
+    }
+
+    LevelLog log;
+    decodeLine(head + R"("seed":"18446744073709551615","seed_from":"lab"})", log);
+    REQUIRE(log.attempts.size() == 1);
+    CHECK(log.attempts[0].seed.source == SeedSource::Lab);
+}
+
 TEST_CASE("imported records keep their source and have no position") {
     Attempt attempt = test::run(50, 63, Outcome::Died, 1000);
     attempt.source = Source::DeathTracker;

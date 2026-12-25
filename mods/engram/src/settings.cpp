@@ -28,11 +28,14 @@ constexpr std::pair<const char*, SchedulerMode> kSchedulers[] = {
 
 } // namespace
 
+double anchorTolerancePct(std::optional<double> levelLength) {
+    if (!levelLength || !(*levelLength > 0)) return Config{}.anchorTolerancePct;
+    return real("anchor-merge-distance") * kBlock / *levelLength * 100.0;
+}
+
 Config readConfig(std::optional<double> levelLength) {
     Config config;
-    if (levelLength && *levelLength > 0) {
-        config.anchorTolerancePct = real("anchor-merge-distance") * kBlock / *levelLength * 100.0;
-    }
+    config.anchorTolerancePct = anchorTolerancePct(levelLength);
     config.anchorMinAttempts = integer("anchor-min-attempts");
     config.anchorMinSessions = integer("anchor-min-sessions");
     config.anchorFreshDays = integer("anchor-fresh-days");

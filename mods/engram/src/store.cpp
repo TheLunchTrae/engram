@@ -29,6 +29,10 @@ std::filesystem::path labNotesPath(const LevelRef& level) {
     return saveDirectory() / "levels" / level.key / "lab.json";
 }
 
+std::filesystem::path seedsPath(const LevelRef& level) {
+    return saveDirectory() / "levels" / level.key / "seeds.json";
+}
+
 std::filesystem::path exportDirectory(const LevelRef& level) {
     return saveDirectory() / "exports" / level.key;
 }

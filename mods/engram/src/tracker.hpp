@@ -12,8 +12,10 @@
 #include <engram/patterns.hpp>
 #include <engram/recorder.hpp>
 #include <engram/scheduler.hpp>
+#include <engram/seeds.hpp>
 
 #include <chrono>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -62,7 +64,9 @@ public:
     bool tracking() const { return m_file.isOpen(); }
 
     bool attemptOpen() const { return m_recorder.isOpen(); }
-    void spawn(Mode mode, Position at, double levelLength);
+    // `seed` is what planSeed gave the attempt and what the game's random
+    // state was once it was set.
+    void spawn(Mode mode, Position at, double levelLength, AttemptSeed seed);
     void died(Position at);
     void completed(Position at);
     void aborted(Position at);
@@ -84,8 +88,33 @@ public:
     // Null when that attempt keeps none.
     const ClickTrack* attemptClicks() const { return m_recorder.track(); }
 
+    // The level's seed option and saved cases, read when tracking is turned
+    // on. An empty book that saves nowhere while it is off.
+    SeedBook& seeds() { return m_seeds; }
+    // What the seed of the attempt that is starting at `startPct` is to be.
+    // Nothing is planned for an untracked level or outside practice mode,
+    // and a spawn outside practice mode ends the lab's hold.
+    SeedPlan planSeed(Mode mode, double startPct, double levelLength);
+    // The lab's seed for its replays, which goes before the player's option
+    // from the next spawn on. It lasts until it is released, practice mode
+    // is left or tracking is turned off.
+    void holdSeed(std::uint64_t seed) { m_labSeed = seed; }
+    void releaseSeed() { m_labSeed.reset(); }
+    bool seedHeld() const { return m_labSeed.has_value(); }
+    // Where the attempt that started last began, and its seed. Null until an
+    // attempt has started since tracking was turned on.
+    struct Spawned {
+        double startPct = 0;
+        AttemptSeed seed;
+    };
+    const Spawned* spawned() const { return m_spawned ? &*m_spawned : nullptr; }
+
     const LevelLog& log() const { return m_file.log(); }
-    LevelRecords records() const { return {m_file.log(), m_clicks.log(), m_lab.timings(), m_lab.cueTags()}; }
+    LevelRecords records() const {
+        return {m_file.log(), m_clicks.log(), m_lab.timings(), m_lab.cueTags(), m_seeds.cases()};
+    }
+    // Click statistics of one case alone, analyzed afresh.
+    ClickAnalysis caseClicks(const CaseKey& key);
     // Keeps timings the lab found and writes them out. False when tracking
     // is off, a timing is unusable, or the file could not be written; the
     // usable ones then last until the level is left.
@@ -132,6 +161,9 @@ private:
     ClickFile m_clicks;
     bool m_clickWriteFailed = false;
     LabNotes m_lab;
+    SeedBook m_seeds;
+    std::optional<std::uint64_t> m_labSeed;
+    std::optional<Spawned> m_spawned;
     AttemptRecorder m_recorder;
 
     std::optional<Guidance> m_guidance;

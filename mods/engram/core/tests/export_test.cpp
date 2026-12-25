@@ -161,6 +161,25 @@ TEST_CASE("a level export carries click statistics, cues, lab timings, cue tags 
     CHECK(json["click_tracks"][0]["clicks"][0]["time_ms"].is_null());
 }
 
+TEST_CASE("a level export carries the saved cases and each attempt's seed, as text") {
+    LogBuilder builder = sampleLog();
+    builder.log.attempts[0].seed = {SeedSource::Case, 9'007'199'254'740'993ull, "Left path"};
+    const std::vector<SavedCase> cases = {{"Left path", 40, 9'007'199'254'740'993ull}};
+
+    const Json json = Json::parse(
+        exportLevel({builder.log, kNoClicks, kNoTimings, kNoTags, cases}, {}, info())
+    );
+
+    REQUIRE(json["saved_cases"].size() == 1);
+    CHECK(json["saved_cases"][0]["name"] == "Left path");
+    CHECK(json["saved_cases"][0]["start_pct"] == 40);
+    CHECK(json["saved_cases"][0]["seed"] == "9007199254740993");
+    CHECK(json["attempts"][0]["seed"] == "9007199254740993");
+    CHECK(json["attempts"][0]["seed_from"] == "case");
+    CHECK(json["attempts"][0]["case"] == "Left path");
+    CHECK_FALSE(json["attempts"][1].contains("seed"));
+}
+
 TEST_CASE("the export names a section that runs backward as its schema does") {
     ClickScene scene;
     scene.pass({press(100), release(200)}, 4);

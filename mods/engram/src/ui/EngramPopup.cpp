@@ -9,6 +9,7 @@
 
 #include <Geode/ui/Notification.hpp>
 #include <Geode/ui/ScrollLayer.hpp>
+#include <Geode/ui/TextInput.hpp>
 
 #include <engram/export.hpp>
 #include <engram/text.hpp>
@@ -17,6 +18,7 @@
 #include <exception>
 #include <fstream>
 #include <iterator>
+#include <string>
 #include <system_error>
 
 using namespace geode::prelude;
@@ -61,6 +63,16 @@ constexpr float kListTop = kHeight - 142.f;
 constexpr float kListBottom = 42.f;
 constexpr float kListHeight = kListTop - kListBottom;
 
+// The seeds page: the cases it lists at a time, and where a row's parts are.
+constexpr std::size_t kCaseRows = 4;
+constexpr float kCaseRowHeight = 18.f;
+constexpr float kCaseTop = 113.f;
+constexpr float kColumnCaseName = 8.f;
+constexpr float kColumnCaseStart = 150.f;
+constexpr float kColumnCaseSeed = 205.f;
+constexpr float kColumnCaseUse = 344.f;
+constexpr float kColumnCaseDelete = 390.f;
+
 Tracker* trackerFor(const LevelRef& ref) {
     auto* tracker = Tracker::active();
     return tracker && tracker->level().key == ref.key ? tracker : nullptr;
@@ -71,6 +83,13 @@ Tracker* trackerFor(const LevelRef& ref) {
 bool clicksOffered() {
     auto* layer = PlayLayer::get();
     return !layer || layer->m_isPracticeMode || layer->m_isTestMode;
+}
+
+// The seed is Engram's to set in practice mode only, so the page that sets it
+// is not offered while a level is being played in any other mode.
+bool seedsOffered() {
+    auto* layer = PlayLayer::get();
+    return !layer || layer->m_isPracticeMode;
 }
 
 void warnNotSaved() {
@@ -179,9 +198,17 @@ std::optional<LevelRecords> EngramPopup::currentRecords() {
             log::error("Could not read the click log of level {}", m_ref.key);
         }
         stored.lab = LabNotes::load(labNotesPath(m_ref));
+        stored.seeds = SeedBook::load(seedsPath(m_ref));
         m_stored = std::move(stored);
     }
-    return LevelRecords{m_stored->log, m_stored->clicks, m_stored->lab.timings(), m_stored->lab.cueTags()};
+    return LevelRecords{
+        m_stored->log, m_stored->clicks, m_stored->lab.timings(), m_stored->lab.cueTags(), m_stored->seeds.cases(),
+    };
+}
+
+SeedBook* EngramPopup::seedBook() {
+    if (auto* tracker = trackerFor(m_ref)) return tracker->tracking() ? &tracker->seeds() : nullptr;
+    return m_stored ? &m_stored->seeds : nullptr;
 }
 
 void EngramPopup::rebuild() {
@@ -228,26 +255,29 @@ void EngramPopup::buildNote(const char* text) {
 
 void EngramPopup::buildOn(const LevelRecords& records, Tracker* tracker) {
     const LevelLog& log = records.log;
-    const Guidance guidance = tracker
-        ? tracker->guidance()
-        : computeGuidance(records, m_ref, loggedLevelLength(log));
-    const Analysis& analysis = guidance.analysis;
-    const Recommendation& next = guidance.recommendation;
     const float rowY = kHeight - 46.f;
 
-    // Switches the list between sections and clicks, beside the title.
-    const bool showClicks = m_showClicks && clicksOffered();
-    if (clicksOffered()) {
-        auto* sprite = ButtonSprite::create(
-            showClicks ? "Sections" : "Clicks", 56, true, "bigFont.fnt", "GJ_button_04.png", 22.f, 0.4f
-        );
-        auto* item = CCMenuItemExt::createSpriteExtra(sprite, [this, showClicks](CCMenuItemSpriteExtra*) {
-            m_showClicks = !showClicks;
+    // A page that is not offered here falls back to the sections.
+    Page page = m_page;
+    if ((page == Page::Clicks && !clicksOffered()) || (page == Page::Seeds && !seedsOffered())) {
+        page = Page::Sections;
+    }
+    // Buttons to the other pages, beside the title, from the right.
+    float switchX = kWidth - kMargin - 34.f;
+    const auto pageButton = [&](Page target, const char* caption, auto id) {
+        if (target == page) return;
+        auto* sprite = ButtonSprite::create(caption, 56, true, "bigFont.fnt", "GJ_button_04.png", 22.f, 0.4f);
+        auto* item = CCMenuItemExt::createSpriteExtra(sprite, [this, target](CCMenuItemSpriteExtra*) {
+            m_page = target;
             this->rebuildLater();
         });
-        item->setID("list-switch"_spr);
-        this->placeItem(item, {kWidth - kMargin - 34.f, kHeight - 20.f});
-    }
+        item->setID(id);
+        this->placeItem(item, {switchX, kHeight - 20.f});
+        switchX -= 68.f;
+    };
+    if (seedsOffered()) pageButton(Page::Seeds, "Seeds", "seeds-page-button"_spr);
+    if (clicksOffered()) pageButton(Page::Clicks, "Clicks", "clicks-page-button"_spr);
+    pageButton(Page::Sections, "Sections", "sections-page-button"_spr);
 
     // Schedule selector, to the right of the tracking switch.
     auto* caption = label("Schedule", "chatFont.fnt", 0.6f);
@@ -266,8 +296,21 @@ void EngramPopup::buildOn(const LevelRecords& records, Tracker* tracker) {
         this->placeItem(item, {step < 0 ? kWidth - 194.f : kWidth - kMargin - 10.f, rowY});
     }
     this->place(
-        label(schedulerLabel(guidance.mode), "bigFont.fnt", 0.35f, 150.f), {kWidth - 108.f, rowY}
+        label(schedulerLabel(schedulerFor(m_ref)), "bigFont.fnt", 0.35f, 150.f), {kWidth - 108.f, rowY}
     );
+
+    const std::optional<double> length = tracker && tracker->levelLength()
+        ? tracker->levelLength()
+        : loggedLevelLength(log);
+    if (page == Page::Seeds) {
+        // No analysis is needed here, and none is run.
+        if (SeedBook* seeds = this->seedBook()) this->buildSeeds(*seeds, tracker, anchorTolerancePct(length));
+        return;
+    }
+
+    const Guidance guidance = tracker ? tracker->guidance() : computeGuidance(records, m_ref, length);
+    const Analysis& analysis = guidance.analysis;
+    const Recommendation& next = guidance.recommendation;
 
     // What to practice next.
     this->place(darkPanel({kWidth - 2.f * kMargin, 42.f}, 80), {kWidth / 2.f, kHeight - 86.f});
@@ -290,7 +333,7 @@ void EngramPopup::buildOn(const LevelRecords& records, Tracker* tracker) {
     totalsLabel->setColor(lost > 0 ? ccColor3B{255, 130, 130} : ccColor3B{200, 200, 200});
     this->place(totalsLabel, {kWidth / 2.f, kHeight - 118.f});
 
-    if (showClicks) {
+    if (page == Page::Clicks) {
         this->buildClickList(guidance);
     } else {
         this->buildSectionList(guidance);
@@ -533,6 +576,218 @@ void EngramPopup::buildClickList(const Guidance& guidance) {
     }
     scroll->scrollToTop();
     this->place(scroll, listCenter);
+}
+
+void EngramPopup::buildSeeds(const SeedBook& seeds, Tracker* tracker, double tolerancePct) {
+    const auto* spawned = tracker ? tracker->spawned() : nullptr;
+    const ccColor3B gray = {200, 200, 200};
+
+    // The option the next attempt in practice mode starts under. A saved
+    // case is put in use from its row below.
+    const auto optionButton = [&](SeedOption option, float x, auto id) {
+        auto* sprite = ButtonSprite::create(
+            std::string(seedOptionLabel(option)).c_str(), 112, true, "bigFont.fnt",
+            seeds.option() == option ? "GJ_button_01.png" : "GJ_button_04.png", 26.f, 0.45f
+        );
+        auto* item = CCMenuItemExt::createSpriteExtra(sprite, [this, option](CCMenuItemSpriteExtra*) {
+            this->onSeedOption(option);
+        });
+        item->setID(id);
+        this->placeItem(item, {x, kHeight - 74.f});
+    };
+    optionButton(SeedOption::Game, kWidth / 2.f - 132.f, "game-seed-button"_spr);
+    optionButton(SeedOption::Fresh, kWidth / 2.f, "fresh-seed-button"_spr);
+    optionButton(SeedOption::Kept, kWidth / 2.f + 132.f, "keep-seed-button"_spr);
+
+    this->place(
+        label(seedOptionSummary(seeds), "chatFont.fnt", 0.6f, kWidth - 30.f), {kWidth / 2.f, kHeight - 97.f}
+    );
+    auto* attempt = label(
+        attemptSeedSummary(
+            seeds, spawned ? &spawned->seed : nullptr, spawned ? spawned->startPct : 0.0,
+            tracker && tracker->seedHeld(), tolerancePct
+        ),
+        "chatFont.fnt", 0.55f, kWidth - 30.f
+    );
+    attempt->setColor(gray);
+    this->place(attempt, {kWidth / 2.f, kHeight - 110.f});
+
+    // Wrapped at the panel's width, which is in the label's own units.
+    constexpr float kNoteScale = 0.5f;
+    auto* note = CCLabelBMFont::create(
+        seedNote(seeds).c_str(), "chatFont.fnt", (kWidth - 36.f) / kNoteScale, kCCTextAlignmentCenter
+    );
+    note->setScale(kNoteScale);
+    note->setColor(seeds.savable() && !seeds.movedAside() ? ccColor3B{160, 200, 255} : ccColor3B{255, 130, 130});
+    this->place(note, {kWidth / 2.f, kHeight - 130.f});
+
+    // Saving the seed of the attempt in progress under a name.
+    const float saveY = kHeight - 156.f;
+    auto* saveCaption = label("Save this attempt's seed as", "chatFont.fnt", 0.55f);
+    saveCaption->setAnchorPoint({1.f, 0.5f});
+    saveCaption->setColor(gray);
+    this->place(saveCaption, {kWidth / 2.f - 62.f, saveY});
+
+    auto* input = TextInput::create(170.f, "Name", "chatFont.fnt");
+    input->setFilter(std::string(kCaseNameCharacters));
+    input->setMaxCharCount(kMaxCaseName);
+    input->setString(m_caseName);
+    input->setCallback([this](const std::string& value) { m_caseName = value; });
+    input->setScale(0.7f);
+    input->setID("case-name-input"_spr);
+    this->place(input, {kWidth / 2.f + 4.f, saveY});
+
+    auto* saveItem = CCMenuItemExt::createSpriteExtra(
+        ButtonSprite::create("Save case", 70, true, "bigFont.fnt", "GJ_button_01.png", 22.f, 0.4f),
+        [this](CCMenuItemSpriteExtra*) { this->onSaveCase(); }
+    );
+    saveItem->setID("save-case-button"_spr);
+    this->placeItem(saveItem, {kWidth / 2.f + 116.f, saveY});
+
+    // The saved cases, a few at a time.
+    const std::vector<SavedCase>& cases = seeds.cases();
+    if (cases.empty()) {
+        auto* none = label("No case is saved for this level yet.", "chatFont.fnt", 0.55f);
+        none->setColor(gray);
+        this->place(none, {kWidth / 2.f, kCaseTop - 1.5f * kCaseRowHeight});
+        return;
+    }
+    if (m_firstCase >= cases.size()) m_firstCase = (cases.size() - 1) / kCaseRows * kCaseRows;
+    const std::size_t shown = std::min(kCaseRows, cases.size() - m_firstCase);
+    for (std::size_t row = 0; row < shown; ++row) {
+        const SavedCase& saved = cases[m_firstCase + row];
+        const bool inUse = seeds.selectedCase() == &saved;
+        const float y = kCaseTop - (static_cast<float>(row) + 0.5f) * kCaseRowHeight;
+
+        auto* stripe = CCLayerColor::create(
+            inUse ? ccColor4B{255, 255, 255, 45} : ccColor4B{0, 0, 0, row % 2 == 0 ? GLubyte{60} : GLubyte{30}},
+            kListWidth, kCaseRowHeight
+        );
+        this->place(stripe, {kListLeft, y - kCaseRowHeight / 2.f});
+
+        const auto cell = [&](const std::string& text, float x, float width) {
+            auto* node = label(text, "chatFont.fnt", 0.55f, width);
+            node->setAnchorPoint({0.f, 0.5f});
+            this->place(node, {kListLeft + x, y});
+        };
+        cell(saved.name, kColumnCaseName, kColumnCaseStart - kColumnCaseName - 6.f);
+        cell("from " + formatPct(saved.startPct), kColumnCaseStart, kColumnCaseSeed - kColumnCaseStart - 4.f);
+        cell("seed " + seedText(saved.seed), kColumnCaseSeed, kColumnCaseUse - kColumnCaseSeed - 26.f);
+
+        auto* useItem = CCMenuItemExt::createSpriteExtra(
+            ButtonSprite::create(
+                inUse ? "In use" : "Use", 44, true, "bigFont.fnt", inUse ? "GJ_button_01.png" : "GJ_button_04.png",
+                18.f, 0.4f
+            ),
+            [this, name = saved.name](CCMenuItemSpriteExtra*) { this->onUseCase(name); }
+        );
+        useItem->setID(fmt::format("{}-{}", "use-case-button"_spr, row));
+        this->placeItem(useItem, {kListLeft + kColumnCaseUse, y});
+
+        auto* deleteItem = CCMenuItemExt::createSpriteExtra(
+            ButtonSprite::create("Delete", 44, true, "bigFont.fnt", "GJ_button_06.png", 18.f, 0.4f),
+            [this, name = saved.name](CCMenuItemSpriteExtra*) { this->onDeleteCase(name); }
+        );
+        deleteItem->setID(fmt::format("{}-{}", "delete-case-button"_spr, row));
+        this->placeItem(deleteItem, {kListLeft + kColumnCaseDelete, y});
+    }
+
+    if (cases.size() <= kCaseRows) return;
+    const float pagerY = kCaseTop - static_cast<float>(kCaseRows) * kCaseRowHeight - 13.f;
+    this->place(
+        label(
+            fmt::format("Cases {} to {} of {}", m_firstCase + 1, m_firstCase + shown, cases.size()), "chatFont.fnt",
+            0.55f
+        ),
+        {kWidth / 2.f, pagerY}
+    );
+    for (const int step : {-1, 1}) {
+        const bool possible = step < 0 ? m_firstCase > 0 : m_firstCase + kCaseRows < cases.size();
+        if (!possible) continue;
+        auto* arrow = CCSprite::createWithSpriteFrameName("GJ_arrow_01_001.png");
+        arrow->setScale(0.4f);
+        arrow->setFlipX(step > 0);
+        auto* item = CCMenuItemExt::createSpriteExtra(arrow, [this, step](CCMenuItemSpriteExtra*) {
+            m_firstCase = step < 0 ? m_firstCase - kCaseRows : m_firstCase + kCaseRows;
+            this->rebuildLater();
+        });
+        item->setID(step < 0 ? "previous-cases"_spr : "next-cases"_spr);
+        this->placeItem(item, {kWidth / 2.f + static_cast<float>(step) * 70.f, pagerY});
+    }
+}
+
+void EngramPopup::seedsChanged(const SeedBook& seeds) {
+    if (!seeds.save()) {
+        log::error("Could not write the seeds file of level {}", m_ref.key);
+        Notification::create("The seed choice could not be saved", NotificationIcon::Warning)->show();
+    }
+    this->rebuildLater();
+}
+
+std::optional<CaseKey> EngramPopup::attemptCase() {
+    auto* tracker = trackerFor(m_ref);
+    const auto* spawned = tracker ? tracker->spawned() : nullptr;
+    if (!spawned || !spawned->seed.state) {
+        Notification::create("Start an attempt in practice mode first", NotificationIcon::Info)->show();
+        return std::nullopt;
+    }
+    return CaseKey{spawned->startPct, *spawned->seed.state};
+}
+
+void EngramPopup::onSeedOption(SeedOption option) {
+    SeedBook* seeds = this->seedBook();
+    if (!seeds) return;
+    switch (option) {
+        case SeedOption::Game: seeds->useGame(); break;
+        case SeedOption::Fresh: seeds->useFresh(); break;
+        case SeedOption::Kept:
+            if (const auto attempt = this->attemptCase()) {
+                seeds->keep(attempt->seed);
+                break;
+            }
+            return;
+        // Put in use by name, from the case's row.
+        case SeedOption::Case: return;
+    }
+    this->seedsChanged(*seeds);
+}
+
+void EngramPopup::onSaveCase() {
+    SeedBook* seeds = this->seedBook();
+    const auto attempt = seeds ? this->attemptCase() : std::nullopt;
+    if (!attempt) return;
+    if (const CaseError error = seeds->addCase(m_caseName, attempt->startPct, attempt->seed);
+        error != CaseError::None) {
+        Notification::create(describe(error), NotificationIcon::Info)->show();
+        return;
+    }
+    m_caseName.clear();
+    // The new case is the last one: show its page.
+    m_firstCase = seeds->cases().size();
+    this->seedsChanged(*seeds);
+}
+
+void EngramPopup::onUseCase(const std::string& name) {
+    SeedBook* seeds = this->seedBook();
+    if (!seeds) return;
+    // The button of the case in use takes it out of use.
+    const SavedCase* selected = seeds->selectedCase();
+    if (selected && selected->name == name) {
+        seeds->useGame();
+    } else if (!seeds->useCase(name)) {
+        return;
+    }
+    this->seedsChanged(*seeds);
+}
+
+void EngramPopup::onDeleteCase(const std::string& name) {
+    createQuickPopup(
+        "Delete case", fmt::format("Delete the saved case <cy>{}</c>?", name), "Cancel", "Delete",
+        [self = Ref(this), name](FLAlertLayer*, bool confirmed) {
+            SeedBook* seeds = confirmed ? self->seedBook() : nullptr;
+            if (seeds && seeds->removeCase(name)) self->seedsChanged(*seeds);
+        }
+    );
 }
 
 void EngramPopup::onToggleTracking(bool on) {

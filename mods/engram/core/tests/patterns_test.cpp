@@ -448,6 +448,51 @@ TEST_CASE("only the player's own counted runs with a whole click track make clic
     CHECK(analyzeScene(scene, counting).sections[0].passes == counted + 1);
 }
 
+TEST_CASE("click statistics leave out attempts on a fixed seed, and a case's statistics hold that case alone") {
+    // The level as the game deals it: one press near x 104.
+    ClickScene scene = onePress();
+    const int dealt = analyzeScene(scene).sections[0].passes;
+
+    // Case 77 from the level start has its press near x 504, and case 78
+    // near x 704. Both were practiced on a kept seed.
+    const auto practice = [&](std::uint64_t seed, double x, SeedSource source) {
+        for (const double shift : {0.0, 2.0, 4.0, 6.0, 8.0}) {
+            scene.pass({press(x + shift)});
+            scene.log.attempts.back().seed = {source, seed, {}};
+        }
+    };
+    practice(77, 500, SeedSource::Kept);
+    practice(78, 700, SeedSource::Kept);
+    // The game dealt case 77 once by itself, which counts both ways.
+    scene.pass({press(503)});
+    scene.log.attempts.back().seed = {SeedSource::Game, 77, {}};
+    // The same seed from another starting point is another case.
+    scene.add(50, 100, Outcome::Completed, {press(900)}).seed = {SeedSource::Kept, 77, {}};
+    // The lab's replay of the case is not the player's run.
+    scene.pass({press(504)});
+    scene.log.attempts.back().seed = {SeedSource::Lab, 77, {}};
+    scene.log.attempts.back().playback = true;
+
+    const Config config = smallConfig();
+    const Analysis analysis = analyze(scene.log, config);
+
+    const ClickAnalysis all = analyzeClicks(scene.log, scene.clicks, analysis, config);
+    CHECK(all.sections[0].passes == dealt + 1);
+
+    const CaseKey first{0, 77};
+    const ClickAnalysis one = analyzeClicks(scene.log, scene.clicks, analysis, config, &first);
+    CHECK(one.sections[0].passes == 6);
+    REQUIRE(one.sections[0].patterns.size() == 1);
+    REQUIRE(one.sections[0].patterns[0].clicks.size() == 1);
+    CHECK(one.sections[0].patterns[0].clicks[0].lowX == doctest::Approx(500));
+    CHECK(one.sections[0].patterns[0].clicks[0].highX == doctest::Approx(508));
+
+    const CaseKey second{0, 78};
+    const ClickAnalysis other = analyzeClicks(scene.log, scene.clicks, analysis, config, &second);
+    CHECK(other.sections[0].passes == 5);
+    CHECK(other.sections[0].patterns[0].clicks[0].lowX == doctest::Approx(700));
+}
+
 TEST_CASE("a section where x runs backward in half of its passes or more has no click statistics") {
     ClickScene half;
     half.pass({press(100), release(200)}, 4);
