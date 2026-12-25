@@ -23,7 +23,7 @@ The installer shows nothing outside the main menu.
 Each time the game starts, the installer asks GitHub which versions are out. When there is a newer version of a mod you have, it asks on the main menu whether to install it.
 
 - **Install** downloads and installs what the question lists, and opens the list so that you can follow it.
-- **Not now** stops the question for those versions. The next version asks again, and the version you declined stays in the list with its button.
+- **Not now** stops the question for those versions. A newer version of a mod asks again, unless it needs a version of another mod that you declined with it: then the question waits for a newer version of that other mod. The list always has the update, with its button.
 - The installer asks at most once each time you start the game, and never while you are in a level or on another page: the question waits for the main menu.
 
 It does not offer a mod you have not installed, with one exception: Engram itself, which the installer is there to install. It does not offer a mod you [uninstalled](manage.md) either.

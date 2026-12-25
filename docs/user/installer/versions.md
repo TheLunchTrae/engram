@@ -15,7 +15,7 @@ When a mod that would have to follow has no earlier version that works, the inst
 
 ## The version you left
 
-The installer does not ask you to update to the version you left. That version stays in the list, and the version after it asks as usual.
+The installer does not ask you to update to the version you left, or to a new version of another mod that needs it. It stays in the list, and the version after it asks as usual.
 
 ## What an earlier version does with your data
 
