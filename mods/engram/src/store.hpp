@@ -2,8 +2,10 @@
 
 #include "level.hpp"
 
+#include <engram/cues.hpp>
 #include <engram/prefs.hpp>
 #include <engram/scheduler.hpp>
+#include <engram/seeds.hpp>
 
 #include <filesystem>
 
@@ -18,12 +20,13 @@ namespace engram::gd {
 //   exports/<level key>/*.json
 std::filesystem::path logPath(const LevelRef& level);
 std::filesystem::path clickLogPath(const LevelRef& level);
-std::filesystem::path labNotesPath(const LevelRef& level);
-std::filesystem::path seedsPath(const LevelRef& level);
 std::filesystem::path exportDirectory(const LevelRef& level);
 
-// The opt-in store, read from disk on first use.
+// The opt-in store, read from disk on first use. This and the two below say
+// in Geode's log when their file could not be read or understood.
 PrefsStore& prefs();
+LabNotes loadLabNotes(const LevelRef& level);
+SeedBook loadSeeds(const LevelRef& level);
 
 bool isTracked(const LevelRef& level);
 // Record a choice and write it out. False when the file could not be written;

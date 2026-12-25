@@ -118,6 +118,7 @@ public:
     bool save() const;
 
 private:
+    bool read(const std::string& content);
     const SavedCase* find(std::string_view name) const;
 
     std::filesystem::path m_path;

@@ -39,6 +39,12 @@ public:
     // so that it cannot replace choices it did not take in.
     static PrefsStore load(const std::filesystem::path& path);
 
+    // Whether load() moved the file aside.
+    bool movedAside() const { return m_movedAside; }
+    // False for a store whose file could not be read or moved aside: its
+    // choices last until the game closes.
+    bool savable() const { return !m_path.empty(); }
+
     LevelPrefs get(std::string_view levelKey) const;
     bool tracked(std::string_view levelKey) const { return get(levelKey).tracked; }
     void setTracked(std::string_view levelKey, bool tracked, std::string_view levelName = {});
@@ -51,6 +57,7 @@ public:
 private:
     std::filesystem::path m_path;
     std::map<std::string, LevelPrefs, std::less<>> m_levels;
+    bool m_movedAside = false;
 };
 
 } // namespace engram

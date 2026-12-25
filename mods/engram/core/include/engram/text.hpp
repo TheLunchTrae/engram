@@ -3,6 +3,7 @@
 #include "engram/analysis.hpp"
 #include "engram/config.hpp"
 #include "engram/patterns.hpp"
+#include "engram/prefs.hpp"
 #include "engram/scheduler.hpp"
 #include "engram/seeds.hpp"
 
@@ -61,6 +62,11 @@ std::string deathBreakdown(const DeathTally& deaths);
 std::string totalsLine(
     const Analysis& analysis, const LevelLog& log, const Config& config, int levelVersion, int lost
 );
+
+// What the panel says while tracking is off for the level. When the file of
+// the player's choices was not taken in, no level is tracked, and that is
+// said first.
+std::string trackingOffNote(const PrefsStore& prefs);
 
 // A seed option as the panel's button names it: "Game's own", "New every
 // attempt", "Keep seed", "Saved case".

@@ -143,6 +143,20 @@ std::string totalsLine(
     return text;
 }
 
+std::string trackingOffNote(const PrefsStore& prefs) {
+    if (!prefs.savable()) {
+        return "Engram could not read levels.json, its file of tracked levels, so tracking is off for every "
+               "level. What you turn on now lasts until the game closes. Restart the game to read the file "
+               "again.";
+    }
+    if (prefs.movedAside()) {
+        return "Engram could not understand levels.json, its file of tracked levels, and kept it as "
+               "levels.json.corrupt. Tracking is off for every level until you turn it on again. What was "
+               "recorded is still there.";
+    }
+    return "Tracking is off for this level.\nEngram logs nothing and shows nothing while you play it.";
+}
+
 std::string_view seedOptionLabel(SeedOption option) {
     switch (option) {
         case SeedOption::Game: return "Game's own";

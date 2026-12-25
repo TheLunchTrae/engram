@@ -254,42 +254,50 @@ Json toJson(const CueTag& tag) {
     return json;
 }
 
-LabNotes LabNotes::load(const std::filesystem::path& path) {
-    LabNotes store;
-    store.m_path = path;
-
-    const auto content = readFile(path);
-    if (!content) return store;
-    const Json root = Json::parse(*content, nullptr, false);
-    if (!root.is_object()) return store;
+bool LabNotes::read(const std::string& content) {
+    const Json root = Json::parse(content, nullptr, false);
+    if (!root.is_object()) return false;
     const auto version = root.find("v");
     const auto timings = root.find("timings");
-    if (version == root.end() || !version->is_number_integer() || version->get<std::int64_t>() != kLabNotesVersion
-        || timings == root.end() || !timings->is_array()) {
-        return store;
-    }
-    for (const Json& entry : *timings) {
-        LabTiming timing;
-        if (readTiming(entry, timing)) store.m_timings.push_back(timing);
-    }
     // Timings of one case have a list of their own, so that an Engram that
     // does not know of cases takes none of them for the whole level's.
     const auto ofCases = root.find("case_timings");
-    if (ofCases != root.end() && ofCases->is_array()) {
-        for (const Json& entry : *ofCases) {
-            LabTiming timing;
-            if (readCaseTiming(entry, timing)) store.m_timings.push_back(timing);
-        }
-    }
     // Written only when the player has tagged a click.
     const auto tags = root.find("cue_tags");
-    if (tags != root.end() && tags->is_array()) {
-        for (const Json& entry : *tags) {
-            CueTag tag;
-            if (readCueTag(entry, tag)) store.m_cueTags.push_back(tag);
+    const auto isList = [&](Json::const_iterator list) { return list == root.end() || list->is_array(); };
+    if (version == root.end() || !version->is_number_integer() || version->get<std::int64_t>() != kLabNotesVersion
+        || timings == root.end() || !timings->is_array() || !isList(ofCases) || !isList(tags)) {
+        return false;
+    }
+    for (const Json& entry : *timings) {
+        LabTiming timing;
+        if (readTiming(entry, timing)) m_timings.push_back(timing);
+    }
+    if (ofCases != root.end()) {
+        for (const Json& entry : *ofCases) {
+            LabTiming timing;
+            if (readCaseTiming(entry, timing)) m_timings.push_back(timing);
         }
     }
-    return store;
+    if (tags != root.end()) {
+        for (const Json& entry : *tags) {
+            // The lab finds a timing again, and only the player a tag: a tag
+            // left out here would be gone from the file at the next save.
+            CueTag tag;
+            if (!readCueTag(entry, tag)) return false;
+            m_cueTags.push_back(tag);
+        }
+    }
+    return true;
+}
+
+LabNotes LabNotes::load(const std::filesystem::path& path) {
+    LabNotes notes;
+    const Intake intake = takeIn(path, [&](const std::string& content) { return notes.read(content); });
+    if (intake != Intake::Whole) notes = {};
+    notes.m_movedAside = intake == Intake::MovedAside;
+    if (intake != Intake::LeftInPlace) notes.m_path = path;
+    return notes;
 }
 
 bool LabNotes::add(const LabTiming& timing, double tolerancePct) {

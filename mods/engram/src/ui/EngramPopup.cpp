@@ -197,11 +197,8 @@ std::optional<LevelRecords> EngramPopup::currentRecords() {
         } else {
             log::error("Could not read the click log of level {}", m_ref.key);
         }
-        stored.lab = LabNotes::load(labNotesPath(m_ref));
-        stored.seeds = SeedBook::load(seedsPath(m_ref));
-        if (stored.seeds.movedAside()) {
-            log::warn("The seeds file of level {} could not be understood and was kept as seeds.json.corrupt", m_ref.key);
-        }
+        stored.lab = loadLabNotes(m_ref);
+        stored.seeds = loadSeeds(m_ref);
         m_stored = std::move(stored);
     }
     return LevelRecords{
@@ -233,9 +230,7 @@ void EngramPopup::rebuild() {
     this->place(toggleLabel, {kMargin + 34.f, rowY});
 
     if (!tracked) {
-        this->buildNote(
-            "Tracking is off for this level.\nEngram logs nothing and shows nothing while you play it."
-        );
+        this->buildNote(trackingOffNote(prefs()));
     } else if (const auto records = this->currentRecords()) {
         this->buildOn(*records, trackerFor(m_ref));
     } else {
@@ -249,8 +244,8 @@ void EngramPopup::rebuild() {
     refreshPracticeLabel();
 }
 
-void EngramPopup::buildNote(const char* text) {
-    auto* note = CCLabelBMFont::create(text, "chatFont.fnt", kWidth - 60.f, kCCTextAlignmentCenter);
+void EngramPopup::buildNote(const std::string& text) {
+    auto* note = CCLabelBMFont::create(text.c_str(), "chatFont.fnt", kWidth - 60.f, kCCTextAlignmentCenter);
     note->setScale(0.7f);
     note->setColor({200, 200, 200});
     this->place(note, {kWidth / 2.f, kHeight / 2.f - 10.f});

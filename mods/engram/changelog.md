@@ -12,6 +12,7 @@
 - A lab timing found on one case of a random level is kept for that case, and the cue helper leaves it out.
 - The export carries click statistics, cues, lab timings and every click with its song time.
 - Seed options: in practice mode on a tracked level, every attempt can start from a new random seed, from a kept seed, or from a case saved under a name for its starting point. The panel has a Seeds page for them. Attempts on a kept seed or a saved case count toward anchors and toward no statistic.
+- Says in the panel when the file of tracked levels could not be read or understood, and never saves over a level's lab timings and cue tags that it could not take in.
 - The log notes which version of a level an attempt was made on, and the panel's totals name the attempts from another version.
 - Requires the Engram Installer, which installs Engram and keeps its version in step with Engram Lab's.
 

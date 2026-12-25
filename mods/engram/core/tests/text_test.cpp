@@ -138,6 +138,19 @@ TEST_CASE("the totals name the attempts recorded on another version of the level
     CHECK(totalsLine(analysis, log, {}, 0, 0) == "1 anchor    4 attempts    1 lab replay");
 }
 
+TEST_CASE("the panel says when the file of tracked levels was not taken in") {
+    const auto directory = test::scratchDirectory() / "text-prefs";
+    CHECK(trackingOffNote(PrefsStore::load(directory / "missing.json"))
+          == "Tracking is off for this level.\nEngram logs nothing and shows nothing while you play it.");
+
+    std::filesystem::create_directories(directory / "unreadable.json");
+    CHECK(trackingOffNote(PrefsStore::load(directory / "unreadable.json")).starts_with("Engram could not read"));
+
+    std::ofstream(directory / "damaged.json") << "x";
+    const PrefsStore damaged = PrefsStore::load(directory / "damaged.json");
+    CHECK(trackingOffNote(damaged).starts_with("Engram could not understand"));
+}
+
 TEST_CASE("the practice label names a seed the player fixed") {
     test::LogBuilder builder;
     builder.completed(0, 4);

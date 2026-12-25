@@ -10,12 +10,13 @@
 #include <string>
 
 #if defined(__linux__)
-#include <csignal>
-#include <sys/resource.h>
 #include <unistd.h>
 #endif
 
 using namespace engram;
+#if defined(__linux__)
+using test::FileSizeLimit;
+#endif
 
 namespace {
 
@@ -552,33 +553,6 @@ TEST_CASE("a record the reader would refuse is not written") {
 }
 
 #if defined(__linux__)
-
-namespace {
-
-// While it lives, no file may grow past `bytes`: a write that would is cut
-// short there, the way a full disk cuts it.
-class FileSizeLimit {
-public:
-    explicit FileSizeLimit(std::uintmax_t bytes) {
-        m_handler = std::signal(SIGXFSZ, SIG_IGN);
-        REQUIRE(getrlimit(RLIMIT_FSIZE, &m_saved) == 0);
-        rlimit tight = m_saved;
-        tight.rlim_cur = bytes;
-        REQUIRE(setrlimit(RLIMIT_FSIZE, &tight) == 0);
-    }
-    ~FileSizeLimit() {
-        setrlimit(RLIMIT_FSIZE, &m_saved);
-        std::signal(SIGXFSZ, m_handler);
-    }
-    FileSizeLimit(const FileSizeLimit&) = delete;
-    FileSizeLimit& operator=(const FileSizeLimit&) = delete;
-
-private:
-    rlimit m_saved{};
-    void (*m_handler)(int) = SIG_DFL;
-};
-
-} // namespace
 
 TEST_CASE("the log keeps recording after a write that failed") {
     // The failed write gets nothing into the file, or its first 20 bytes.

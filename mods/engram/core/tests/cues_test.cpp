@@ -1,4 +1,5 @@
 #include "engram/cues.hpp"
+#include "engram/file.hpp"
 
 #include "engram/analysis.hpp"
 #include "engram/patterns.hpp"
@@ -511,17 +512,47 @@ TEST_CASE("a lab timing that is not a usable window is not kept") {
     CHECK(store.timings().empty());
 }
 
-TEST_CASE("a lab timings file that is not understood is an empty store that the next save replaces") {
-    const auto path = scratchFile("broken");
-    std::filesystem::create_directories(path.parent_path());
-    std::ofstream(path) << R"({"v":1,"timings":[{"push":true,"button":9}, 5]} trailing)";
+TEST_CASE("a lab file of another form is kept aside, and the next save starts a new one") {
+    const std::string files[] = {
+        R"({"v":1,"timings":[{"push":true,"button":9}, 5]} trailing)",
+        R"({"v":2,"timings":[],"cue_tags":[{"cue":"audio"}]})",                  // a later version's
+        R"({"v":1,"cue_tags":[]})",
+        R"({"v":1,"timings":[],"cue_tags":{}})",
+    };
+    for (const std::string& content : files) {
+        CAPTURE(content);
+        const auto path = scratchFile("foreign");
+        std::filesystem::create_directories(path.parent_path());
+        std::ofstream(path) << content;
+
+        LabNotes store = LabNotes::load(path);
+        CHECK(store.movedAside());
+        CHECK(store.timings().empty());
+        REQUIRE(store.add(timing(true, 105, 101, 1), kTolerance));
+        REQUIRE(store.save());
+
+        CHECK(LabNotes::load(path).timings().size() == 1);
+        CHECK(readFile(path.string() + ".corrupt") == content);
+    }
+}
+
+TEST_CASE("a lab file that cannot be read is never saved over") {
+    // A directory, which is no file to read, that is out of the way by the
+    // time of the save, as another program's lock on the file would be.
+    const auto path = scratchFile("unreadable");
+    std::filesystem::create_directories(path);
 
     LabNotes store = LabNotes::load(path);
-    CHECK(store.timings().empty());
-    REQUIRE(store.add(timing(true, 105, 101, 1), kTolerance));
-    REQUIRE(store.save());
+    std::filesystem::remove(path);
+    std::ofstream(path) << "the player's tags";
+    CHECK_FALSE(store.savable());
+    CHECK_FALSE(store.movedAside());
+    // What is added holds until the level is left.
+    CHECK(store.add(timing(true, 105, 101, 1), kTolerance));
+    CHECK(store.timings().size() == 1);
+    CHECK_FALSE(store.save());
 
-    CHECK(LabNotes::load(path).timings().size() == 1);
+    CHECK(readFile(path) == "the player's tags");
 }
 
 TEST_CASE("a lab timings file keeps the entries it understands") {

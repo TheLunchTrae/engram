@@ -48,6 +48,8 @@ bool replaceFile(const std::filesystem::path& path, std::string_view content) {
     return !error;
 }
 
+namespace {
+
 bool setAside(const std::filesystem::path& path) {
     for (int attempt = 1; attempt <= 100; ++attempt) {
         auto aside = path;
@@ -58,6 +60,19 @@ bool setAside(const std::filesystem::path& path) {
         return !error;
     }
     return false;
+}
+
+} // namespace
+
+Intake takeIn(const std::filesystem::path& path, const std::function<bool(const std::string&)>& understand) {
+    std::error_code error;
+    const auto status = std::filesystem::status(path, error);
+    if (status.type() == std::filesystem::file_type::not_found) return Intake::Whole;
+
+    const auto content = readFile(path);
+    if (!content) return Intake::LeftInPlace;
+    if (understand(*content)) return Intake::Whole;
+    return setAside(path) ? Intake::MovedAside : Intake::LeftInPlace;
 }
 
 } // namespace engram

@@ -1,3 +1,4 @@
+#include "engram/file.hpp"
 #include "engram/prefs.hpp"
 
 #include "support.hpp"
@@ -7,7 +8,6 @@
 #include <clocale>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
 #include <string>
 
 #if defined(__linux__)
@@ -91,6 +91,8 @@ TEST_CASE("a file that cannot be read tracks nothing and is kept aside") {
 
     PrefsStore store = PrefsStore::load(path);
     CHECK_FALSE(store.tracked("123"));
+    CHECK(store.movedAside());
+    CHECK(store.savable());
     CHECK(std::filesystem::exists(path.string() + ".corrupt"));
 
     store.setTracked("9", true);
@@ -101,20 +103,38 @@ TEST_CASE("a file that cannot be read tracks nothing and is kept aside") {
 TEST_CASE("a file this version did not write is kept aside, not overwritten") {
     const auto path = scratchFile("foreign");
     std::filesystem::create_directories(path.parent_path());
-    const std::string foreign = R"({"v": 2, "levels": {"123": {"tracked": true}}})";
-    {
-        std::ofstream out(path, std::ios::binary);
-        out << foreign;
+    for (const std::string foreign : {
+             R"({"v": 2, "levels": {"123": {"tracked": true}}})",
+             R"({"v": 1, "levels": ["123"]})",
+         }) {
+        CAPTURE(foreign);
+        std::filesystem::remove(path.string() + ".corrupt");
+        std::ofstream(path, std::ios::binary) << foreign;
+
+        PrefsStore store = PrefsStore::load(path);
+        CHECK_FALSE(store.tracked("123"));
+        store.setTracked("9", true);
+        REQUIRE(store.save());
+
+        CHECK(readFile(path.string() + ".corrupt") == foreign);
     }
+}
+
+TEST_CASE("a file that is not understood and cannot be moved aside is never replaced") {
+    const auto path = scratchFile("no-name-left");
+    std::filesystem::create_directories(path.parent_path());
+    const std::string foreign = R"({"v": 2, "levels": {}})";
+    std::ofstream(path, std::ios::binary) << foreign;
+    std::ofstream(path.string() + ".corrupt") << 1;
+    for (int i = 2; i <= 100; ++i) std::ofstream(path.string() + ".corrupt." + std::to_string(i)) << i;
 
     PrefsStore store = PrefsStore::load(path);
-    CHECK_FALSE(store.tracked("123"));
     store.setTracked("9", true);
-    REQUIRE(store.save());
 
-    std::ifstream aside(path.string() + ".corrupt", std::ios::binary);
-    const std::string kept((std::istreambuf_iterator<char>(aside)), std::istreambuf_iterator<char>());
-    CHECK(kept == foreign);
+    CHECK_FALSE(store.savable());
+    CHECK_FALSE(store.movedAside());
+    CHECK_FALSE(store.save());
+    CHECK(readFile(path) == foreign);
 }
 
 TEST_CASE("entries of the wrong shape are ignored") {
@@ -150,6 +170,8 @@ TEST_CASE("something that is not a file in the store's place is left there and n
     PrefsStore store = PrefsStore::load(path);
     store.setTracked("123", true);
 
+    CHECK_FALSE(store.savable());
+    CHECK_FALSE(store.movedAside());
     CHECK_FALSE(store.save());
     CHECK(std::filesystem::is_directory(path));
     auto aside = path;
@@ -197,10 +219,6 @@ TEST_CASE("a second file kept aside does not replace the first") {
         PrefsStore::load(path);
     }
 
-    const auto read = [](const std::filesystem::path& file) {
-        std::ifstream in(file, std::ios::binary);
-        return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-    };
-    CHECK(read(first) == "first");
-    CHECK(read(second) == "second");
+    CHECK(readFile(first) == "first");
+    CHECK(readFile(second) == "second");
 }

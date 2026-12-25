@@ -59,7 +59,7 @@ private:
     // own callback is still running.
     void rebuildLater();
     // One centered message in place of the panel's body.
-    void buildNote(const char* text);
+    void buildNote(const std::string& text);
     // The body for a tracked level. `tracker` is the level's tracker while
     // the level is being played.
     void buildOn(const LevelRecords& records, Tracker* tracker);
