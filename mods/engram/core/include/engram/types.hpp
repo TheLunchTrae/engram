@@ -73,7 +73,7 @@ struct Attempt {
     std::string id;
     std::string session;
     std::int64_t timeMs = 0;    // attempt start, milliseconds since the Unix epoch (UTC)
-    int tzOffsetMin = 0;        // local offset from UTC at that time, for calendar days
+    int tzOffsetMin = 0;        // local offset from UTC at that time, for practice days
     std::int64_t durationMs = 0;
     Mode mode = Mode::Normal;
     Outcome outcome = Outcome::Died;
@@ -153,7 +153,11 @@ struct LevelLog {
     bool hasLiveAttempts() const;
 };
 
-// Calendar day number in the attempt's own local time.
-std::int64_t localDay(std::int64_t timeMs, int tzOffsetMin);
+// The hour of local time at which a practice day starts. A visit that runs
+// past midnight stays on the day it began.
+inline constexpr int kPracticeDayStartHour = 5;
+
+// Number of the practice day a time falls on, in the attempt's own local time.
+std::int64_t practiceDay(std::int64_t timeMs, int tzOffsetMin);
 
 } // namespace engram

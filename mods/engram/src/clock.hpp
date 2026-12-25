@@ -14,7 +14,7 @@ inline std::int64_t nowMs() {
 }
 
 // The local offset from UTC at `timeMs`, in minutes. Attempts carry it so a
-// calendar day means the player's day wherever the log is read later.
+// practice day means the player's day wherever the log is read later.
 inline int tzOffsetMinutes(std::int64_t timeMs) {
     const std::time_t utc = static_cast<std::time_t>(timeMs / 1000);
     std::tm local{};

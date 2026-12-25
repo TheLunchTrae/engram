@@ -84,6 +84,7 @@ struct Entry {
     std::int64_t day = 0;
     bool passed = false;
     EntryKind kind = EntryKind::Started;
+    bool imported = false;
 };
 
 // Whether a traversal produced a result for sections first..last, and which.
@@ -98,69 +99,115 @@ bool spanEntry(const Traversal& t, int first, int last, bool& passed, EntryKind&
     return true;
 }
 
+// The most recent entries, as many as a rule's window holds.
+class RecentWindow {
+public:
+    explicit RecentWindow(int size) : m_size(std::max(0, size)) {}
+
+    void add(bool passed) {
+        m_results.push_back(passed);
+        if (passed) ++m_passes;
+        if (m_results.size() > m_size) {
+            if (m_results.front()) --m_passes;
+            m_results.pop_front();
+        }
+    }
+    Tally tally() const { return {m_passes, static_cast<int>(m_results.size())}; }
+
+private:
+    std::size_t m_size;
+    std::deque<bool> m_results;
+    int m_passes = 0;
+};
+
 enum class ColdDay { Met, Missed, Undecided };
 
-ColdDay judgeColdDay(int passes, int total, const Config& config) {
-    if (passes >= config.coldPassesPerDay) return ColdDay::Met;
-    const int remaining = std::max(0, config.coldAttemptsPerDay - total);
-    return passes + remaining < config.coldPassesPerDay ? ColdDay::Missed : ColdDay::Undecided;
+ColdDay judgeColdDay(const Tally& cold, const Config& config) {
+    if (cold.passes >= config.coldPassesPerDay) return ColdDay::Met;
+    const int remaining = std::max(0, config.coldAttemptsPerDay - cold.total);
+    return cold.passes + remaining < config.coldPassesPerDay ? ColdDay::Missed : ColdDay::Undecided;
+}
+
+// Cold attempts by practice day. Keyed by day, not by order: with a change of
+// time zone an entry can fall on an earlier day than the entry before it.
+using ColdDays = std::map<std::int64_t, Tally>;
+
+// How many of the most recent decided days in a row met the cold bar, counted
+// up to `limit`. A day with too few cold attempts to decide either way is
+// skipped; a missed day ends the streak.
+int coldStreak(const ColdDays& days, const Config& config, int limit) {
+    int met = 0;
+    for (auto day = days.rbegin(); day != days.rend() && met < limit; ++day) {
+        const ColdDay verdict = judgeColdDay(day->second, config);
+        if (verdict == ColdDay::Undecided) continue;
+        if (verdict == ColdDay::Missed) break;
+        ++met;
+    }
+    return met;
 }
 
 void summarize(const std::vector<Entry>& entries, const Config& config, SpanStats& stats) {
-    std::deque<bool> window;
-    int windowPasses = 0;
+    RecentWindow acquiring(config.acquireWindow);
+    RecentWindow warm(config.warmWindow);
+    ColdDays days;
+    int ownEntries = 0;
+    bool holdsCold = config.coldDays <= 0;
+    bool maintained = false;
 
-    // Keyed by day, not by order: with a change of time zone an entry can
-    // fall on an earlier calendar day than the entry before it.
-    std::map<std::int64_t, Tally> coldByDay;
-
-    for (std::size_t i = 0; i < entries.size(); ++i) {
-        const Entry& entry = entries[i];
+    for (const Entry& entry : entries) {
         stats.all.add(entry.passed);
         (entry.kind == EntryKind::Started ? stats.started : stats.ranIn).add(entry.passed);
         stats.lastPracticedMs = entry.timeMs;
+        warm.add(entry.passed);
 
-        window.push_back(entry.passed);
-        if (entry.passed) ++windowPasses;
-        if (static_cast<int>(window.size()) > config.acquireWindow) {
-            if (window.front()) --windowPasses;
-            window.pop_front();
-        }
-        if (!stats.attemptsToCriterion && windowPasses >= config.acquirePasses) {
-            stats.attemptsToCriterion = static_cast<int>(i) + 1;
+        Tally& coldToday = days[entry.day];
+        // An imported run is one of the runs its source timed, and the runs
+        // of that day it only counted are not among the entries. Its place in
+        // the day and in a row of attempts is therefore not known, so it is
+        // no cold attempt and no step toward acquiring.
+        if (!entry.imported) {
+            ++ownEntries;
+            acquiring.add(entry.passed);
+            if (!stats.attemptsToCriterion && acquiring.tally().passes >= config.acquirePasses) {
+                stats.attemptsToCriterion = ownEntries;
+            }
+            if (coldToday.total < config.coldAttemptsPerDay) {
+                coldToday.add(entry.passed);
+                stats.cold.add(entry.passed);
+                holdsCold = coldStreak(days, config, config.coldDays) >= config.coldDays;
+            }
         }
 
-        Tally& coldToday = coldByDay[entry.day];
-        if (coldToday.total < config.coldAttemptsPerDay) {
-            coldToday.add(entry.passed);
-            stats.cold.add(entry.passed);
+        // Maintenance is entered at the warm bar and kept until the warm
+        // tally falls more than kKeepSlack under it, so that a section at
+        // the bar does not change state with every attempt. The state is
+        // replayed from the entries each time and stored nowhere.
+        if (!stats.acquired()) continue;
+        const int warmPasses = warm.tally().passes;
+        if (holdsCold && warmPasses >= config.warmPasses) {
+            maintained = true;
+        } else if (!holdsCold || warmPasses < config.warmPasses - kKeepSlack) {
+            maintained = false;
         }
     }
-    stats.daysPracticed = static_cast<int>(coldByDay.size());
+    stats.daysPracticed = static_cast<int>(days.size());
+    stats.rolling = warm.tally();
+    stats.coldDaysMet = coldStreak(days, config, static_cast<int>(days.size()));
 
-    const std::size_t warmStart =
-        entries.size() > static_cast<std::size_t>(std::max(0, config.warmWindow))
-            ? entries.size() - static_cast<std::size_t>(config.warmWindow)
-            : 0;
-    for (std::size_t i = warmStart; i < entries.size(); ++i) stats.rolling.add(entries[i].passed);
-
-    // Count back from the most recent day. A day with too few cold attempts
-    // to decide either way is skipped; a missed day ends the streak.
-    for (auto day = coldByDay.rbegin(); day != coldByDay.rend(); ++day) {
-        const ColdDay verdict = judgeColdDay(day->second.passes, day->second.total, config);
+    for (auto day = days.rbegin(); day != days.rend() && stats.recentColdDays.total < config.coldDays; ++day) {
+        const ColdDay verdict = judgeColdDay(day->second, config);
         if (verdict == ColdDay::Undecided) continue;
-        if (verdict == ColdDay::Missed) break;
-        ++stats.coldDaysMet;
+        stats.recentColdDays.add(verdict == ColdDay::Met);
+        stats.recentCold.add(true, day->second.passes);
+        stats.recentCold.add(false, day->second.total - day->second.passes);
     }
 
     if (stats.all.total == 0) {
         stats.mastery = Mastery::New;
     } else if (!stats.acquired()) {
         stats.mastery = Mastery::Acquiring;
-    } else if (stats.coldDaysMet >= config.coldDays && stats.rolling.passes >= config.warmPasses) {
-        stats.mastery = Mastery::Maintenance;
     } else {
-        stats.mastery = Mastery::Review;
+        stats.mastery = maintained ? Mastery::Maintenance : Mastery::Review;
     }
 }
 
@@ -172,9 +219,12 @@ SpanStats spanStats(const Analysis& analysis, int first, int last, const Config&
     stats.toPct = analysis.boundaryPct(last + 1);
 
     std::vector<Entry> entries;
-    for (const auto& run : analysis.runs) {
-        Entry entry{run.timeMs, run.day, false, EntryKind::Started};
-        if (spanEntry(run.traversal, first, last, entry.passed, entry.kind)) entries.push_back(entry);
+    for (std::size_t i = 0; i < analysis.runs.size(); ++i) {
+        const Run& run = analysis.runs[i];
+        Entry entry{run.timeMs, run.day, false, EntryKind::Started, run.imported};
+        if (!spanEntry(run.traversal, first, last, entry.passed, entry.kind)) continue;
+        entries.push_back(entry);
+        stats.attemptsSincePracticed = static_cast<int>(analysis.runs.size() - 1 - i);
     }
     summarize(entries, config, stats);
 
@@ -207,11 +257,12 @@ Analysis build(const LevelLog& log, const Config& config, const std::string_view
     for (const Attempt* attempt : counted) {
         analysis.runs.push_back({
             attempt->timeMs,
-            localDay(attempt->timeMs, attempt->tzOffsetMin),
+            practiceDay(attempt->timeMs, attempt->tzOffsetMin),
             classify(
                 attempt->startPct, attempt->endPct, attempt->pctResolution, attempt->outcome,
                 analysis.anchors, config.anchorTolerancePct
             ),
+            attempt->imported(),
         });
     }
 
@@ -258,6 +309,24 @@ Tally recentTally(const Analysis& analysis, int first, int last, int window) {
         if (spanEntry(run->traversal, first, last, passed, kind)) tally.add(passed);
     }
     return tally;
+}
+
+RunStability runStability(const Analysis& analysis, int first, int last, const Config& config) {
+    RecentWindow window(config.stableWindow);
+    bool stable = false;
+    for (const auto& run : analysis.runs) {
+        bool passed = false;
+        EntryKind kind = EntryKind::Started;
+        if (!spanEntry(run.traversal, first, last, passed, kind)) continue;
+        window.add(passed);
+        const int passes = window.tally().passes;
+        if (passes >= config.stablePasses) {
+            stable = true;
+        } else if (passes < config.stablePasses - kKeepSlack) {
+            stable = false;
+        }
+    }
+    return {stable, window.tally()};
 }
 
 std::vector<std::vector<int>> rangePassCounts(const Analysis& analysis) {

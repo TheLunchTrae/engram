@@ -21,10 +21,10 @@ Config config(double tolerance = 0.3, int minAttempts = 3) {
     return result;
 }
 
-// One run from the level start on each of `days` later days: play that uses
-// none of the anchors under test.
+// A few runs from the level start on each of `days` later days: play that
+// uses none of the anchors under test.
 void playOn(LogBuilder& builder, int firstDay, int days) {
-    for (int day = firstDay; day < firstDay + days; ++day) builder.at(day * kDay).died(0, 10);
+    for (int day = firstDay; day < firstDay + days; ++day) builder.at(day * kDay).died(0, 10, 4);
 }
 
 Attempt imported(double start, std::int64_t timeMs, int tzOffsetMin = 0) {
@@ -166,6 +166,66 @@ TEST_CASE("a start used in one session is an anchor until enough days of play ha
     CHECK(discoverAnchors(builder.log, config()).size() == 1);
 }
 
+TEST_CASE("a visit that runs past midnight is one day of play") {
+    // A checkpoint used in one visit, then visits elsewhere in the level that
+    // each begin at 23:00 and go on past midnight or, in the other case, past
+    // 05:00, where the next practice day starts.
+    const auto anchorsAfterThreeVisits = [](int laterHour) {
+        constexpr std::int64_t hour = 60 * test::kMinute;
+        LogBuilder builder(20 * hour);
+        builder.died(40, 45, 5);
+        for (int night = 1; night <= 5; night += 2) {
+            builder.at(night * kDay + 23 * hour).died(0, 10, 2);
+            builder.at((night + 1) * kDay + laterHour * hour).died(0, 10, 2);
+        }
+        return discoverAnchors(builder.log, config()).size();
+    };
+
+    CHECK(anchorsAfterThreeVisits(1) == 2);
+    CHECK(anchorsAfterThreeVisits(6) == 1);
+}
+
+TEST_CASE("the days of play that expire an anchor follow its last start, not its first") {
+    LogBuilder builder;
+    builder.died(40, 45, 3);
+    playOn(builder, 1, 4);
+    REQUIRE(discoverAnchors(builder.log, config()).size() == 1);
+
+    builder.at(4 * kDay + kDay / 2).died(40, 45, 1);
+
+    CHECK(discoverAnchors(builder.log, config()).size() == 2);
+}
+
+TEST_CASE("an anchor carries the x its attempts started at") {
+    LogBuilder builder;
+    builder.died(40, 45, 3);
+    for (auto& attempt : builder.log.attempts) attempt.startX = 1234;
+
+    const auto anchors = discoverAnchors(builder.log, config());
+
+    REQUIRE(anchors.size() == 2);
+    CHECK(anchors[1].x == 1234);
+}
+
+TEST_CASE("an anchor sits on the start the player returns to, however much a start beside it was used") {
+    // A start at 47% and one visit of many more runs from a checkpoint placed
+    // by hand at 47.2%. The cases differ only in whether the start at 47% was
+    // used in enough visits to last.
+    const auto anchorPct = [](bool returnedTo) {
+        LogBuilder builder;
+        for (const char* visit : {"s1", "s2", "s3"}) {
+            builder.session(returnedTo ? visit : "s1").died(47, 60, 2);
+        }
+        builder.session("s4").died(47.2, 60, 20);
+        const auto anchors = discoverAnchors(builder.log, config());
+        REQUIRE(anchors.size() == 2);
+        return anchors[1].pct;
+    };
+
+    CHECK(anchorPct(true) == doctest::Approx(47));
+    CHECK(anchorPct(false) == doctest::Approx(47.2));
+}
+
 TEST_CASE("a start used in enough sessions stays an anchor, whatever the date") {
     // A session that runs past midnight is still one visit: a practice
     // checkpoint placed by hand cannot outlive it. The cases differ only in
@@ -209,23 +269,24 @@ TEST_CASE("starts that only land near each other in different sessions do not la
 }
 
 TEST_CASE("imported attempts have no sessions, so their days stand in") {
-    // The same exact start on two earlier local days and once more: on the
-    // second of those days, on a third, and on the second again where only
-    // UTC has passed midnight.
-    const std::int64_t beforeMidnight = 2 * kDay - 30 * test::kMinute;
-    const std::int64_t afterMidnight = 2 * kDay + 30 * test::kMinute;
+    // The same exact start on two earlier practice days and once more: on
+    // the second of those days, on a third, and on the second again where
+    // the day has started only an hour further east.
+    const std::int64_t dayStart = 2 * kDay + 5 * 60 * test::kMinute;
+    const std::int64_t beforeDayStart = dayStart - 30 * test::kMinute;
+    const std::int64_t afterDayStart = dayStart + 30 * test::kMinute;
     const auto anchorsFor = [&](std::int64_t last, int tzOffsetMin) {
         LogBuilder builder;
-        builder.log.attempts.push_back(imported(40, beforeMidnight - kDay, tzOffsetMin));
-        builder.log.attempts.push_back(imported(40, beforeMidnight, tzOffsetMin));
+        builder.log.attempts.push_back(imported(40, beforeDayStart - kDay, tzOffsetMin));
+        builder.log.attempts.push_back(imported(40, beforeDayStart, tzOffsetMin));
         builder.log.attempts.push_back(imported(40, last, tzOffsetMin));
         playOn(builder, 30, 4);
         return discoverAnchors(builder.log, config()).size();
     };
 
-    CHECK(anchorsFor(beforeMidnight + test::kMinute, 0) == 1);
-    CHECK(anchorsFor(afterMidnight, 0) == 2);
-    CHECK(anchorsFor(afterMidnight, -60) == 1);
+    CHECK(anchorsFor(beforeDayStart + test::kMinute, 0) == 1);
+    CHECK(anchorsFor(afterDayStart, 0) == 2);
+    CHECK(anchorsFor(afterDayStart, -60) == 1);
 }
 
 TEST_CASE("an imported day and a session are not added up") {

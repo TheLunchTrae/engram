@@ -701,9 +701,13 @@ TEST_CASE("a log that exists and cannot be read is not taken for an empty one" *
 
 #endif
 
-TEST_CASE("the calendar day follows the attempt's own time zone") {
-    const std::int64_t lateEvening = 23 * 3'600'000 + 30 * 60'000;   // 23:30 UTC on day 0
-    CHECK(localDay(lateEvening, 0) == 0);
-    CHECK(localDay(lateEvening, 60) == 1);
-    CHECK(localDay(30 * 60'000, -60) == -1);
+TEST_CASE("a practice day starts at five in the morning of the attempt's own time zone") {
+    constexpr std::int64_t hour = 3'600'000;
+    CHECK(practiceDay(5 * hour - 1, 0) == -1);
+    CHECK(practiceDay(5 * hour, 0) == 0);
+    CHECK(practiceDay(24 * hour + 5 * hour - 1, 0) == 0);
+
+    const std::int64_t earlyMorning = 4 * hour + 30 * 60'000;        // 04:30 UTC on day 0
+    CHECK(practiceDay(earlyMorning, 60) == 0);
+    CHECK(practiceDay(earlyMorning, -60) == -1);
 }

@@ -71,6 +71,8 @@ TEST_CASE("a level export carries the schema, the analysis and every record") {
     CHECK(json["sections"][1]["all"]["total"] == 7);
     CHECK(json["sections"][1]["all"]["passes"] == 2);
     CHECK(json["sections"][1]["mastery"] == "acquiring");
+    CHECK(json["sections"][1]["recent_cold"]["total"] == 3);
+    CHECK(json["sections"][1]["recent_cold_days"]["total"] == 1);
     CHECK(json["sections"][0]["imported"]["total"] == 6);
     CHECK(json["sections"][0]["attempts_to_criterion"].is_null());
 

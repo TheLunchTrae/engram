@@ -29,6 +29,8 @@ Json span(const SpanStats& stats) {
     json["ran_in"] = tally(stats.ranIn);
     json["rolling"] = tally(stats.rolling);
     json["cold"] = tally(stats.cold);
+    json["recent_cold"] = tally(stats.recentCold);
+    json["recent_cold_days"] = tally(stats.recentColdDays);
     json["cold_days_met"] = stats.coldDaysMet;
     json["days_practiced"] = stats.daysPracticed;
     json["attempts_to_criterion"] =

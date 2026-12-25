@@ -109,11 +109,12 @@ bool LevelLog::hasLiveAttempts() const {
     return false;
 }
 
-std::int64_t localDay(std::int64_t timeMs, int tzOffsetMin) {
+std::int64_t practiceDay(std::int64_t timeMs, int tzOffsetMin) {
     constexpr std::int64_t dayMs = 86'400'000;
-    const std::int64_t local = timeMs + static_cast<std::int64_t>(tzOffsetMin) * 60'000;
+    const std::int64_t sinceDayStart =
+        timeMs + static_cast<std::int64_t>(tzOffsetMin) * 60'000 - kPracticeDayStartHour * 3'600'000LL;
     // Floor division, so times before the epoch land on the right day.
-    return local >= 0 ? local / dayMs : -((-local + dayMs - 1) / dayMs);
+    return sinceDayStart >= 0 ? sinceDayStart / dayMs : -((-sinceDayStart + dayMs - 1) / dayMs);
 }
 
 } // namespace engram

@@ -13,16 +13,17 @@ The words this repository uses, in the code, the files the mods write and the do
 - **Anchor**: a place attempts start from, found by clustering the start positions of logged attempts. A start position, a practice checkpoint and a saved checkpoint all become anchors the same way. The level start is always an anchor.
 - **Lasting anchor**: an anchor with one exact start used in enough separate sessions. It stays for good. Start positions and saved checkpoints become lasting; a practice checkpoint placed by hand rarely does.
 - **Fresh anchor**: an anchor that is not lasting and was started from recently. It goes away a few days of play after its last start.
-- **Day of play**: a calendar day with at least one counted attempt on the level.
+- **Practice day**: the day an attempt belongs to. It starts at 05:00 in the attempt's own local time, so a visit that runs past midnight stays on one day.
+- **Day of play**: a practice day with at least one counted attempt on the level.
 - **Merge distance**: how close two starts must be to count as one anchor. Set in blocks; the core calls its percent form the **tolerance**.
 - **Support**: the number of attempts that started on an anchor. A cluster of starts needs a minimum support to become an anchor.
 - **Section**: the span from one anchor to the next, or from the last anchor to the level end.
 - **Range**: two or more consecutive sections taken as one span.
 - **Entry**: an attempt entering a section. It **started** there (spawned on the section's anchor) or **ran in** (was already running when it crossed the anchor). Each entry is a **pass** (reached the section's end) or a **fail** (died inside).
 - **Rolling pass rate**: passes among a section's most recent entries.
-- **Cold attempt**: one of the first entries of a section on a calendar day. The **cold pass rate** is the pass rate over cold attempts only.
-- **Attempts to criterion**: the number of entries a section took to become acquired.
-- **Mastery state**: new (no entries), acquiring (entries, not yet acquired), review (acquired) or maintenance (acquired, and cold and warm rates both hold).
+- **Cold attempt**: one of the first entries of a section on a practice day. The **cold pass rate** is the pass rate over cold attempts only. An imported attempt is never a cold attempt.
+- **Attempts to criterion**: the number of the player's own entries a section took to become acquired. Imported attempts are not among them.
+- **Mastery state**: new (no entries), acquiring (entries, not yet acquired), review (acquired) or maintenance (acquired, and cold and warm rates both hold). Maintenance is entered at the warm bar and kept until the warm rate falls more than one pass under it.
 - **Acquired**: a section reached its acquisition threshold once. It stays acquired.
 - **Schedule**: the rule that picks what to practice next: blocked, interleaved review, backward chain or growing windows.
 - **Recommendation**: the anchor to start from next and where to play to, with a reason.

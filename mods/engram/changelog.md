@@ -1,6 +1,7 @@
 # v0.2.0
 
 - Runs on macOS, on Apple Silicon and on Intel, as well as on Windows.
+- Mastery and schedules: a practice day starts at 5 in the morning, so the attempts of a visit past midnight are not the next day's cold attempts. Interleaved review reads the cold rate of recent days and comes back to every section within a visit. The backward chain asks for 6 of the last 10 runs. Maintenance and a stable run are kept with one pass fewer than they take, Blocked comes back to an acquired section that stopped passing, and its reason shows what was judged. Imported runs are not cold attempts and do not count toward **Learned in**.
 - Click log: on tracked levels, every press and release of practice and start-position attempts is logged with its step, timestamp, position, percent and song time. Normal-mode attempts log clicks when the setting is on.
 - Click statistics: per section, passes are grouped into click patterns, and each click gets its surviving range, typical timing, spread, bias and share of deaths. The panel ranks killer clicks, and chains of clicks that depend on each other are flagged.
 - Cue helper: in practice mode, a marker line and a tick at killer clicks, fading as the section's pass rate rises.

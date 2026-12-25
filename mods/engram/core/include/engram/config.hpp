@@ -2,6 +2,18 @@
 
 namespace engram {
 
+// Parts of the rules that are not settings.
+//
+// A bar that was met holds until the tally falls more than this many passes
+// under it. It applies to the warm bar of maintenance and to the backward
+// chain's stable runs, which are both read after every attempt: without it, a
+// player whose skill sits at the bar sees the verdict change every few
+// attempts.
+inline constexpr int kKeepSlack = 1;
+// Interleaved review: a section is half stale again once this many attempts
+// have followed its last entry.
+inline constexpr double kRecencyHalfLifeAttempts = 6;
+
 // Every threshold the analysis and the scheduler use. The mod fills this from
 // its settings; the defaults here are the shipped defaults.
 struct Config {
@@ -25,7 +37,7 @@ struct Config {
     int acquirePasses = 5;
     int acquireWindow = 10;
 
-    // Cold attempts are the first entries of each calendar day. A day counts
+    // Cold attempts are the first entries of each practice day. A day counts
     // when enough of them pass; maintenance needs that on the most recent
     // days, plus a warm rolling rate.
     int coldAttemptsPerDay = 3;
@@ -35,8 +47,8 @@ struct Config {
     int warmWindow = 10;
 
     // Backward chain: the start moves back when the run to 100% is stable.
-    int stablePasses = 3;
-    int stableWindow = 5;
+    int stablePasses = 6;
+    int stableWindow = 10;
 
     // Growing windows: passes a window needs before the next one is asked for.
     int windowPasses = 1;

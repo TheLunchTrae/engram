@@ -50,6 +50,19 @@ TEST_CASE("blocked practice stays on the first section that is not acquired") {
     CHECK_FALSE(moved.complete);
 }
 
+TEST_CASE("blocked practice comes back to an acquired section that stopped passing") {
+    // Section 1 was acquired with five passes. It keeps Blocked while fewer
+    // than five of its last ten attempts pass.
+    LogBuilder builder = threeSections();
+    builder.died(0, 45, 5).died(0, 10, 5);
+    CHECK(next(builder, SchedulerMode::Blocked).startAnchor == 1);
+
+    builder.died(0, 10, 1);
+    const Recommendation back = next(builder, SchedulerMode::Blocked);
+    CHECK(back.startAnchor == 0);
+    CHECK(back.reason == "Section 1 is acquired, but only 4 of its last 10 attempts passed: it needs 5.");
+}
+
 TEST_CASE("blocked practice returns to an acquired section that is not in maintenance") {
     // Section 1 is acquired on one day only; section 2 reaches maintenance.
     LogBuilder builder;
@@ -75,6 +88,63 @@ TEST_CASE("blocked practice turns to full runs once every section is in maintena
     CHECK(done.endPct == doctest::Approx(100));
 }
 
+TEST_CASE("full runs go from the level start to its end on a level with anchors") {
+    LogBuilder builder = threeSections();
+    builder.completed(0);
+
+    const Recommendation done = next(builder, SchedulerMode::GrowingWindows);
+
+    REQUIRE(done.complete);
+    CHECK(done.startAnchor == 0);
+    CHECK(done.endBoundary == 3);
+    CHECK(done.endPct == doctest::Approx(100));
+}
+
+TEST_CASE("blocked practice says what kept a section out of maintenance") {
+    // Ten days that hold cold, then a day that begins with two fails: the
+    // tally over all days and the warm rate both look fine, and the day that
+    // was judged is what the reason has to show.
+    LogBuilder builder;
+    for (int day = 0; day < 10; ++day) builder.completed(0, 3).nextDay();
+    builder.died(0, 10, 2).completed(0, 12);
+
+    const Recommendation asked = next(builder, SchedulerMode::Blocked);
+
+    CHECK(asked.reason == "Section 1 is acquired but not in maintenance: cold held on 1 of the last 2 judged days"
+                          " (2 needed), warm 10 of 10 (8 needed).");
+}
+
+TEST_CASE("the reasons count sections, passes and attempts the way the panel does") {
+    LogBuilder builder = threeSections();
+    CHECK(next(builder, SchedulerMode::Blocked).reason == "Section 1 is new.");
+
+    builder.died(70, 80, 2).completed(70, 1);
+    CHECK(next(builder, SchedulerMode::BackwardChain).reason
+          == "Runs from 70.0% to the end are not stable yet: 1 of the last 3, 6 needed.");
+    CHECK(next(builder, SchedulerMode::GrowingWindows).reason
+          == "Stage 1 of 3: a window of 1 section, passed 0 of 1 times.");
+
+    builder.died(0, 10, 1);
+    CHECK(next(builder, SchedulerMode::Blocked).reason
+          == "Section 1 is not acquired yet: it needs 5 passes in 10 attempts.");
+}
+
+TEST_CASE("interleaved review says how long ago a section was practiced, in days or in attempts") {
+    LogBuilder builder;
+    builder.died(0, 10, 2).completed(0, 1);
+    CHECK(next(builder, SchedulerMode::Interleaved, {}, kDay).reason
+          == "Section 1: cold 1 of 3 on recent days, last practiced 1.0 days ago.");
+
+    // Section 2 was started from twelve attempts ago, a few minutes back.
+    LogBuilder visit;
+    visit.aborted(50, 50, 3);
+    visit.died(50, 60, 3).died(0, 10, 12);
+    Config config;
+    config.interleaveRun = 0;
+    CHECK(next(visit, SchedulerMode::Interleaved, config, 20 * test::kMinute).reason
+          == "Section 2: cold 0 of 3 on recent days, last practiced 12 attempts ago.");
+}
+
 TEST_CASE("interleaved review prefers the section with the lower cold rate") {
     Config config;
     config.interleaveRun = 0;
@@ -93,6 +163,44 @@ TEST_CASE("interleaved review prefers the section with the lower cold rate") {
     // With section 2 strong, section 3 is the weak one, and the other way around.
     CHECK(next(build(true), SchedulerMode::Interleaved, config, kDay).startAnchor == 2);
     CHECK(next(build(false), SchedulerMode::Interleaved, config, kDay).startAnchor == 1);
+}
+
+TEST_CASE("interleaved review reads the cold rate of recent days, not of all time") {
+    // Section 2 failed cold for ten days and has passed cold for two;
+    // section 3 the other way around. In the other case both keep doing what
+    // they did, so all time and the recent days agree.
+    const auto pick = [](bool turnedAround) {
+        Config config;
+        config.interleaveRun = 0;
+        config.weightRecency = 0;
+        config.weightEnd = 0;
+        LogBuilder builder = threeSections();
+        for (int day = 0; day < 12; ++day) {
+            const bool section2Passes = turnedAround && day >= 10;
+            for (int i = 0; i < 3; ++i) {
+                if (section2Passes) builder.aborted(40, 71).died(70, 80);
+                else builder.died(40, 50).completed(70);
+            }
+            builder.nextDay();
+        }
+        return next(builder, SchedulerMode::Interleaved, config, 12 * kDay).startAnchor;
+    };
+
+    CHECK(pick(false) == 1);
+    CHECK(pick(true) == 2);
+}
+
+TEST_CASE("interleaved review weighs a section's position by where it ends") {
+    // Section 1 ends at 90% and passes 2 of 3 cold; section 2 ends at 100%
+    // and passes 3 of 3. By their starts, 0% and 90%, section 2 would win.
+    LogBuilder builder;
+    builder.aborted(90, 90, 3);
+    builder.died(0, 10, 1).aborted(0, 95, 2).completed(90, 3);
+    Config config;
+    config.interleaveRun = 0;
+    config.weightRecency = 0;
+
+    CHECK(next(builder, SchedulerMode::Interleaved, config).startAnchor == 0);
 }
 
 TEST_CASE("interleaved review prefers the section left longest") {
@@ -161,6 +269,89 @@ TEST_CASE("interleaved review moves on after a run of attempts on one section") 
     CHECK(afterRun != 2);
 }
 
+TEST_CASE("only a run of starts on one section makes interleaved review move on") {
+    Config config;
+    config.interleaveRun = 3;
+
+    SUBCASE("starts on different sections are no run") {
+        LogBuilder builder = threeSections();
+        builder.died(70, 80, 1).died(40, 50, 1).died(70, 80, 1);
+        CHECK(next(builder, SchedulerMode::Interleaved, config).startAnchor == 2);
+    }
+    SUBCASE("fewer starts than the setting are no run") {
+        // The anchor at 50% comes from imported counts, so that the two
+        // deaths are the only starts the log holds.
+        LogBuilder builder;
+        Aggregate history;
+        history.startPct = 50;
+        history.endPct = 60;
+        history.pctResolution = 0;
+        history.count = 5;
+        builder.log.aggregates.push_back(history);
+        builder.died(50, 60, 2);
+        CHECK(next(builder, SchedulerMode::Interleaved, config).startAnchor == 1);
+    }
+    SUBCASE("an attempt that ran in to a section did not start on it") {
+        LogBuilder builder = threeSections();
+        builder.died(56, 80).died(60, 80).died(64, 80);
+        CHECK(next(builder, SchedulerMode::Interleaved, config).startAnchor == 2);
+    }
+    SUBCASE("a level of one section has nowhere to move on to") {
+        LogBuilder builder;
+        builder.died(0, 10, 3);
+        CHECK(next(builder, SchedulerMode::Interleaved, config).reason.starts_with("Section 1: "));
+    }
+}
+
+TEST_CASE("interleaved review comes back to every section within one visit") {
+    // Three sections that all fail cold and were all practiced today. The
+    // player starts where the recommendation says and dies in that section,
+    // one attempt a minute.
+    LogBuilder builder = threeSections();
+    builder.died(0, 10, 3).died(40, 50, 3).died(70, 80, 3);
+    int starts[3] = {0, 0, 0};
+    for (int attempt = 0; attempt < 24; ++attempt) {
+        const std::int64_t now = builder.log.attempts.back().timeMs + test::kMinute;
+        const Recommendation asked = next(builder, SchedulerMode::Interleaved, {}, now);
+        ++starts[asked.startAnchor];
+        builder.died(asked.startPct, asked.startPct + 5);
+    }
+
+    CHECK(starts[0] >= 4);
+    CHECK(starts[1] >= 4);
+    CHECK(starts[2] >= 4);
+}
+
+TEST_CASE("the user guide's example of interleaved review is what the schedule does") {
+    // docs/user/engram/schedules.md: sections that end at 22%, 47% and 100%.
+    // Section 3 passed 4 of 6 cold and was last practiced four days ago.
+    // Sections 1 and 2 passed 5 of 6 and 1 of 6 cold, yesterday and today,
+    // section 2 last.
+    constexpr std::int64_t evening = 19 * 60 * test::kMinute;
+    LogBuilder builder;
+    for (const char* visit : {"s1", "s2", "s3"}) builder.session(visit).aborted(22, 22, 1).aborted(47, 47, 1);
+    for (int day : {3, 4}) builder.at(day * kDay + evening).completed(47, 2).died(47, 60, 1);
+    builder.at(7 * kDay + evening).aborted(0, 25, 3).died(22, 30, 2).aborted(22, 50, 1);
+    builder.at(8 * kDay + evening).aborted(0, 25, 2).died(0, 10, 1).died(22, 30, 3);
+    const auto ask = [&] {
+        const std::int64_t now = builder.log.attempts.back().timeMs + test::kMinute;
+        return next(builder, SchedulerMode::Interleaved, {}, now);
+    };
+
+    const Recommendation first = ask();
+    CHECK(first.startAnchor == 2);
+    CHECK(first.reason == "Section 3: cold 4 of 6 on recent days, last practiced 4.0 days ago.");
+
+    // One attempt makes section 3 fresh, whether it passes or fails. Section
+    // 2 is asked for three times in a row and then left out once.
+    builder.at(builder.log.attempts.back().timeMs + test::kMinute).died(47, 60, 1);
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        CHECK(ask().startAnchor == 1);
+        builder.died(22, 30, 1);
+    }
+    CHECK(ask().startAnchor != 1);
+}
+
 TEST_CASE("the backward chain starts at the last anchor and moves back when stable") {
     LogBuilder builder = threeSections();
     const Recommendation first = next(builder, SchedulerMode::BackwardChain);
@@ -168,7 +359,7 @@ TEST_CASE("the backward chain starts at the last anchor and moves back when stab
     CHECK(first.endBoundary == 3);
     CHECK(first.endPct == doctest::Approx(100));
 
-    builder.completed(70, 2);
+    builder.completed(70, 5);
     CHECK(next(builder, SchedulerMode::BackwardChain).startAnchor == 2);
 
     builder.completed(70, 1);
@@ -176,19 +367,36 @@ TEST_CASE("the backward chain starts at the last anchor and moves back when stab
     CHECK(second.startAnchor == 1);
     CHECK(second.endBoundary == 3);
 
-    builder.completed(40, 3);
+    builder.completed(40, 6);
     CHECK(next(builder, SchedulerMode::BackwardChain).startAnchor == 0);
 
-    builder.completed(0, 3);
+    builder.completed(0, 6);
     CHECK(next(builder, SchedulerMode::BackwardChain).complete);
 }
 
-TEST_CASE("the backward chain steps forward again when the run stops being stable") {
+TEST_CASE("the backward chain judges the run to the end, not the start's own section") {
     LogBuilder builder = threeSections();
-    builder.completed(70, 3);
+    // Six runs from 40% pass 40 to 70 and die after it; then 70% is stable.
+    builder.died(40, 75, 6).completed(70, 6);
+
+    CHECK(next(builder, SchedulerMode::BackwardChain).startAnchor == 1);
+}
+
+TEST_CASE("a stable run stays stable one pass under the bar and steps forward two under it") {
+    LogBuilder builder = threeSections();
+    builder.completed(70, 6);
     REQUIRE(next(builder, SchedulerMode::BackwardChain).startAnchor == 1);
 
-    builder.died(70, 80, 3);     // three of the last five runs from 70% now fail
+    builder.died(70, 80, 5);     // five of the last ten runs from 70% pass
+    CHECK(next(builder, SchedulerMode::BackwardChain).startAnchor == 1);
+
+    builder.died(70, 80, 1);     // four of the last ten
+    CHECK(next(builder, SchedulerMode::BackwardChain).startAnchor == 2);
+}
+
+TEST_CASE("five passes in ten runs do not make a run stable that was not stable before") {
+    LogBuilder builder = threeSections();
+    builder.died(70, 80, 5).completed(70, 5);
 
     CHECK(next(builder, SchedulerMode::BackwardChain).startAnchor == 2);
 }

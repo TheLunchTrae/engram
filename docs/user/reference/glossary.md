@@ -12,8 +12,9 @@ The words this guide and the mods use, each with the page that explains it.
 - **Section**: the part of the level between one anchor and the next.
 - **Range**: two or more neighboring sections taken as one stretch.
 - **Pass** and **fail**: an attempt passes a section when it reaches the section's end, and fails the section it dies in. See [Passes and fails](../engram/anchors.md#passes-and-fails).
-- **Day of play**: a calendar day on which you made at least one attempt on the level.
-- **Cold attempt**: one of your first attempts at a section on a day. See [Mastery states](../engram/mastery.md#cold-attempts).
+- **Practice day**: a day that starts at 5 in the morning, so that a visit past midnight stays on one day. See [Cold attempts](../engram/mastery.md#cold-attempts).
+- **Day of play**: a practice day on which you made at least one attempt on the level.
+- **Cold attempt**: one of your first attempts at a section on a practice day. See [Mastery states](../engram/mastery.md#cold-attempts).
 - **Acquired**: a section you passed 5 times within 10 attempts in a row. It stays acquired.
 - **Mastery state**: New, Acquiring, Review or Maintenance.
 - **Schedule**: the rule that picks what to practice next: blocked, interleaved review, backward chain or growing windows. See [Schedules](../engram/schedules.md).

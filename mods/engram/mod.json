@@ -42,8 +42,8 @@
 		"stable-passes": {
 			"type": "int",
 			"name": "Backward chain: passes to move back",
-			"description": "A run to the end is stable after this many passes in its recent attempts.",
-			"default": 3,
+			"description": "A run to the end is stable after this many passes in its recent attempts. It stays stable with one pass fewer.",
+			"default": 6,
 			"min": 1,
 			"max": 20
 		},
@@ -51,7 +51,7 @@
 			"type": "int",
 			"name": "Backward chain: recent attempts",
 			"description": "How many recent attempts of a run to the end are looked at.",
-			"default": 5,
+			"default": 10,
 			"min": 1,
 			"max": 50
 		},
@@ -157,7 +157,7 @@
 		"cold-attempts-per-day": {
 			"type": "int",
 			"name": "Cold attempts per day",
-			"description": "The first attempts at a section on each calendar day are its cold attempts.",
+			"description": "The first attempts at a section on each practice day are its cold attempts. A practice day starts at 5 in the morning.",
 			"default": 3,
 			"min": 1,
 			"max": 20

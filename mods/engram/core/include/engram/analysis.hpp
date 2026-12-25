@@ -64,8 +64,9 @@ Traversal classify(
 // One counted attempt, in time order.
 struct Run {
     std::int64_t timeMs = 0;
-    std::int64_t day = 0;
+    std::int64_t day = 0;         // its practice day
     Traversal traversal;
+    bool imported = false;
 };
 
 // An imported count-only run. It adds to `imported` tallies and nothing else.
@@ -85,12 +86,17 @@ struct SpanStats {
     Tally started;
     Tally ranIn;
     Tally rolling;            // the most recent warmWindow entries
-    Tally cold;               // the first entries of every calendar day
+    Tally cold;               // the first entries of every practice day, imported attempts left out
+    Tally recentCold;         // the cold attempts of the most recent coldDays decided days
+    Tally recentColdDays;     // of those days, the ones that met the cold bar
     Tally imported;           // count-only history, kept apart from the rest
     int daysPracticed = 0;
     int coldDaysMet = 0;      // most recent decided days in a row that met the cold bar
+    // Entries of the player's own it took to become acquired. Imported
+    // attempts are not among them.
     std::optional<int> attemptsToCriterion;
     std::optional<std::int64_t> lastPracticedMs;
+    int attemptsSincePracticed = 0;   // counted attempts after the last entry
     Mastery mastery = Mastery::New;
 
     bool acquired() const { return attemptsToCriterion.has_value(); }
@@ -117,6 +123,16 @@ SpanStats rangeStats(const Analysis& analysis, int first, int last, const Config
 
 // Results of the most recent `window` attempts at sections `first` to `last`.
 Tally recentTally(const Analysis& analysis, int first, int last, int window);
+
+// Whether runs through sections `first` to `last` are stable, for the
+// backward chain. They become stable with stablePasses passes among the most
+// recent stableWindow entries, and stay stable until the passes fall more
+// than kKeepSlack under that. It is replayed from the entries in time order.
+struct RunStability {
+    bool stable = false;
+    Tally recent;
+};
+RunStability runStability(const Analysis& analysis, int first, int last, const Config& config);
 
 // passes[i][j] is how many counted runs passed sections i to j in one run.
 std::vector<std::vector<int>> rangePassCounts(const Analysis& analysis);

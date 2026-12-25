@@ -4,6 +4,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cstdint>
 
 using namespace engram;
@@ -156,6 +157,16 @@ TEST_CASE("attempts to criterion is the entry that first met the acquisition win
     CHECK(acquiring.mastery == Mastery::Acquiring);
 }
 
+TEST_CASE("the acquisition window holds ten attempts in a row and no more") {
+    LogBuilder tenApart;
+    tenApart.completed(0, 1).died(0, 10, 5).completed(0, 4);
+    CHECK(analyze(tenApart.log, {}).sections[0].attemptsToCriterion == 10);
+
+    LogBuilder elevenApart;
+    elevenApart.completed(0, 1).died(0, 10, 6).completed(0, 4);
+    CHECK_FALSE(analyze(elevenApart.log, {}).sections[0].acquired());
+}
+
 TEST_CASE("a section stays acquired when later attempts fail") {
     LogBuilder builder;
     builder.completed(0, 5).died(0, 10, 20);
@@ -173,7 +184,7 @@ TEST_CASE("a section with no attempts is new") {
     CHECK(analyze(builder.log, {}).sections[2].mastery == Mastery::New);
 }
 
-TEST_CASE("cold attempts are the first entries of each calendar day") {
+TEST_CASE("cold attempts are the first entries of each practice day") {
     LogBuilder builder;
     builder.died(0, 10, 2).completed(0, 4);       // day 0: cold = fail, fail, pass
     builder.nextDay().completed(0, 1).died(0, 10, 5);   // day 1: cold = pass, fail, fail
@@ -186,13 +197,13 @@ TEST_CASE("cold attempts are the first entries of each calendar day") {
     CHECK(section.coldDaysMet == 0);
 }
 
-TEST_CASE("calendar days are the player's own, not UTC's") {
-    // 10:00 and 23:30 UTC on one UTC day. An hour east of UTC, the second is
-    // already tomorrow.
+TEST_CASE("practice days are the player's own, not UTC's") {
+    // 03:00 and 04:30 UTC, before the day starts at 05:00. An hour east of
+    // UTC, the second is already on the next practice day.
     const auto daysPracticed = [](int tzOffsetMin) {
         LogBuilder builder;
-        builder.at(10 * 60 * test::kMinute).died(0, 10);
-        builder.at(23 * 60 * test::kMinute + 30 * test::kMinute).died(0, 10);
+        builder.at(3 * 60 * test::kMinute).died(0, 10);
+        builder.at(4 * 60 * test::kMinute + 30 * test::kMinute).died(0, 10);
         for (auto& attempt : builder.log.attempts) attempt.tzOffsetMin = tzOffsetMin;
         return analyze(builder.log, {}).sections[0].daysPracticed;
     };
@@ -202,9 +213,9 @@ TEST_CASE("calendar days are the player's own, not UTC's") {
 }
 
 TEST_CASE("a day's cold attempts stay together when the time zone changes mid-session") {
-    // Six attempts a minute apart around 23:00 UTC. The offset flips between
-    // two hours east, where it is already tomorrow, and UTC.
-    LogBuilder builder(23 * 60 * test::kMinute);
+    // Six attempts a minute apart around 04:00 UTC. The offset flips between
+    // two hours east, where the next practice day has begun, and UTC.
+    LogBuilder builder(4 * 60 * test::kMinute);
     builder.died(0, 10, 6);
     for (std::size_t i = 0; i < builder.log.attempts.size(); ++i) {
         builder.log.attempts[i].tzOffsetMin = i % 2 == 0 ? 120 : 0;
@@ -214,6 +225,35 @@ TEST_CASE("a day's cold attempts stay together when the time zone changes mid-se
 
     CHECK(section.daysPracticed == 2);
     CHECK(section.cold.total == 6);
+}
+
+TEST_CASE("a visit that runs past midnight does not use up the next day's cold attempts") {
+    // A visit from 23:00 that is still going at `laterHour` the next day, and
+    // the first attempts of the evening after. The cases differ only in
+    // whether the visit ran past 05:00, where the next practice day starts.
+    const auto coldOfTheEveningAfter = [](int laterHour) {
+        constexpr std::int64_t hour = 60 * test::kMinute;
+        LogBuilder builder(23 * hour);
+        builder.completed(0, 5);
+        builder.at(kDay + laterHour * hour).completed(0, 5);
+        const Tally before = analyze(builder.log, {}).sections[0].cold;
+        builder.at(kDay + 19 * hour).died(0, 10, 3);
+        const Tally after = analyze(builder.log, {}).sections[0].cold;
+        return after.total - before.total;
+    };
+
+    CHECK(coldOfTheEveningAfter(1) == 3);
+    CHECK(coldOfTheEveningAfter(6) == 0);
+}
+
+TEST_CASE("a new day that began with one failure is still undecided") {
+    LogBuilder builder;
+    builder.completed(0, 10).nextDay().completed(0, 10).nextDay().died(0, 10, 1);
+
+    const SpanStats section = analyze(builder.log, {}).sections[0];
+
+    CHECK(section.coldDaysMet == 2);
+    CHECK(section.mastery == Mastery::Maintenance);
 }
 
 TEST_CASE("maintenance needs the cold bar on the two most recent days and a warm rate") {
@@ -237,16 +277,118 @@ TEST_CASE("maintenance needs the cold bar on the two most recent days and a warm
     CHECK(lapsed.mastery == Mastery::Review);
 }
 
-TEST_CASE("maintenance also needs the warm rate") {
+TEST_CASE("maintenance is entered with exactly the warm passes of the setting") {
+    // Day 0 never reaches the warm bar. On day 1 the last ten attempts hold
+    // eight passes, or seven.
+    const auto build = [](int lateFails) {
+        LogBuilder builder;
+        builder.completed(0, 3).died(0, 10, 3).completed(0, 2);
+        builder.nextDay().completed(0, 2).died(0, 10, lateFails).completed(0, 6);
+        return analyze(builder.log, {}).sections[0];
+    };
+
+    const SpanStats atTheBar = build(2);
+    REQUIRE(atTheBar.coldDaysMet == 2);
+    REQUIRE(atTheBar.rolling.passes == 8);
+    CHECK(atTheBar.mastery == Mastery::Maintenance);
+
+    const SpanStats under = build(3);
+    REQUIRE(under.coldDaysMet == 2);
+    REQUIRE(under.rolling.passes == 7);
+    CHECK(under.mastery == Mastery::Review);
+}
+
+TEST_CASE("maintenance is kept one warm pass under the bar and lost two under it") {
     LogBuilder builder;
-    builder.completed(0, 10);
-    builder.nextDay().completed(0, 3).died(0, 10, 4).completed(0, 3);
+    builder.completed(0, 10).nextDay().completed(0, 10);
+    REQUIRE(analyze(builder.log, {}).sections[0].mastery == Mastery::Maintenance);
+
+    builder.died(0, 10, 3);
+    const SpanStats kept = analyze(builder.log, {}).sections[0];
+    CHECK(kept.rolling.passes == 7);
+    CHECK(kept.mastery == Mastery::Maintenance);
+
+    builder.died(0, 10, 1);
+    const SpanStats lost = analyze(builder.log, {}).sections[0];
+    CHECK(lost.rolling.passes == 6);
+    CHECK(lost.mastery == Mastery::Review);
+
+    // Back to seven of ten is not back in maintenance: the bar to enter is eight.
+    builder.completed(0, 7);
+    const SpanStats notYet = analyze(builder.log, {}).sections[0];
+    CHECK(notYet.rolling.passes == 7);
+    CHECK(notYet.mastery == Mastery::Review);
+}
+
+TEST_CASE("a missed cold day ends maintenance whatever the warm rate") {
+    LogBuilder builder;
+    builder.completed(0, 10).nextDay().completed(0, 10);
+    builder.nextDay().died(0, 10, 2).completed(0, 10);
 
     const SpanStats section = analyze(builder.log, {}).sections[0];
 
-    CHECK(section.coldDaysMet == 2);
-    CHECK(section.rolling.passes == 6);
+    CHECK(section.rolling.passes == 10);
     CHECK(section.mastery == Mastery::Review);
+}
+
+TEST_CASE("the mastery state follows from the log alone, in whatever order it holds the attempts") {
+    LogBuilder builder;
+    builder.completed(0, 10).nextDay().completed(0, 10).died(0, 10, 3);
+    LevelLog reversed = builder.log;
+    std::reverse(reversed.attempts.begin(), reversed.attempts.end());
+
+    CHECK(analyze(builder.log, {}).sections[0].mastery == Mastery::Maintenance);
+    CHECK(analyze(reversed, {}).sections[0].mastery == Mastery::Maintenance);
+}
+
+TEST_CASE("the cold attempts of recent days are those of the latest days that can be judged") {
+    LogBuilder builder;
+    builder.died(0, 10, 3);                              // missed
+    builder.nextDay().completed(0, 1).died(0, 10, 2);    // missed
+    builder.nextDay().completed(0, 3);                   // met
+    builder.nextDay().completed(0, 1);                   // undecided: skipped
+
+    const SpanStats section = analyze(builder.log, {}).sections[0];
+
+    CHECK(section.cold.total == 10);
+    CHECK(section.recentCold.passes == 4);
+    CHECK(section.recentCold.total == 6);
+    CHECK(section.recentColdDays.passes == 1);
+    CHECK(section.recentColdDays.total == 2);
+}
+
+TEST_CASE("imported attempts are no cold attempts and no step toward acquiring") {
+    // The same runs on two days, the player's own or imported with their
+    // times. A source that times only some of a day's runs cannot say which
+    // came first or what lay between two of them.
+    const auto build = [](Source source) {
+        LogBuilder builder;
+        builder.completed(0, 6).nextDay().completed(0, 6);
+        for (auto& attempt : builder.log.attempts) attempt.source = source;
+        return builder;
+    };
+
+    const SpanStats own = analyze(build(Source::Live).log, {}).sections[0];
+    CHECK(own.cold.total == 6);
+    CHECK(own.coldDaysMet == 2);
+    CHECK(own.attemptsToCriterion == 5);
+
+    LogBuilder imported = build(Source::DeathTracker);
+    const SpanStats history = analyze(imported.log, {}).sections[0];
+    CHECK(history.all.passes == 12);
+    CHECK(history.rolling.passes == 10);
+    CHECK(history.daysPracticed == 2);
+    CHECK(history.cold.total == 0);
+    CHECK(history.coldDaysMet == 0);
+    CHECK_FALSE(history.acquired());
+    CHECK(history.mastery == Mastery::Acquiring);
+
+    // The player's own attempts are judged as if the imported ones were not
+    // there: the day's first three are cold, and the fifth pass acquires.
+    imported.at(kDay + 60 * test::kMinute).completed(0, 5);
+    const SpanStats both = analyze(imported.log, {}).sections[0];
+    CHECK(both.cold.total == 3);
+    CHECK(both.attemptsToCriterion == 5);
 }
 
 TEST_CASE("a day with too few cold attempts to decide is skipped, not counted against") {

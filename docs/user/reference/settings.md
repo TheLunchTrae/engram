@@ -19,14 +19,14 @@ These belong to the [schedules](../engram/schedules.md).
 | Setting | Default | What it does |
 | --- | --- | --- |
 | **Default schedule** | Blocked | The schedule a level uses until you pick one for it in the panel. |
-| **Backward chain: passes to move back** | 3 | A run to the end is stable after this many passes in its recent attempts. |
-| **Backward chain: recent attempts** | 5 | How many recent attempts of a run to the end are looked at. |
+| **Backward chain: passes to move back** | 6 | A run to the end is stable after this many passes in its recent attempts. It stays stable with one pass fewer. |
+| **Backward chain: recent attempts** | 10 | How many recent attempts of a run to the end are looked at. |
 | **Growing windows: passes per window** | 1 | Passes that finish one window. |
 | **Interleaved review: attempts before moving on** | 3 | After this many attempts in a row from one anchor, interleaved review picks a different section. |
-| **Interleaved review: weight of low cold rate** | 0.5 | How much a low cold pass rate raises a section's score. |
-| **Interleaved review: weight of time since practice** | 0.3 | How much staleness raises a section's score. |
+| **Interleaved review: weight of low cold rate** | 0.5 | How much a low cold pass rate on recent days raises a section's score. |
+| **Interleaved review: weight of time since practice** | 0.3 | How much staleness raises a section's score, whether it comes from days or from attempts elsewhere. |
 | **Interleaved review: weight of closeness to the end** | 0.2 | How much a place near the end of the level raises a section's score. |
-| **Interleaved review: days until a section counts as half stale** | 2 | How fast a section goes stale. |
+| **Interleaved review: days until a section counts as half stale** | 2 | How fast a section goes stale between visits. Within a visit, a section is half stale again 6 attempts after you last played it, which is not a setting. |
 
 ### Anchors
 
@@ -45,12 +45,12 @@ These belong to [Mastery states](../engram/mastery.md).
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| **Acquired: passes** | 5 | A section is acquired after this many passes within its recent attempts. |
+| **Acquired: passes** | 5 | A section is acquired after this many passes within its recent attempts. Blocked asks for as many among the latest attempts before it moves on. |
 | **Acquired: recent attempts** | 10 | How many attempts in a row those passes must fall within. |
-| **Cold attempts per day** | 3 | How many of the first attempts at a section on a day are its cold attempts. |
+| **Cold attempts per day** | 3 | How many of the first attempts at a section on a practice day are its cold attempts. |
 | **Maintenance: cold passes per day** | 2 | How many of a day's cold attempts must pass for the day to count. |
 | **Maintenance: days with enough cold passes** | 2 | How many of the most recent days must count. |
-| **Maintenance: warm passes** | 8 | How many of the recent attempts must pass. |
+| **Maintenance: warm passes** | 8 | How many of the recent attempts must pass for a section to get into Maintenance. It stays there with one pass fewer. |
 | **Maintenance: recent attempts** | 10 | How many recent attempts are looked at. The panel's **Last 10** column follows this number. |
 
 ### Clicks

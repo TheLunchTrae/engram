@@ -33,7 +33,7 @@ You practice a level with a start position at 22% and place practice checkpoints
 A level you practice for months would fill up with every checkpoint you ever placed. To prevent that, Engram tells places you return to from places you passed through once.
 
 - **An anchor stays for good** once you have started from exactly the same spot in three separate visits to the level. A start position does that, and so does a checkpoint saved by a checkpoint mod: both put you on the same spot every time.
-- **Any other anchor is there while you use it.** A practice checkpoint you place by hand almost always lands in a slightly different spot each time, and the game forgets it when you leave the level. Its anchor goes away once you have played the level on more than three days since you last started from it. Days on which you do not play the level do not count, so a break from the level expires nothing.
+- **Any other anchor is there while you use it.** A practice checkpoint you place by hand almost always lands in a slightly different spot each time, and the game forgets it when you leave the level. Its anchor goes away once you have played the level on more than three days since you last started from it. Days on which you do not play the level do not count, so a break from the level expires nothing, and a visit that runs past midnight is one day, because a [practice day](mastery.md#cold-attempts) starts at 5 in the morning.
 
 When an anchor goes away, the two sections next to it become one, and their numbers are worked out again from the same attempts. Nothing is deleted. If you start from that place again, the anchor comes back with its history.
 

@@ -81,7 +81,7 @@ Lines are in the order they were written. Imported attempts are older than the l
 | `id` | The attempt's own name: its session, a dash, and the number of the spawn within the session, counted from 1. The attempt's click track carries the same name. Optional: imported attempts have none. |
 | `session` | The visit the attempt belongs to: `<Unix ms at level entry>-<4 hex digits>`. Imported attempts use `imported`. |
 | `t` | Attempt start, milliseconds since the Unix epoch, UTC. |
-| `tz` | Local offset from UTC at `t`, in minutes. Calendar days are computed from `t + tz`. |
+| `tz` | Local offset from UTC at `t`, in minutes. Practice days are computed from `t + tz`. |
 | `dur_ms` | Real time from spawn to end. It includes time spent paused. |
 | `mode` | `normal`, `practice`, `startpos`, or `unknown` for imported runs whose source does not say. Read at the spawn. |
 | `start_x`, `end_x` | World x, two decimals. `null` for imported attempts. |
@@ -257,7 +257,7 @@ Exports are single JSON documents with `"schema": "engram.export"` and `"schema_
 | `click_tracks` | The click tracks of the exported attempts; see below. |
 | `aggregates`, `imports` | The other log records. Level exports only. |
 
-A section or range has `first_section`, `last_section`, `from_pct`, `to_pct`, `mastery`, `attempts_to_criterion`, `last_practiced_ms`, `cold_days_met`, `days_practiced`, and the tallies `all`, `started`, `ran_in`, `rolling`, `cold` and `imported`, each with `passes` and `total`.
+A section or range has `first_section`, `last_section`, `from_pct`, `to_pct`, `mastery`, `attempts_to_criterion`, `last_practiced_ms`, `cold_days_met`, `days_practiced`, and the tallies `all`, `started`, `ran_in`, `rolling`, `cold`, `recent_cold`, `recent_cold_days` and `imported`, each with `passes` and `total`. `recent_cold` holds the cold attempts of the most recent days that could be judged, as many days as `cold_days` says, and `recent_cold_days` how many of those days held. Imported attempts are in `all`, `started`, `ran_in` and `rolling`, and are left out of `cold`, of the numbers worked out from it and of `attempts_to_criterion`.
 
 A session export uses the anchors of the whole log and the attempts of one session. Its statistics describe that session alone, so mastery in a session export is not the level's mastery. Click statistics need more passes than one session has, so a session export has the session's click tracks and no click statistics.
 

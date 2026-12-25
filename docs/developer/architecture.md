@@ -82,21 +82,21 @@ closed ──────────────▶ open ───────�
 `discoverAnchors` clusters the start percents of all counted attempts and aggregates.
 
 1. Equal starts are grouped, each group weighted by its number of attempts.
-2. Groups are taken in order: exact values before whole-percent buckets, then by weight, heaviest first.
+2. Groups are taken in order: exact values before whole-percent buckets, then starts used on enough separate occasions to make an anchor lasting before the others, then by weight, heaviest first.
 3. A group joins the nearest existing cluster whose center is within the tolerance. Otherwise it becomes a new cluster, centered on itself.
 4. A cluster is a candidate when its weight reaches the minimum support and its center lies more than the tolerance before the level end. The level start is a candidate from the beginning.
 5. Every start is given to the candidate it snaps to, the way attempts are classified. A candidate is an anchor when those starts make it lasting or fresh. The level start is always an anchor.
 
-A cluster's center is its most used start: a real spawn point, never an average. A cluster is therefore at most two tolerances wide, and a trail of one-off checkpoints cannot chain two anchors together. The center can change when another start in the cluster becomes the most used one.
+A cluster's center is its most used start among those the player returned to, or its most used start when there is none: a real spawn point, never an average. A cluster is therefore at most two tolerances wide, and a trail of one-off checkpoints cannot chain two anchors together. The center can change when another start in the cluster becomes the most used one of its kind. A start position's anchor does not move onto a hand-placed checkpoint near it, however long one visit worked from that checkpoint: the checkpoint expires, and an anchor on its spot would then name a place where nothing spawns and change the result of every death between the two.
 
 ### Lasting and fresh
 
 The rule rests on one difference. A start position and a saved checkpoint are expected to spawn the player at exactly the same place in every visit. A practice checkpoint placed by hand is forgotten when the player leaves the level, and the next one lands wherever the player happens to place it. That separates places the player returns to from places the player passed through once.
 
-- A candidate is **lasting** when one exact start that snaps to it was used in `anchorMinSessions` separate sessions, 3 by default. Sessions, not days: a session that runs past midnight is still one visit.
-- Imported attempts all carry the session `imported`, so for them separate local days stand in for sessions. Imported days and sessions are not added up, because an imported run and a session of the same day can be one visit.
+- A candidate is **lasting** when one exact start that snaps to it was used in `anchorMinSessions` separate sessions, 3 by default. Sessions, not days: a session is one visit however long it runs.
+- Imported attempts all carry the session `imported`, so for them separate practice days stand in for sessions. Imported days and sessions are not added up, because an imported run and a session of the same day can be one visit.
 - Imported counts have no dates at all, so `anchorMinAttempts` of them at one start make the candidate they snap to lasting. A whole-percent count cannot say where inside its percent it began: when a candidate within its reach is lasting by sessions or days, that is taken for the place, and the count keeps no other candidate. Death Tracker also counts practice runs, so an old practice checkpoint in its history can become a lasting anchor. An import happens once, so such anchors do not pile up.
-- A candidate is **fresh** when no more than `anchorFreshDays` days of play, 3 by default, have followed its newest start. A day of play is a local day with at least one counted attempt, so time away from the level expires nothing, and one attempt with a wrong clock costs one day. Days of play dated in the future count like any others until the calendar passes them: the analysis takes no clock, so that the same log always gives the same anchors.
+- A candidate is **fresh** when no more than `anchorFreshDays` days of play, 3 by default, have followed its newest start. A day of play is a practice day with at least one counted attempt, so time away from the level expires nothing, and one attempt with a wrong clock costs one day. Days of play dated in the future count like any others until the calendar passes them: the analysis takes no clock, so that the same log always gives the same anchors.
 
 A practice checkpoint is thus an anchor while the player works from it, and stops being one a few days of play later. Without this rule every checkpoint ever used three times would stay, and a level practiced for months would be cut into sections a fraction of a percent long.
 
@@ -133,24 +133,39 @@ Counted attempts are replayed in time order. Each entry updates the section's ta
 Per section and per range:
 
 - **Rolling**: the most recent `warmWindow` entries.
-- **Cold**: the first `coldAttemptsPerDay` entries of each calendar day, in the attempt's own time zone.
-- **Attempts to criterion**: the entry count at which `acquirePasses` passes first fit in `acquireWindow` consecutive entries. Reaching it once makes the span acquired for good.
-- **Mastery**: new with no entries; acquiring until acquired; maintenance while acquired, the most recent `coldDays` decided days each have at least `coldPassesPerDay` cold passes, and the rolling tally has at least `warmPasses` passes; review otherwise.
+- **Cold**: the first `coldAttemptsPerDay` entries of the player's own on each practice day.
+- **Recent cold**: the cold attempts of the most recent `coldDays` decided days, and how many of those days met the cold bar.
+- **Attempts to criterion**: the count of the player's own entries at which `acquirePasses` passes first fit in `acquireWindow` consecutive ones. Reaching it once makes the span acquired for good.
+- **Mastery**: new with no entries; acquiring until acquired; then maintenance or review. Maintenance is entered when the most recent `coldDays` decided days each have at least `coldPassesPerDay` cold passes and the rolling tally has at least `warmPasses` passes. It is left when the most recent decided day misses the cold bar, or when the rolling tally falls more than `kKeepSlack` passes under `warmPasses` or holds no pass.
 
 A day is decided when its cold attempts can no longer change the answer: enough passes already, or too many fails. Undecided days are skipped.
 
 Aggregates have no time. They add to anchor support and to a separate `imported` tally, and to nothing else. Flagged attempts are left out of everything unless `countFlagged` is set. Playback attempts, in which the lab played inputs back, are left out of everything whatever the setting. An attempt on a [fixed seed](#the-seed) counts toward its anchor and is left out of the tallies, the rates and mastery.
 
+### Days, bars and imported attempts
+
+A **practice day** is `practiceDay` in `types.cpp`: the day in the attempt's own time zone, starting at `kPracticeDayStartHour`, 05:00. Cold attempts, days practiced, an anchor's days of play and an imported start's occasions all use that one number. A day that started at midnight would give the cold attempts of the new day to a visit that runs past midnight, to attempts made warm right after 00:00, and leave none for the first attempts of the next evening. A fixed hour is the simplest rule that keeps one visit on one day. It is still a clock: a visit that runs past 05:00, or a second visit on the same day after a long break, is not judged as the break would have it.
+
+Maintenance is read after every attempt, and a section whose pass rate sits at the warm bar would otherwise change state every few attempts. The bar to leave is therefore lower than the bar to enter. Which of the two holds between them depends on what came before, so `summarize` replays the entries in time order. Nothing is stored: the state is a function of the log, whatever order the file holds the attempts in.
+
+An imported attempt is one of the runs its source timed, while the other runs of the same day came in as counts or not at all: Death Tracker times its runs from a start position and counts its deaths from 0%. Where it stood among the day's entries is therefore unknown, so it is no cold attempt and no step toward acquired. It counts toward the tallies, the rolling rate and the days practiced. A section with only imported entries is acquiring until the player's own entries acquire it.
+
 ## Schedules
 
 `recommend` returns the anchor to start from, the boundary to reach, and a reason.
 
-- **Blocked**: the first section that is not acquired; then the first that is not in maintenance; then full runs.
-- **Interleaved review**: the section with the highest weight of `weightCold × (1 − cold rate) + weightRecency × staleness + weightEnd × position`. Staleness is `1 − 0.5^(days since last practiced / recencyHalfLifeDays)`, and position is the section's end percent. A section with no cold attempts counts as a cold rate of 0, and one never practiced as fully stale. The section the last `interleaveRun` starts were all on is skipped, and later sections win ties.
-- **Backward chain**: the latest anchor whose run to 100 has fewer than `stablePasses` passes in its last `stableWindow` entries.
+- **Blocked**: the first section that is not acquired or has fewer than `acquirePasses` passes in its last `acquireWindow` entries; then the first that is not in maintenance; then full runs. Acquired is for good and can be one lucky streak, which is why the first step also reads the latest entries.
+- **Interleaved review**: the section with the highest weight of `weightCold × (1 − recent cold rate) + weightRecency × staleness + weightEnd × position`. Staleness is the larger of `1 − 0.5^(days since last practiced / recencyHalfLifeDays)` and `1 − 0.5^(attempts since last practiced / kRecencyHalfLifeAttempts)`, and position is the section's end percent. A section with no recent cold attempts counts as a cold rate of 0, and one never practiced as fully stale. The section the last `interleaveRun` starts were all on is skipped, and later sections win ties.
+- **Backward chain**: the latest anchor whose run to 100 is not stable. A run becomes stable with `stablePasses` passes in its last `stableWindow` entries and stays stable until the passes fall more than `kKeepSlack` under that or none is left, replayed from the entries like maintenance.
 - **Growing windows**: windows of one section, then two, and so on, each sliding by one section; the first window with fewer than `windowPasses` passes.
 
 The current time is passed in, so the scheduler is a pure function of the log, the settings and the clock.
+
+Three of these rules are shaped by what they do over a visit, not by one answer:
+
+- Interleaved review counts staleness in attempts as well as in days, because within a visit one attempt makes a section fresh in days for good: the ranking then never moves, and the schedule asks for its top section three times and the second once, for the whole visit. With attempts, a section that is left alone rises until its turn comes. The cold rate is the recent one, so that a section that failed cold for a month and holds now gives way to one that started failing this week.
+- The backward chain reads its verdict after every run, and the anchor it stands on is by its nature the one whose odds are near the bar. A window of 10 is quieter than one of 5, and the slack keeps a stable run stable through one bad window. With a slack of 2 a lucky streak on a weak anchor would hold too long: a run the player finishes 40% of the time would count as stable a third of the time.
+- `kKeepSlack` and `kRecencyHalfLifeAttempts` are in `config.hpp` and are not settings.
 
 ## Flags
 
