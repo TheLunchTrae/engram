@@ -6,6 +6,8 @@
 - **Versions** lists a mod's other versions, and **Go back** installs an earlier one.
 - **Install betas**, off by default, offers the latest builds of the mods. It replaces **Offer prereleases**.
 - A beta is installed only when the Engram repository on GitHub has a record of its build.
+- When the newest version of a mod does not fit your Geometry Dash or Geode, the installer offers the newest earlier one that may, and remembers every version that did not fit.
+- After an install next to a disabled mod that the new one needs, the row says to enable that mod.
 - Loads without the Node IDs mod, which Engram and Engram Lab still need.
 
 # v0.1.0

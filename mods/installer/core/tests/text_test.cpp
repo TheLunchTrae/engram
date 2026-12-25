@@ -142,6 +142,45 @@ TEST_CASE("a disabled mod says so, and an update leaves it disabled") {
     CHECK(statusText(session, kExtra, 0) == "v1.1.0 installed. Restart the game to load it.");
 }
 
+TEST_CASE("an installed package that needs a disabled mod says to enable that one") {
+    Session session(kMods);
+    session.setInstalled(kMain, Installed{version("v1.0.0"), false, {}});
+    check(session, {release(kExtra, "v1.0.0", {needsMain(">=v1.0.0")})});
+    REQUIRE(session.request(session.entries()[kExtra].plan));
+    install(session);
+
+    CHECK(statusText(session, kExtra, 0) == "v1.0.0 installed. Enable Main to load it.");
+
+    session.setInstalled(kMain, Installed{version("v1.0.0"), true, {}});
+    CHECK(statusText(session, kExtra, 0) == "v1.0.0 installed. Restart the game to load it.");
+}
+
+TEST_CASE("a mod whose only new version does not fit says so") {
+    Session session = found();
+    session.addUnfit(kMain, version("v1.1.0"));
+    session.addUnfit(kExtra, version("v1.1.0"));
+
+    CHECK(statusText(session, kMain, 0) == "Not installed. v1.1.0 is made for another version of the game or of Geode.");
+    CHECK(statusText(session, kExtra, 0) == "v1.0.0 installed. v1.1.0 is made for another version of the game or of Geode.");
+    CHECK(actionText(session, kExtra).empty());
+}
+
+TEST_CASE("after a version that does not fit, the button installs the one that takes its place") {
+    Session session(kMods);
+    session.setInstalled(kMain, Installed{version("v1.0.0"), true, {}});
+    check(session, {release(kMain, "v1.1.0"), release(kMain, "v1.2.0")});
+    REQUIRE(session.request(session.entries()[kMain].plan));
+    REQUIRE(session.startNext().has_value());
+    session.addUnfit(kMain, version("v1.2.0"));
+    session.finishDownload(unfitText());
+
+    CHECK(
+        statusText(session, kMain, 0)
+        == "Could not install v1.2.0. It is made for another version of the game or of Geode. v1.1.0 is available."
+    );
+    CHECK(actionText(session, kMain) == "Update");
+}
+
 TEST_CASE("a disabled mod with nothing new says only that") {
     Session session(kMods);
     session.setInstalled(kExtra, Installed{version("v1.0.0"), false, {}});

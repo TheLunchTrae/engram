@@ -90,8 +90,8 @@ TEST_CASE("the tag says which mod a release belongs to") {
         CHECK(releases[1].mod == kEngram);
     }
     SUBCASE("anything else is no mod's release") {
-        for (const char* tag : {"v1.2.3", "engram-1.2.3", "engramv1.2.3", "engram-v1.2", "other-v1.2.3", "Engram-v1.2.3",
-                                "engram-v1.2.3/../../x", "engram-v1.2.3 ", "../engram-v1.2.3"}) {
+        for (const char* tag : {"v1.2.3", "engram-1.2.3", "engramv1.2.3", "engram_v1.2.3", "engram-v1.2", "other-v1.2.3",
+                                "Engram-v1.2.3", "engram-v1.2.3/../../x", "engram-v1.2.3 ", "../engram-v1.2.3"}) {
             CHECK_MESSAGE(countOf(release(tag, both)) == 0, tag);
         }
     }

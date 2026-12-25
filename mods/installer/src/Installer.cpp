@@ -187,7 +187,7 @@ Installer& Installer::get() {
 
 Installer::Installer() : m_session(catalog()) {
     const auto mods = catalog();
-    // A version that did not fit is declined only for the Geode and the game
+    // A version that did not fit is left out only for the Geode and the game
     // it did not fit.
     const bool samePlatform = saved(kUnfitOnKey) == platform();
     save(kUnfitOnKey, platform());
@@ -198,7 +198,7 @@ Installer::Installer() : m_session(catalog()) {
                 m_session.setDeclined(mod, *declined);
             }
         }
-        m_session.setUnfit(mod, Version::parse(saved(unfitKey(mods[mod]))));
+        for (const Version& unfit : parseVersionList(saved(unfitKey(mods[mod])))) m_session.addUnfit(mod, unfit);
         m_session.setPresence(mod, parsePresence(saved(presenceKey(mods[mod]))));
         // What a set left behind when the game ended in the middle of it.
         (void)asp::fs::remove(besidePackages(mods[mod], ".part"));
@@ -367,7 +367,7 @@ void Installer::install(std::size_t mod) {
     // withdraws it.
     this->readGeode();
     const Session::Entry& entry = m_session.entries()[mod];
-    if (entry.activity == Session::Activity::Failed) {
+    if (entry.activity == Session::Activity::Failed && m_session.canRetry()) {
         this->propose(m_session.retryPlan());
     } else if (!entry.offer) {
         return;
@@ -561,12 +561,11 @@ Result<std::vector<Need>> Installer::stage(const Session::Download& download, co
         return reject(std::move(*problem));
     }
     if (const auto fits = metadata.checkTargetVersions(); fits.isErr()) {
-        // This version cannot load here, so the game stops bringing it up
-        // until Geode or the game is another version.
-        m_session.setUnfit(download.mod, package.version);
-        save(unfitKey(managed), package.version.toString());
+        // This version cannot load here, so it is not offered again until
+        // Geode or the game is another version.
+        save(unfitKey(managed), versionList(m_session.addUnfit(download.mod, package.version)));
         log::warn("{} {} does not fit this game: {}", managed.name, package.version.toString(), fits.unwrapErr());
-        return reject("It is made for another version of the game or of Geode.");
+        return reject(unfitText());
     }
     auto needs = needsOf(metadata);
     if (!needs) return reject("What the package requires could not be read.");

@@ -35,11 +35,13 @@ The mods need certain versions of each other: Engram needs the installer, and En
 - When an update needs a newer version of another mod, the installer installs both together.
 - Before it installs more than the one mod you pointed at, it tells you everything that will change, as in "Engram will be updated from v0.2.0 to v0.2.1." for each mod, and asks.
 - A set is installed whole or not at all. If one download fails, nothing is installed, the row says why, and **Try again** starts over.
-- If no published version fits, the installer installs nothing and says which mod needs what.
+- If no published version meets what a mod needs, the installer installs nothing and says which mod needs what.
 
 ## What is checked before anything is installed
 
 The installer installs a package only after the download matches the size and the checksum published for it, by GitHub for a release and by the beta site for a [beta](betas.md), and only when the package names the mod and the version that were asked for and fits your versions of Geometry Dash and Geode. A package that fails any of this is deleted.
+
+Whether a version fits your game shows only once it is downloaded. If the newest version of a mod does not fit, the installer offers the newest earlier one that may, until you update Geometry Dash or Geode. If there is none, the row says which version is made for another version of the game or of Geode.
 
 Nothing in use is touched until every package of a set has passed.
 

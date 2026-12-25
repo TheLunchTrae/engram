@@ -2,8 +2,10 @@
 
 #include <compare>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace installer {
 
@@ -34,6 +36,11 @@ struct Version {
     friend bool operator==(const Version&, const Version&) = default;
     friend std::strong_ordering operator<=>(const Version&, const Version&) = default;
 };
+
+// Versions as one text, with a space between them, and the versions such a
+// text holds. What is no version is left out.
+std::string versionList(std::span<const Version> versions);
+std::vector<Version> parseVersionList(std::string_view text);
 
 // What one mod needs of another, as Geode reads a dependency in mod.json: a
 // version or a later one, or any version.

@@ -13,6 +13,7 @@ In the installer's list, the **i** button next to an installed mod opens Geode's
 
 Engram needs the installer, and Engram Lab needs Engram.
 
+- After you install the lab while Engram is disabled, its row says "Enable Engram to load it." Enable Engram on its page in Geode, then restart.
 - When you disable the installer, Geode tells you first that Engram will not load. The lab does not load without Engram.
 - Without the installer, disabled or uninstalled, Engram and the lab stay off until it is back.
 - Disabling or uninstalling the installer does not touch your Engram data.

@@ -1,5 +1,6 @@
 #include "installer/version.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <cstddef>
 #include <system_error>
@@ -72,6 +73,25 @@ std::string Version::toString() const {
     }
     if (stageNumber) text += "." + std::to_string(*stageNumber);
     return text;
+}
+
+std::string versionList(std::span<const Version> versions) {
+    std::string text;
+    for (const Version& version : versions) {
+        if (!text.empty()) text += " ";
+        text += version.toString();
+    }
+    return text;
+}
+
+std::vector<Version> parseVersionList(std::string_view text) {
+    std::vector<Version> versions;
+    while (!text.empty()) {
+        const std::size_t end = std::min(text.find(' '), text.size());
+        if (const auto version = Version::parse(text.substr(0, end))) versions.push_back(*version);
+        text.remove_prefix(std::min(end + 1, text.size()));
+    }
+    return versions;
 }
 
 std::optional<Requirement> Requirement::parse(std::string_view text) {

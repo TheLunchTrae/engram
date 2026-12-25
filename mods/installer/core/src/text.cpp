@@ -4,9 +4,14 @@ namespace installer {
 
 namespace {
 
+constexpr const char* kMadeForAnother = "made for another version of the game or of Geode.";
 constexpr const char* kGoingBack = "An earlier version may not read everything a newer one saved.";
 
 } // namespace
+
+std::string unfitText() {
+    return std::string("It is ") + kMadeForAnother;
+}
 
 std::string statusText(const Session& session, std::size_t mod, int percent) {
     const Session::Entry& entry = session.entries()[mod];
@@ -15,21 +20,33 @@ std::string statusText(const Session& session, std::size_t mod, int percent) {
         case Session::Activity::Queued: return "Waiting to download " + target;
         case Session::Activity::Downloading: return "Downloading " + target + " (" + std::to_string(percent) + "%)";
         case Session::Activity::Ready: return "Downloaded " + target + ". Waiting for the rest.";
-        case Session::Activity::Failed: return "Could not install " + target + ". " + entry.error;
+        case Session::Activity::Failed: {
+            std::string failed = "Could not install " + target + ". " + entry.error;
+            // The button installs the offer then, which is another version.
+            if (!session.canRetry() && entry.offer && entry.offer->version != entry.target->version) {
+                failed += " " + entry.offer->version.toString() + " is available.";
+            }
+            return failed;
+        }
         case Session::Activity::None: break;
     }
     const std::string offer = entry.offer ? entry.offer->version.toString() : std::string();
-    if (!entry.installed) return entry.offer ? "Not installed, " + offer + " available" : "Not installed";
+    const std::string unfit = entry.unfit ? ". " + entry.unfit->toString() + " is " + kMadeForAnother : std::string();
+    if (!entry.installed) return entry.offer ? "Not installed, " + offer + " available" : "Not installed" + unfit;
 
     std::string installed = entry.installed->toString() + " installed";
     if (entry.restartPending) {
-        return installed + (entry.disabled ? ". It stays disabled until you enable it." : ". Restart the game to load it.");
+        if (entry.disabled) return installed + ". It stays disabled until you enable it.";
+        if (const auto needed = session.disabledNeed(mod)) {
+            return installed + ". Enable " + std::string(session.entries()[*needed].mod->name) + " to load it.";
+        }
+        return installed + ". Restart the game to load it.";
     }
     if (entry.disabled) installed += " (disabled)";
     if (!entry.offer) {
         // A beta that stays while betas are off: the mod has no release.
         const bool stays = !session.betas() && !entry.installed->isFinal();
-        return stays ? installed + ". No release to go back to." : installed;
+        return stays && !entry.unfit ? installed + ". No release to go back to." : installed + unfit;
     }
     if (entry.offer->version < *entry.installed) return installed + ". Latest release: " + offer;
     return installed + ", " + offer + " available";
@@ -38,7 +55,7 @@ std::string statusText(const Session& session, std::size_t mod, int percent) {
 std::string actionText(const Session& session, std::size_t mod) {
     if (session.busy()) return {};
     const Session::Entry& entry = session.entries()[mod];
-    if (entry.activity == Session::Activity::Failed) return "Try again";
+    if (entry.activity == Session::Activity::Failed && session.canRetry()) return "Try again";
     if (!entry.offer) return {};
     return versionActionText(session, *entry.offer);
 }
