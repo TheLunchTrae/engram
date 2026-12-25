@@ -93,7 +93,7 @@ In practice mode on a tracked level, a small label in the bottom-left corner giv
 - The label is never shown outside practice mode.
 - While a [kept seed or a saved case](seeds.md) decides your attempt, the label ends in "kept seed" or in "case" and the case's name.
 - You can turn it off with **Show next anchor in practice mode** in the [settings](../reference/settings.md#interface).
-- On a level with tens of thousands of recorded attempts, the label can take a few attempts to follow what you just did. The panel is always up to date.
+- On a level with a few thousand recorded attempts or more, the label can take a few attempts to follow what you just did. The panel is always up to date.
 
 ## When anchors change
 

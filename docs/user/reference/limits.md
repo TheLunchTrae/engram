@@ -13,7 +13,7 @@ What the mods do not do, and where their numbers stop being exact.
 - The mode of an attempt is the mode it started in.
 - A place that only imported counts point to stays an anchor, because counts have no dates to judge it by.
 - Engram only recommends. It does not switch checkpoints or start positions for you.
-- On a level with tens of thousands of recorded attempts, the practice label can be a few attempts behind the panel.
+- On a level with a few thousand recorded attempts or more, the practice label and the cues can be a few attempts behind the panel.
 
 ## Seeds
 
