@@ -19,16 +19,17 @@ The core does not throw on input it cannot read: it returns an error, or skips t
 
 ## Hooks
 
-Every hook calls the original with the arguments it received and returns what the original returned. None changes input, physics, speed or hitboxes.
+Every hook calls the original with the arguments it received and returns what the original returned. None changes input, physics, speed or hitboxes. The game's random state is the one thing a hook writes, in practice mode on a tracked level: [The seed](#the-seed) says when.
 
 | Hook | When | What Engram does |
 | --- | --- | --- |
 | `PlayLayer::init` | before the original | Creates the level's `Tracker`. The first spawn can happen inside the original. |
 | `PlayLayer::resetLevel` | before the original | Ends an attempt still in progress at the player's position: as a death if the player is dead, as aborted otherwise. |
-| `PlayLayer::resetLevel` | after the original | Reads the spawn position and the mode and opens an attempt. Refreshes the practice label and picks the attempt's cues. |
+| `PlayLayer::resetLevel` | after the original | Reads the spawn position and the mode, gives the attempt its seed in practice mode when a seed option or the lab asks for one, and opens an attempt. Refreshes the practice label and picks the attempt's cues. |
 | `PlayLayer::destroyPlayer` | around the original, outermost | Reads the position before; after, records a death if the player is dead, or flags noclip if a hit did not kill. Does nothing after if the level was reset inside the original. After a death it takes back the cue helper's pending ticks, and in practice mode it can analyze the log for the label and the cues. |
 | `PlayLayer::levelComplete` | before the original | Records a completion. In practice mode it can analyze the log for the label and the cues. |
-| `PlayLayer::onQuit` | before the original | Ends an attempt in progress the same way `resetLevel` does. |
+| `PlayLayer::onQuit` | before the original | Ends an attempt in progress the same way `resetLevel` does. In practice mode, leaves no fixed seed behind. |
+| `PlayLayer::togglePracticeMode` | before the original | When practice mode is turned off: ends the lab's hold on the seed and leaves no fixed seed behind. |
 | `PlayLayer::updateTimeWarp` | after the original | Remembers the level's time warp for the speed monitor. |
 | `PlayLayer::postUpdate` | after the original | Samples frame timing and the x speed, tells the tracker where the player is, flags the game's own ignore-damage option, lets the cue helper tick, hides the label and the cues outside practice mode. |
 | `GJBaseGameLayer::processQueuedButtons` | before the original | On the play layer, while the attempt logs clicks: notes the timestamps of the queued inputs. |
@@ -136,7 +137,7 @@ Per section and per range:
 
 A day is decided when its cold attempts can no longer change the answer: enough passes already, or too many fails. Undecided days are skipped.
 
-Aggregates have no time. They add to anchor support and to a separate `imported` tally, and to nothing else. Flagged attempts are left out of everything unless `countFlagged` is set. Playback attempts, in which the lab played inputs back, are left out of everything whatever the setting.
+Aggregates have no time. They add to anchor support and to a separate `imported` tally, and to nothing else. Flagged attempts are left out of everything unless `countFlagged` is set. Playback attempts, in which the lab played inputs back, are left out of everything whatever the setting. An attempt on a [fixed seed](#the-seed) counts toward its anchor and is left out of the tallies, the rates and mastery.
 
 ## Schedules
 
@@ -206,7 +207,7 @@ Engram logs what the game applied: the step counter at that moment, the position
 
 ## Click statistics
 
-`analyzeClicks` (core) takes the attempts that count and have a whole click track. A playback attempt never counts.
+`analyzeClicks` (core) takes the attempts that count and have a whole click track. A playback attempt never counts, and neither does an attempt on a [fixed seed](#the-seed). Asked for one case, it takes that case's attempts instead and nothing else.
 
 **Entries.** Each attempt is classified into sections as for pass rates. A section's inputs are the clicks whose percent lies in it. An attempt that started on the section's anchor spawned within a tolerance of it, so everything it did before the next anchor belongs to the section; an attempt that entered running leaves out what it did before the anchor.
 
@@ -258,6 +259,11 @@ At each spawn in practice mode the play layer asks `cuesForAttempt` (core) for t
 | `labTimings` | out | The timings Engram keeps for the level. |
 | `cueTags` | out | The cue tags the player gave the level's clicks, of every section. |
 | `tagCue` | in | A cue tag for one click of a pattern's clicks, and where the pattern's section starts, in place of the tag the click has. Engram stores it in `lab.json`. |
+| `attemptSeed` | out | The seed the attempt in progress started from, and what set it. |
+| `holdSeed` | in | A seed for every coming attempt in practice mode, before the player's seed option, until it is released. |
+| `releaseSeed` | in | Ends the hold. |
+| `savedCases` | out | The level's saved cases. |
+| `caseClickAnalysis` | out | What `clickAnalysis` gives, from the attempts of one case alone. |
 
 The types are the core's, passed by value, so both mods must be built from the same sources. The lab compares `version` with its own before it does anything else.
 
@@ -290,7 +296,8 @@ Linking the lab against Engram's mod was the alternative. It needs an import lib
 - An attempt whose write fails is counted, the panel shows the count as "not saved", and the next attempt is written normally. One case is not exact: a write that fails after the whole record and before its newline leaves a record on disk that is counted as not saved until the log is read again.
 - `setTracking(false)` discards the attempt in progress and closes the file. `setTracking(true)` reads the log and opens the file; recording starts at the next spawn. If the log cannot be read or opened, tracking stays off and the panel says so instead of showing statistics, until the switch is turned off and on again.
 - An import whose write fails and that cannot be read back closes the file in the middle of a visit, because memory can no longer be made to match it. The effect is the same: nothing more is recorded, the attempts that follow are not counted as "not saved", and the panel says that the log could not be opened.
-- With tracking on it also holds the level's `ClickFile` and `LabNotes`. If the click log cannot be opened, attempts are logged without clicks for the visit.
+- With tracking on it also holds the level's `ClickFile`, `LabNotes` and `SeedBook`. If the click log cannot be opened, attempts are logged without clicks for the visit. If the seeds file cannot be read or understood, the level has no saved case for the visit and the panel's seeds page says why.
+- It holds the seed the lab asked for, and what the attempt in progress started from, for the panel, the label and the lab.
 - `guidance()` analyzes the log and the click log for the panel, every time.
 - The practice label's guidance is refreshed when the log has changed since the last analysis and that analysis lies at least 200 times its cost back, which keeps analysis for the label at about half a percent of play time. The cost is the smaller of the last two measurements, so one analysis the system held up does not set the pace. Analysis is linear in the log.
 - The refresh runs right after a death or a completion is recorded in practice mode, when the player cannot act. A death that a mod turns into an instant respawn is recorded at that respawn, and the refresh runs there.
@@ -301,6 +308,70 @@ On the level page there is no tracker. The panel reads the level's files and ana
 ## The practice label
 
 The label is created the first time a tracked level is played in practice mode. `resetLevel` sets its text and shows it; `postUpdate` hides it on the first frame where the level is not both tracked and in practice mode, whichever path led there. The panel refreshes it each time the panel rebuilds, because the game is paused then and no frame runs. "Stay at" or "go to" is decided by where the attempt spawned, not by where the player is.
+
+An attempt on a kept seed or a saved case's says so at the end of the label, with the case's name, so that a seed the player set is never in effect unseen. With the label turned off in the settings, the seeds page of the panel is where it shows.
+
+## The seed
+
+A level's random triggers pick by drawing from one generator that the game keeps. The generator's state when an attempt spawns is the attempt's **seed**, and a **case** is a starting point together with a seed: what the level's randomness does on an attempt from there. The same seed from another starting point is another case, because the draws in between are not made.
+
+Engram can give an attempt its seed. It does so in practice mode on a tracked level, and the player's **seed option** for the level says what it gives:
+
+| Option | What an attempt in practice mode starts from |
+| --- | --- |
+| Game's own | Whatever the game has. Engram writes nothing. This is the default. |
+| New every attempt | A new random seed, from a generator of Engram's own that the system seeds once. |
+| Keep seed | The kept seed: the one the attempt in progress started from when the player chose the option. |
+| Saved case | The seed of the case in use, for an attempt that starts within the anchor tolerance of the case's starting point. Any other attempt starts from whatever the game has. |
+
+A saved case is bound to the percent its attempt started at, not to an anchor: anchors are found again at every analysis, and a place does not move. The seed of a case is not given to an attempt from another place, where it would be a case the player never saw.
+
+The lab can ask for a seed too, through `holdSeed`: every coming attempt in practice mode then starts from that seed, whatever the player's option says, until the lab releases it, practice mode is left, tracking is turned off or the level is left. A request outside practice mode is refused. The lab holds a seed for its replays, whose attempts are playback attempts.
+
+### Where it happens
+
+`SeedBook` (core) holds the level's option and saved cases and their file, and `SeedBook::plan` decides what an attempt gets from the mode, the start percent, the tolerance, the lab's seed and a new random number that is passed in. It gives nothing outside practice mode, whoever asks.
+
+`writeSeed` in `mods/engram/src/hooks/PlayLayer.cpp` is the only place where a mod of this repository writes the game's random state. It has two callers, both in practice mode on a tracked level:
+
+- `seedAttempt` runs after the original `resetLevel` has returned, so nothing that the reset does to the state comes after it. It writes the planned seed, if there is one, and then reads the state back: that value is the attempt's seed, logged with what set it. Outside practice mode it returns before it reads or writes. It does no file access and no allocation beyond the case's name.
+- `leaveNoFixedSeed` runs before the original `togglePracticeMode(false)` and before the original `onQuit`, while the game is still in practice mode. When the last seed Engram wrote was a fixed one, it writes a new random seed. Whether the game seeds an attempt outside practice mode itself cannot be read in the bindings, and a state that a fixed seed decided must not be what a normal-mode attempt starts from.
+
+With tracking off there is no seed work at all, and on an untracked level the option cannot be set. The option is saved with the level, so it holds on the next visit, and the practice label and the seeds page say that it is on.
+
+### Statistics
+
+A **fixed seed** is one that Engram repeats: a kept seed, a saved case's, or the lab's. An attempt on one ran one case of the level, not the level as the game deals it, so `Attempt::countedInStatistics` leaves it out of the section tallies, the rolling and cold rates, mastery and the click statistics. It still started somewhere, which is what an anchor is about, so `Attempt::counted` takes it in for anchors. An attempt on a new random seed is the level as dealt and counts everywhere. The panel's totals name the number of attempts on a fixed seed.
+
+`analyzeClicks` takes a case to give the click statistics of that case alone: the attempts that started within the tolerance of the case's starting point from exactly its seed, whatever set it, so that the game dealing the case by chance counts with the attempts that were given it. `ClickAnalysis::ofCase` says which case an analysis is of. The lab asks for this through `caseClickAnalysis`, and never has two cases in one comparison. Two seeds are one case only when they are the same number: the game's generator, as the bindings show it, never lets the bits above the low 31 reach a draw, but Engram does not rest on that.
+
+### What is known, and how
+
+Read in the bindings for 2.2091, at the commit that [`build.yml`](../../.github/workflows/build.yml) pins:
+
+- `GameToolbox::fast_rand`, `fast_srand` and `getfast_srand` are inline on Windows, with their bodies in `bindings/2.2091/inline/GameToolbox.cpp`, and have addresses for macOS on Intel and on Apple Silicon. The Windows bodies read and write one 64-bit value at a fixed place in the game's own data. A call from a mod therefore reaches the game's generator on all three: on Windows the mod's copy of the body writes the game's variable, and on macOS the mod calls the game's function.
+- `fast_rand` advances the state as `state × 214013 + 2531011` and returns bits 16 to 30 of the result.
+- `RandTriggerGameObject::getRandomGroupID` draws once from it, and `GJBaseGameLayer::modifyObjectPhysics` draws for an advanced follow trigger. The cosmetic code whose bodies the bindings hold, such as the screen shake and the lightning flash, uses C's `rand()`, another generator, which Engram never touches.
+- `GJBaseGameLayer` has `m_randomSeed`, `m_recordSeed` and `m_replayRandSeed`, and the bindings note that `m_recordSeed` is the seed at the last full reset. `CheckpointObject` and `GJGameState` have no member named as random state.
+- The bindings hold no body of `PlayLayer::resetLevel` or `loadFromCheckpoint`. What the game does to the state at a respawn is not visible there.
+
+Read in other mods, at the commits in [Prior art](prior-art.md#loom-gd-mega-overlay-and-the-seed):
+
+- Loom, for 2.2091 on Windows and macOS, calls the same three functions, and writes the state after `resetLevel` has returned. That is the moment Engram uses.
+- Loom and GD Mega Overlay keep the state with a practice checkpoint themselves and write it back after the checkpoint is loaded, so the game's checkpoint does not restore it.
+- Practice Checkpoint Permanence does not read or write the state.
+
+Not known from reading, and confirmed only by [the in-game checks](in-game-checks.md#seeds):
+
+- That the game does not write the state between `resetLevel` returning and the attempt's first step. If it does, a seed Engram sets has no effect, and the checks show it at once.
+- That the same seed from the same starting point gives the same case. It holds when every draw before the random part is made at a moment that the level and the starting point decide. A trigger that draws when the player touches something, or in an order that depends on where the player is, draws at a moment the player's clicks decide, and then one seed can give more than one case. The panel says so while a fixed seed is in use.
+- What else draws from the generator. The bodies of most triggers are not in the bindings.
+- Whether the game seeds an attempt itself at a full reset. `leaveNoFixedSeed` exists because this is not known.
+- That the place the Windows bodies write to is the generator's state in this build. Loom's use of the same functions on Windows speaks for it.
+
+A level that makes its own randomness out of item counters, as Limbo does, draws nothing from the generator at the moment that matters, and no seed decides it.
+
+Another mod that sets the state at a respawn and Engram do not add up: the hook on `resetLevel` that runs last decides. Loom does it while it replays with its seed option on, and Mega Hack's source cannot be read. The attempt's logged seed is what Engram read back after its own write, so a later write by another mod is not in it.
 
 ## Storage
 
@@ -314,7 +385,7 @@ The mods are the same code on Windows and on macOS. The game is not the same bui
 
 What the mods rely on was read for macOS in the bindings at the commit that [`build.yml`](../../.github/workflows/build.yml) pins, in the Geode loader's source (SDK 6.1.0), and in other mods at the commits that [Prior art](prior-art.md) names. Reading does not show what the game does: [In-game checks](in-game-checks.md#on-a-mac) lists what a person confirms on a Mac.
 
-- **Hooks.** Every function that Engram, the lab and the installer hook has an address for Windows, for macOS on Intel and for macOS on Apple Silicon. An address does not show that the game calls the function everywhere, because a build can also inline it into a caller, and a hook misses such a call. Mods for 2.2091 that run on macOS hook most of the same functions there, with no other path for it: Blitzkrieg hooks `PlayLayer::init`, `resetLevel`, `destroyPlayer`, `levelComplete`, `updateTimeWarp` and `postUpdate`, `PauseLayer::customSetup` and `LevelInfoLayer::init`. Death Tracker hooks `GJBaseGameLayer::handleButton` and `MenuLayer::init`. Practice Checkpoint Permanence hooks `PlayLayer::togglePracticeMode`, and Click Between Frames hooks `GJBaseGameLayer::update` and `processCommands`. None of them hooks `PlayLayer::onQuit` or `GJBaseGameLayer::processQueuedButtons`, so for these two nothing but the address speaks for macOS. Where the hook on `onQuit` does not run, an attempt that is open when the level is left is still closed, as `aborted`, when the play layer is destroyed, and the lab's state goes with the layer. Where the one on `processQueuedButtons` does not run, a click is logged without a timestamp.
+- **Hooks.** Every function that Engram, the lab and the installer hook has an address for Windows, for macOS on Intel and for macOS on Apple Silicon. An address does not show that the game calls the function everywhere, because a build can also inline it into a caller, and a hook misses such a call. Mods for 2.2091 that run on macOS hook most of the same functions there, with no other path for it: Blitzkrieg hooks `PlayLayer::init`, `resetLevel`, `destroyPlayer`, `levelComplete`, `updateTimeWarp` and `postUpdate`, `PauseLayer::customSetup` and `LevelInfoLayer::init`. Death Tracker hooks `GJBaseGameLayer::handleButton` and `MenuLayer::init`. Practice Checkpoint Permanence hooks `PlayLayer::togglePracticeMode`, as Engram and the lab do, and Click Between Frames hooks `GJBaseGameLayer::update` and `processCommands`. None of them hooks `PlayLayer::onQuit` or `GJBaseGameLayer::processQueuedButtons`, so for these two nothing but the address speaks for macOS. Where the hook on `onQuit` does not run, an attempt that is open when the level is left is still closed, as `aborted`, when the play layer is destroyed, and the lab's state goes with the layer. Where the one on `processQueuedButtons` does not run, a click is logged without a timestamp.
 - **Inlined functions.** `GJBaseGameLayer::queueButton` and `shouldUseSubstepForButton` and `GJGameLevel::isPlatformer` are inline on Windows and have addresses on macOS. `GJBaseGameLayer::getModifiedDelta` is inlined on macOS, which Click Between Frames works around. No mod here hooks any of the four, so both platforms have the same hooks.
 - **Members.** For 2.2091 the bindings check the sizes of classes and the place of no member that the mods read, on either platform. For macOS they check among others `LevelSettingsObject`, `FMODAudioEngine` and `UILayer`, and for Intel also `PlayerObject`, `GJGameLevel` and `CheckpointObject`. They do not check `PlayLayer` or `GJBaseGameLayer` there, only for 64-bit Android. The two builds for macOS compute for both the sizes that are checked for Android, where all but three of the classes that both platforms check have the size they have on macOS, and the mods read none of the three.
 - **The input clock.** On macOS Geode stamps a key or mouse event with the event's own time, `NSEvent.timestamp`, and `getInputTimestamp()` returns `NSProcessInfo.systemUptime` (`loader/src/platform/mac/input.mm` and `util.mm`). Both count the seconds that the Mac has been awake since it started, so a click's timestamp minus the clock at the spawn is the time since the spawn, as on Windows.

@@ -148,8 +148,8 @@ For each case, play on a tracked level and read the last lines of `levels/<level
 ## Nothing changes the game
 
 - With the mod on and tracking on, a level plays the same: same physics, same speed, same deaths. A recorded macro or a known frame-perfect input still works, with click logging on and with cues showing.
-- In normal mode on a tracked level, nothing of Engram is on screen during play: no label, no marker line, and no tick sounds. The pause menu has Engram's **E** button and nothing else of Engram's, and its panel has no **Clicks** button. The end screen shows nothing of Engram.
-- From a start position without practice mode, the same holds during play and on the end screen. The panel has the **Clicks** button there.
+- In normal mode on a tracked level, nothing of Engram is on screen during play: no label, no marker line, and no tick sounds. The pause menu has Engram's **E** button and nothing else of Engram's, and its panel has no **Clicks** button and no **Seeds** button. The end screen shows nothing of Engram.
+- From a start position without practice mode, the same holds during play and on the end screen. The panel has the **Clicks** button there, and no **Seeds** button.
 
 ## Practice label
 
@@ -158,6 +158,29 @@ For each case, play on a tracked level and read the last lines of `levels/<level
 - It disappears on leaving practice mode and on switching to normal mode through PCP, without waiting for a respawn.
 - Turning tracking off in the pause menu removes it at once: it is gone behind the pause menu, before resuming. Turning tracking on shows it the same way, and changing the schedule rewrites it to match the panel's recommendation.
 - It is absent with **Show next anchor in practice mode** off.
+
+## Seeds
+
+These checks need a tracked level whose random triggers decide something you can see soon after a place you can start from. Boobawamba deals one of 3,840 cases near its start. Where a check fails, send the lines the attempts added to `attempts.jsonl`, the level's `seeds.json`, and Geode's log.
+
+- **The page**: the panel has a **Seeds** button beside the title on the level page, and in the pause menu in practice mode. The page has the three options, two lines about what is in effect and about the attempt, a note, the name box with **Save case**, and the saved cases. Nothing overlaps or leaves the panel, with a note of three lines and with a name of 24 characters. **Sections** and **Clicks** lead back, and the buttons respond after the panel has rebuilt.
+- **The game's own**: with **Game's own**, attempts from one starting point in practice mode deal different cases, as without the mod. Each line has a `seed` and no `seed_from`: Engram reads the generator's state at every respawn in practice mode on a tracked level, with any option, so this is also the first check, on each platform, that reading it does no harm. Note whether the seeds of attempts from the level start change from one to the next, and whether those of respawns at a checkpoint do: the game's own seeding is not known from the bindings, and [Architecture](architecture.md#what-is-known-and-how) wants the result.
+- **Keep seed**: pause while the case you want is on screen, and select **Keep seed**. The practice label ends in **kept seed**. Each of the next ten attempts from the same starting point deals that case, after deaths at different places and after a restart from the pause menu. Their lines have the same `seed` and `"seed_from":"kept"`. This is the check that a seed written after `resetLevel` returns decides the attempt. It is also the check that the write reaches the game's generator: on Windows the state is at a place the bindings name, and on a Mac the mod calls the game's own functions at the addresses the bindings name, which differ between Apple Silicon and Intel.
+- **From a checkpoint**: the same from a practice checkpoint that stands before the random part, and from a start position with practice mode on.
+- **Another starting point**: with a seed kept, move the checkpoint past a random trigger. The label still ends in **kept seed**, and the case from the new place need not be the one from the old.
+- **New every attempt**: the cases vary from attempt to attempt, the lines have `"seed_from":"fresh"`, and no two have the same `seed`.
+- **Saved cases**: in an attempt with one case on screen, type a name and select **Save case**: the case is listed with the attempt's starting percent and seed. Save a second case from another attempt at the same place. **Use** on the first: the label ends in **case** and the name, and every attempt from that place deals the first case, with `"seed_from":"case"` and `"case"` in its line. **Use** on the second deals the second. **In use** goes back to the game's own.
+- **A case keeps to its starting point**: with a case in use, respawn at a checkpoint elsewhere in the level. The label has no ending, and the line has no `seed_from`.
+- **Across visits**: with a case in use, leave the level, restart the game, and enter the level in practice mode at the same start position or saved checkpoint. The page shows the case in use, and the attempt deals the same case as before the restart.
+- **Normal mode is the game's**: with a seed kept, leave practice mode from the pause menu and play ten attempts in normal mode. The cases vary, the first one included, and no line has a `seed`. Do it three times over, and compare the first normal-mode attempt of each: they differ. The same with a start position and practice mode off, and with the level left in practice mode and entered again in normal mode.
+- **Practice Checkpoint Permanence**: **Keep seed** and a saved case repeat their case from a checkpoint that PCP saved, also after the game was restarted and PCP loaded the checkpoint. After a switch to normal mode with Integrated Normal Mode, the attempts deal varying cases and their lines have no `seed`.
+- **Statistics**: ten attempts on a kept seed or a saved case raise no count in the section table and none in the click list, and the totals line says **10 on a fixed seed**. An anchor still forms at a place only they started from. Attempts under **New every attempt** raise the counts.
+- **Names**: the box takes no character outside the allowed ones and no more than 24. A name that is taken, also in other capitals, and a name of spaces alone are refused with a message. **Delete** asks first and removes the case, and deleting the case in use goes back to the game's own.
+- **Without an attempt**: on the level page, **Keep seed** and **Save case** say to start an attempt in practice mode first, and **Game's own**, **New every attempt**, **Use** and **Delete** work.
+- **Nothing else changes**: on a level without random triggers, a known frame-perfect input still works with a seed kept and with **New every attempt**.
+- **A seeds file that cannot be understood**: with the game closed, replace the level's `seeds.json` with the text `x`. In the level, the page's note says that the file was kept as `seeds.json.corrupt`, the list is empty, and the folder holds `seeds.json.corrupt` with the `x`. Saving a case then writes a new `seeds.json`.
+- **A seeds file that cannot be read**: before entering the level, hold its `seeds.json` open with no sharing, as for the attempt log in [Buttons and panel](#buttons-and-panel). The page's note says that the file could not be read, an option still takes effect for the visit, a warning says that the choice could not be saved, and the file is unchanged after `$f.Close()`.
+- **Another mod's seed option**: with a bot's or a mod menu's seed option on together with **Keep seed**, note which of the two decides the case. Neither result is a failure of Engram's: the two do not add up, and the user guide says to turn one off.
 
 ## Anchors and statistics
 

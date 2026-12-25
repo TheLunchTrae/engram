@@ -23,9 +23,10 @@ std::string newSessionId() {
     return fmt::format("{}-{:04x}", nowMs(), device() & 0xffffu);
 }
 
-// A new seed for an attempt. The generator is seeded once from the system:
-// asking the system at every respawn could block.
+} // namespace
+
 std::uint64_t freshSeed() {
+    // Seeded once from the system: asking it at every respawn could block.
     static std::mt19937_64 generator = [] {
         std::random_device device;
         const std::uint64_t high = device();
@@ -33,8 +34,6 @@ std::uint64_t freshSeed() {
     }();
     return generator();
 }
-
-} // namespace
 
 Guidance computeGuidance(const LevelRecords& records, const LevelRef& level, std::optional<double> levelLength) {
     Guidance guidance;

@@ -26,8 +26,8 @@ using namespace engram::gd;
 
 // Each hook in this file calls the original with the arguments it was given
 // and returns what the original returned: input, physics, speed and hitboxes
-// are never changed. They only read the game, with one exception: seedAttempt
-// sets the game's random state as a practice attempt starts.
+// are never changed. They only read the game, with one exception: writeSeed
+// sets the game's random state, in practice mode on a tracked level.
 class $modify(EngramPlayLayer, PlayLayer) {
     struct Fields {
         std::unique_ptr<Tracker> tracker;
@@ -52,6 +52,9 @@ class $modify(EngramPlayLayer, PlayLayer) {
         double spawnPct = 0;
         bool speedArmed = false;
         bool timingDetection = true;
+
+        // Whether the last seed Engram gave the game was a fixed one.
+        bool fixedSeedWritten = false;
 
         // Noclip watch. The object is compared by address only.
         GameObject* firstHit = nullptr;
@@ -87,21 +90,38 @@ class $modify(EngramPlayLayer, PlayLayer) {
 
     // Gives the attempt that just spawned its seed and says what it is.
     //
-    // This is the one place where a mod of this repository writes the game's
-    // random state, which the level's random triggers draw from. It happens
-    // in practice mode on a tracked level, when the player's seed option or
-    // the lab's replay asks for a seed, and after the game's own reset has
-    // returned, so that nothing the reset does to the state comes after it.
-    // Everywhere else the state is not even read.
+    // The one place where a mod of this repository writes the game's random
+    // state, which the level's random triggers draw from. Its two callers
+    // run in practice mode on a tracked level. `fixed` says that the seed is
+    // one that Engram repeats from attempt to attempt.
+    void writeSeed(std::uint64_t seed, bool fixed) {
+        GameToolbox::fast_srand(seed);
+        m_fields->fixedSeedWritten = fixed;
+    }
+
+    // Gives the attempt that has just spawned the seed that the player's
+    // seed option or the lab's replay asks for, and says what the attempt
+    // starts from. It runs after the game's own reset has returned, so that
+    // nothing the reset does to the state comes after it. Outside practice
+    // mode the state is not even read.
     AttemptSeed seedAttempt(Tracker& tracker, Mode mode, double startPct) {
         AttemptSeed seed;
         const SeedPlan plan = tracker.planSeed(mode, startPct, m_levelLength);
         if (mode != Mode::Practice) return seed;
-        if (plan.seed) GameToolbox::fast_srand(*plan.seed);
         seed.source = plan.source;
-        seed.state = GameToolbox::getfast_srand();
         seed.caseName = plan.caseName;
+        if (plan.seed) this->writeSeed(*plan.seed, seed.fixed());
+        seed.state = GameToolbox::getfast_srand();
         return seed;
+    }
+
+    // For the moment practice mode or the level is left, while the game is
+    // still in practice mode. A fixed seed is for practice attempts alone:
+    // whether the game seeds an attempt outside practice mode itself is not
+    // known, so a state that a fixed seed decided is not left behind for
+    // one. The game gets a new random seed instead.
+    void leaveNoFixedSeed() {
+        if (m_fields->fixedSeedWritten && m_isPracticeMode) this->writeSeed(freshSeed(), false);
     }
 
     bool init(GJGameLevel* level, bool dontCreateObjects) {
@@ -283,6 +303,7 @@ class $modify(EngramPlayLayer, PlayLayer) {
 
     void onQuit() {
         if (auto* tracker = m_fields->tracker.get()) this->endOpenAttempt(*tracker);
+        this->leaveNoFixedSeed();
         PlayLayer::onQuit();
     }
 
@@ -291,6 +312,7 @@ class $modify(EngramPlayLayer, PlayLayer) {
         // respawn follows before practice mode is entered again.
         if (!practiceMode) {
             if (auto* tracker = m_fields->tracker.get()) tracker->releaseSeed();
+            this->leaveNoFixedSeed();
         }
         PlayLayer::togglePracticeMode(practiceMode);
     }

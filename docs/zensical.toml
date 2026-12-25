@@ -25,6 +25,7 @@ nav = [
     "engram/schedules.md",
     "engram/killer-clicks.md",
     "engram/cue-helper.md",
+    "engram/seeds.md",
     "engram/history.md",
   ] },
   { "Engram Lab" = [

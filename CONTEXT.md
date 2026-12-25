@@ -28,6 +28,11 @@ The words this repository uses, in the code, the files the mods write and the do
 - **Recommendation**: the anchor to start from next and where to play to, with a reason.
 - **Flagged attempt**: an attempt made with a speedhack or noclip. It is logged with the flag and left out of statistics unless the player chooses otherwise.
 - **Playback attempt**: an attempt in which the lab played an input back. It is logged with the mark and counts toward no anchor and no statistic, whatever the player chooses.
+- **Seed**: the state of the game's random generator when an attempt spawns. A level's random triggers draw from that generator, so the seed decides what they pick.
+- **Case**: what a level's randomness does on an attempt, as far as a seed decides it: a starting point together with a seed. The same seed from another starting point is another case.
+- **Seed option**: what Engram does with the seed of an attempt in practice mode on a tracked level: nothing, which leaves the game's own and is the default; a new random seed at every attempt; the **kept seed**; or the seed of the saved case in use.
+- **Saved case**: a case the player saved under a name. It applies to attempts that start within the tolerance of its starting point.
+- **Fixed seed**: a seed that Engram repeats from attempt to attempt: a kept seed, a saved case's, or the one the lab holds for its replays. An attempt on a fixed seed counts toward its anchor and toward no section or click statistic.
 - **Click**: one press or release of a button, as the game applied it. Its **kind** is the button, the player, and whether it went down or up.
 - **Click track**: every click of one attempt, in order. The **click log** holds a level's click tracks.
 - **Click pattern**: the passes of a section that made the same clicks in the same order.

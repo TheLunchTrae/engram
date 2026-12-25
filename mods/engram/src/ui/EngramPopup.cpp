@@ -593,14 +593,14 @@ void EngramPopup::buildSeeds(const SeedBook& seeds, Tracker* tracker, double tol
             this->onSeedOption(option);
         });
         item->setID(id);
-        this->placeItem(item, {x, kHeight - 74.f});
+        this->placeItem(item, {x, kHeight - 72.f});
     };
     optionButton(SeedOption::Game, kWidth / 2.f - 132.f, "game-seed-button"_spr);
     optionButton(SeedOption::Fresh, kWidth / 2.f, "fresh-seed-button"_spr);
     optionButton(SeedOption::Kept, kWidth / 2.f + 132.f, "keep-seed-button"_spr);
 
     this->place(
-        label(seedOptionSummary(seeds), "chatFont.fnt", 0.6f, kWidth - 30.f), {kWidth / 2.f, kHeight - 97.f}
+        label(seedOptionSummary(seeds), "chatFont.fnt", 0.6f, kWidth - 30.f), {kWidth / 2.f, kHeight - 95.f}
     );
     auto* attempt = label(
         attemptSeedSummary(
@@ -610,19 +610,21 @@ void EngramPopup::buildSeeds(const SeedBook& seeds, Tracker* tracker, double tol
         "chatFont.fnt", 0.55f, kWidth - 30.f
     );
     attempt->setColor(gray);
-    this->place(attempt, {kWidth / 2.f, kHeight - 110.f});
+    this->place(attempt, {kWidth / 2.f, kHeight - 108.f});
 
-    // Wrapped at the panel's width, which is in the label's own units.
+    // Wrapped at the panel's width, which is in the label's own units, and
+    // hung from its top edge: it has two lines or three.
     constexpr float kNoteScale = 0.5f;
     auto* note = CCLabelBMFont::create(
         seedNote(seeds).c_str(), "chatFont.fnt", (kWidth - 36.f) / kNoteScale, kCCTextAlignmentCenter
     );
     note->setScale(kNoteScale);
     note->setColor(seeds.savable() && !seeds.movedAside() ? ccColor3B{160, 200, 255} : ccColor3B{255, 130, 130});
-    this->place(note, {kWidth / 2.f, kHeight - 130.f});
+    note->setAnchorPoint({0.5f, 1.f});
+    this->place(note, {kWidth / 2.f, kHeight - 116.f});
 
     // Saving the seed of the attempt in progress under a name.
-    const float saveY = kHeight - 156.f;
+    const float saveY = kHeight - 162.f;
     auto* saveCaption = label("Save this attempt's seed as", "chatFont.fnt", 0.55f);
     saveCaption->setAnchorPoint({1.f, 0.5f});
     saveCaption->setColor(gray);

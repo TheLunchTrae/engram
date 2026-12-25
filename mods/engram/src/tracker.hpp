@@ -36,6 +36,9 @@ struct Guidance {
 // schedule. `levelLength` is the level's length in world units when known.
 Guidance computeGuidance(const LevelRecords& records, const LevelRef& level, std::optional<double> levelLength);
 
+// A new random seed for the game's generator.
+std::uint64_t freshSeed();
+
 // The newest level length an attempt in the log recorded.
 std::optional<double> loggedLevelLength(const LevelLog& log);
 

@@ -1,12 +1,13 @@
 # Formats
 
-Engram writes five kinds of file under the mod's save directory (`<Geometry Dash save folder>/geode/mods/thelunchtrae.engram/`) and reads two kinds of earlier history.
+Engram writes six kinds of file under the mod's save directory (`<Geometry Dash save folder>/geode/mods/thelunchtrae.engram/`) and reads two kinds of earlier history.
 
 ```text
 levels.json                          the per-level opt-in
 levels/<level key>/attempts.jsonl    one level's attempt log
 levels/<level key>/clicks.jsonl      one level's click log
 levels/<level key>/lab.json          the lab's timings and the cue tags for one level
+levels/<level key>/seeds.json        one level's seed option and saved cases
 exports/<level key>/level-<local time>.json
 exports/<level key>/session-<session id>.json
 ```
@@ -26,9 +27,12 @@ When a format's version is raised, an earlier Engram does this with a file of th
 | `attempts.jsonl`, `clicks.jsonl` | Skips and counts each line whose `v` it does not know, and never rewrites it. Those attempts are missing from its statistics and count again after an update. |
 | `levels.json` | Renames the file to `levels.json.corrupt` and reads it as empty: no level is tracked. A later version reads the new `levels.json`, so the earlier choices come back only when the file is renamed back by hand. |
 | `lab.json` | Reads it as empty and replaces it at the next save. The timings can be found again by running the lab. |
+| `seeds.json` | Renames the file to `seeds.json.corrupt` and reads it as empty: the level has no saved case and the seed is the game's own. The cases come back only when the file is renamed back by hand, under a version that reads it. |
 | An export | Is not read back by Engram. |
 
-`levels.json` and `lab.json` are written whole from the fields a version knows (`prefs.cpp` and `cues.cpp` in Engram's core). A field that a later version adds without raising `v`, as `cue_tags` is in `lab.json`, is read as absent by a version from before it and is gone once that version saves the file.
+`levels.json`, `lab.json` and `seeds.json` are written whole from the fields a version knows (`prefs.cpp`, `cues.cpp` and `seeds.cpp` in Engram's core). A field that a later version adds without raising `v`, as `cue_tags` is in `lab.json`, is read as absent by a version from before it and is gone once that version saves the file.
+
+A version from before the seed options does not know `seeds.json` and leaves it alone. It reads an attempt's `seed`, `seed_from` and `case` as absent, as it does every field it does not know, so it counts an attempt on a fixed seed in section and click statistics. The log keeps the fields, and the attempts are left out again after an update.
 
 The installer cannot tell which case a step back is, so it warns before every one that an earlier version may not read everything a newer one saved. A change that raises `v` of `levels.json` says so in the mod's changelog.
 
@@ -52,6 +56,9 @@ A reader skips a line it cannot use, counts it, and never rewrites it. A line is
 | `count` | 1 to 1,000,000,000 |
 | `level_id` | any 64-bit integer |
 | the counts of an `import` line | 0 to 2,147,483,647 |
+| `seed` | a string of decimal digits, 0 to 18,446,744,073,709,551,615 |
+
+A seed is a string and not a number, here and in every file, because it is a 64-bit value and a reader that keeps numbers as doubles rounds one above 2⁵³.
 
 The writer writes only lines its own reader accepts. `imported` is written for other readers; Engram derives it from `source`.
 
@@ -82,6 +89,9 @@ Lines are in the order they were written. Imported attempts are older than the l
 | `outcome` | `died`, `completed` or `aborted`. |
 | `speedhack`, `noclip` | Flags. A flagged attempt is left out of statistics unless the player chooses otherwise. |
 | `playback` | `true` when Engram Lab played inputs back during the attempt. Written only when true. Such an attempt counts toward no anchor and no statistic, whatever the player chose for flagged attempts. |
+| `seed` | The seed the attempt started from: the state of the game's random generator at the spawn, after anything Engram set, as a string of decimal digits. Written for an attempt in practice mode, the only mode Engram reads the state in. Optional. |
+| `seed_from` | What set the seed: `fresh`, `kept`, `case` or `lab` when Engram did, for the player's seed option or for the lab's replays. Absent, or `game`, when it is the game's own; a line with any other value is skipped. An attempt with `kept`, `case` or `lab` is on a fixed seed: it counts toward its anchor and toward no section or click statistic ([Architecture](architecture.md#the-seed)). |
+| `case` | The name of the saved case, when `seed_from` is `case`. |
 | `source` | `live`, `death-tracker` or `gd-native`. |
 | `imported` | `true` when `source` is not `live`. |
 | `pct_res` | Width of the bucket the percents were rounded down into: 0 for exact values, 1 for whole percents. |
@@ -173,6 +183,38 @@ A click track whose attempt is not in the attempt log is ignored. The attempt re
 
 A new timing replaces an earlier one of the same input whose `baseline_x` is within 10 units. The timings can be found again by running the lab, so a file that cannot be read, or is not an object with `v` equal to `1` and an array `timings`, is read as empty and replaced by the next save. An entry is left out when it lacks a field, holds a value of the wrong type or a number that is not finite, names a button other than 1 to 3 or a player other than 1 or 2, has `low_x` above `high_x`, has a `grain` that is not above 0 and at most 1, or has `clicks` outside 1 to 1,000. Engram refuses to store a timing it would leave out when reading.
 
+## The seeds file
+
+`seeds.json` holds a level's seed option and its saved cases. It is rewritten whole, through a temporary file, on every change the player makes on the panel's seeds page.
+
+```json
+{
+  "v": 1,
+  "option": "case",
+  "case": "Left path",
+  "cases": [
+    { "name": "Left path", "start_pct": 12.5, "seed": "1766473200123" },
+    { "name": "Right path", "start_pct": 12.5, "seed": "18446744073709551557" }
+  ]
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `option` | What Engram does with the seed of an attempt in practice mode: `game` for nothing, `fresh` for a new random seed at every attempt, `kept` for the seed in `kept`, `case` for the seed of the case named in `case`. |
+| `kept` | The kept seed, as a string of decimal digits. There while `option` is `kept`. |
+| `case` | The name of the case in use. There while `option` is `case`. |
+| `cases` | The saved cases, in the order they were saved, at most 64. |
+| `name` | A case's name: 1 to 24 characters out of letters, digits, spaces and ``- _ . , ' ( ) # + ! ? & :``, with no space at either end and no two in a row. No two cases have names that differ only in the case of their letters. |
+| `start_pct` | Where the attempt the seed was taken from started, in percent. The case's seed is given only to attempts that start within the anchor tolerance of it. |
+| `seed` | The case's seed, as a string of decimal digits. |
+
+A missing file is a level with the game's own seed and no saved case. The cases cannot be found again, so the file is never read as a shorter list:
+
+- A file that is read and is not an object with `v` equal to `1` and an array `cases`, or that holds a case this version would not have written, is renamed to `seeds.json.corrupt`, or `seeds.json.corrupt.2` and so on when that name is taken, and read as empty. The panel says so.
+- A file that cannot be read, or cannot be renamed, is left in place, and nothing is saved for the level until it is entered again. The panel says so.
+- An `option` that is missing, is not one of the four, or names a seed or a case that the file does not hold is read as `game`, and the cases are kept.
+
 ## The opt-in file
 
 `levels.json` holds what the player chose per level. It is rewritten whole, through a temporary file, on every change.
@@ -210,7 +252,8 @@ Exports are single JSON documents with `"schema": "engram.export"` and `"schema_
 | `cues` | Where the cue helper marks killer clicks: `push`, `button`, `player`, `section`, `x`, `from_lab`. Level exports only. |
 | `lab_timings` | The timings of the lab timings file. Level exports only. |
 | `cue_tags` | The cue tags of the lab timings file. Level exports only. |
-| `attempts` | The attempt records, as in the log. |
+| `saved_cases` | The saved cases of the seeds file: `name`, `start_pct`, `seed`. Level exports only. |
+| `attempts` | The attempt records, as in the log, with `seed`, `seed_from` and `case` where the log has them. |
 | `click_tracks` | The click tracks of the exported attempts; see below. |
 | `aggregates`, `imports` | The other log records. Level exports only. |
 
