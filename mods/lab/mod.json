@@ -52,7 +52,7 @@
 		"comfort-cps": {
 			"type": "float",
 			"name": "Comfortable presses a second",
-			"description": "The fastest you can keep pressing without it costing you consistency. When the lab compares click patterns, a pattern that asks for more than this for a second loses for it, and a short burst counts from one and a half times this rate.",
+			"description": "The fastest you can keep pressing without it costing you consistency. When the lab compares click patterns, a pattern that asks for more than this for a second has a lower estimate, and a short burst counts from one and a half times this rate.",
 			"default": 6.0,
 			"min": 2.0,
 			"max": 20.0

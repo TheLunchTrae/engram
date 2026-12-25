@@ -222,15 +222,15 @@ The comparison is `compare` in `mods/lab/core/src/compare.cpp`. It reads Engram'
 
 Two patterns are compared on the clicks they do not have in common. Their **shared clicks** are their leading clicks of the same kind whose surviving ranges meet. Up to there a run on one pattern is the same run as on the other, so those clicks say nothing about which pattern is easier, and a death among them belongs to neither. What is left of each pattern is its **side** of the comparison.
 
-A side's pass rate is read from the runs that tell its pattern from the other one: the pattern's passes, and the deaths that Engram judged against it and that got past the shared clicks ([Architecture](architecture.md#click-statistics)). So both the estimate and the pass rate answer the same question: once the shared clicks are done, how often does the rest pass?
+A side's pass rate is read from the runs that tell its pattern from the other one: the pattern's passes, and the deaths that Engram judged against it and that got past the shared clicks ([Architecture](architecture.md#click-statistics)). So the estimate and the pass rate answer the same question: once the shared clicks are done, how often does the rest pass?
 
-A section's patterns with too few passes for Engram to read deaths against are compared too, as **new patterns**. A pattern the player has just tried or recorded is one of these. Its passes say nothing of its pass rate, because its deaths went to other patterns, so only its estimate counts. A death among the clicks it shares with a pattern is left out of that pattern's side all the same.
+A section's patterns with too few passes for Engram to read deaths against are compared too, as **new patterns**. A pattern the player has just tried or recorded is one of these. Its passes say nothing of its pass rate, because its deaths went to other patterns, so it has an estimate and no verdict. A death among the clicks it shares with a pattern is left out of that pattern's side all the same.
 
 At most six patterns of a section are compared: its patterns, most passes first, then its new patterns.
 
 ### The estimate
 
-The **estimate** is the chance that a side passes, worked out from its clicks. It is the product of three parts.
+The **estimate** is the chance that a side passes, worked out from its clicks. It says why a pattern is easy or hard, and it decides no more than [a close call](#what-the-estimate-decides). It is the product of three parts.
 
 **Timing.** Each click has a chance that its timing is right, and the part is the product of those chances.
 
@@ -247,7 +247,7 @@ Where the player aims is left out on purpose. Engram measures it as the click's 
 
 **Strain.** Fast clicking costs consistency however much room each click has. The side's **sustained rate** is the most presses of one button of one player in any one second that ends on one of its presses, and its **peak rate** is that of its two fastest such presses in a row. A second that ends on one of the side's presses can reach back into the shared clicks, because the hand is as tired from those. The part is `exp(-strainScale × (strainPerCps × over + burstPerCps × burst))`, where `over` is the sustained rate above the comfortable rate and `burst` is the peak rate above `burstRatio` times the comfortable rate. The comfortable rate and the scale are the player's settings **Comfortable presses a second** and **Strain penalty (%)**.
 
-The estimate's **quality**, from 0 to 1, is how far it rests on measurement: that of its least measured click, which is the click's samples out of `fullSamples`, and at least a half for a click with a sweep. A side with no click has quality 0: the estimate has nothing to rate.
+An estimate is **measured** when each click of its side has a sweep or `minAttempts` samples. One that is not rests on guesses. A side with no click has no estimate: there is nothing to rate.
 
 ### Cues
 
@@ -259,14 +259,9 @@ The lab suggests an audio cue for a click that falls on **the beat the player's 
 
 ### Real results
 
-The pass rate the lab **expects** of a side starts from the estimate and is corrected by the side's runs. The estimate counts as a number of attempts, with the estimate's share of them passed, on top of one pass and one death that stand for knowing nothing. The side's latest `recentAttempts` runs are added to that.
+The pass rates alone say which pattern is easier. They hold everything the estimate models, and what it does not: how well a cue works, how the clicks lead into each other, what fast clicking does to this player.
 
-The estimate counts as `estimateAttempts × quality × (1 - fewest / settledAttempts)` attempts, the same for both sides:
-
-- The quality is the lower of the two sides'. An estimate that rests on measurement says nothing against one that is a guess, and counting it for one side alone would move that side and leave the other at even odds.
-- `fewest` is the number of latest attempts of the side that has fewer. Attempts take the estimate's place, and from `settledAttempts` on each side the estimate counts for nothing: real pass rates override it.
-
-The chance that one side's rate is the higher one is read from the two expected rates and how unsure each is, with a normal approximation. The same chance is read from the pass rates alone, and from the two estimates alone at what they still count for.
+The pass rate the lab **expects** of a side is that of its latest `recentAttempts` runs, on top of one pass and one death that stand for knowing nothing. The chance that one side's rate is the higher one is read from the two expected rates and how unsure each is, with a normal approximation.
 
 ### A fair comparison
 
@@ -277,33 +272,44 @@ A pattern played 500 times has had practice that a pattern played 40 times has n
 
 A leader with more practice than the other has to lead on both, and the lower of the two chances counts. A leader with less practice leads in spite of it, and the latest runs alone count: how well the other pattern once did takes nothing from it.
 
-Where neither pattern is clearly ahead, the pass rates alone say whether practice may be why. The comparison is **split** in two cases:
+Where neither pattern is clearly ahead, the two readings say whether practice may be why. The comparison is **split** in two cases:
 
 - **Ahead by practice.** The more practiced pattern clearly passes more often now, and did not after as little practice as the other has had.
 - **Catching up.** The less practiced pattern clearly passes more often than the other did after as little practice, and not clearly more often than the other does now.
 
-A split comparison is too early to tell, and the less practiced pattern needs the attempts. The estimate has no part in this: it says nothing about practice. Neither do fewer than `minAttempts` runs on a side, so a comparison with fewer is not split.
+A split comparison is too early to tell, and the less practiced pattern needs the attempts. Fewer than `minAttempts` runs on a side say nothing about practice, so a comparison with fewer is not split.
 
 Matched practice favors the newer pattern in one respect: the player learned the level on the older one. That is why it does not decide by itself.
 
 ### The verdict
 
-Two patterns against each other are a **duel**. Its leader is the side with the higher expected rate, and its **confidence** is one of four.
+Two patterns against each other are a **duel**. Its leader is the side with the higher expected rate, and its **confidence** is one of four. It rests on the pass rates alone.
 
 | Confidence | When |
 | --- | --- |
-| Confident | The chance is at least `confident` and both sides have `settledAttempts` runs, so that the chance is that of the pass rates alone. |
-| Leaning | The chance is at least `leaning`, and the pass rates alone reach `leaning` with `minAttempts` runs on each side, or the two estimates alone do. |
+| Confident | The chance is at least `confident` and both sides have `settledAttempts` runs. |
+| Leaning | The chance is at least `leaning` and both sides have `minAttempts` runs. |
 | Close call | Both sides have `settledAttempts` runs, the chance is below `leaning`, and the comparison is not split. |
 | Too early to tell | Everything else: too few runs, a lead that is not clear yet, or a split comparison. |
 
-A leaning takes pass rates or estimates that lean by themselves, because the two together can add up to a lead that neither carries: an estimate moves a side with few attempts further than a side with many. For the estimates to lean, both have to rest on measurement: a new pattern needs samples or a sweep of every click of its side before the lab leans either way.
+The chance starts from knowing nothing of either rate. Two patterns that a player is torn between are usually close, and there a lead of that size comes up by chance often: of two equal patterns, a look at 30 runs or more each names one about four times in ten, and is confident about one time in ten. The pass rates are of the latest `recentAttempts` runs, so the verdict on two close patterns also keeps moving, and over a long stretch of play it can be confident of each in turn. A wrong name costs little there. Patterns that are far apart are rarely named the wrong way around.
 
-The **basis** of a leaning is the pass rates when they lean by themselves, and the estimate otherwise. Every other verdict rests on the pass rates. The **reason** is the pass rate on that basis, and otherwise the part of the estimate the leader is ahead by: timing, clicks, or strain. For strain the reason cites the rate kept up for a second or the fastest two presses, whichever the leader saves more by. A **concession** names a part the leader is behind by, as in "Less room, but you hit it more consistently".
+**What would settle it** is the number of attempts that brings each side to `settledAttempts` runs, from where every verdict but a split one is given, or, when the comparison is split, as many attempts on the less practiced side as it has had fewer, `recentAttempts` at most. A sweep is suggested for a side that has fewer runs than that and a click that a sweep would measure and none has: until its runs are in, a measured estimate is what there is to know about it.
 
-**What would settle it** is the number of attempts on each side that would make the difference seen a sure one, as many attempts on the less practiced side as it has had fewer, `recentAttempts` at most, when the comparison is split, and a sweep of a side that has few runs and a click that a sweep would measure and none has. A close call needs more attempts than the lab reads a pass rate from, so the two are as easy as each other as far as the lab can see.
+Every pattern of a section meets every other. The **leading** pattern is the one that loses the fewest duels, then wins the most, then has the most close calls broken for it, and the more used one of equals. It is recommended when it leans ahead of every pattern there is enough to judge, which is every pattern with `minAttempts` runs, and the comparison is as sure as the least sure of those duels. So beating a third pattern does not recommend one that is level with a second. Patterns with fewer runs are listed with what would settle them, and do not take the recommendation away.
 
-Every pattern of a section meets every other. The **leading** pattern is the one that loses the fewest duels and wins the most, and the more used one of equals. It is recommended when it leans ahead of every pattern there is enough to judge, which is every pattern with `minAttempts` runs, and the comparison is as sure as the least sure of those duels. So beating a third pattern does not recommend one that is level with a second. Patterns with fewer runs are listed with what would settle them, and do not take the recommendation away.
+### What the estimate decides
+
+The estimate has a **favorite** in a duel when both sides are measured and the two estimates differ by at least a hundredth. The favorite is by the **part** it is ahead by most: timing, clicks, or strain, and for strain either the rate kept up for a second or the fastest two presses, whichever it saves more by. Two timing parts within `timingNoise` of each other count as equal, because samples do not tell spreads apart any closer. How many clicks there are and how fast they come are known exactly, and count from there.
+
+The favorite does two things:
+
+- **It explains.** Beside a verdict stands what the estimate has for the pattern that is ahead, "By the estimate, it has fewer clicks to get right: 3 against 7.", or against it, "Less room, but you pass it more often". With too few runs for a verdict, it is said as what the estimate finds.
+- **It breaks a close call**, for the pattern that is ahead by a hair or of two that are even, as in "Close call, slightly for pattern 2: you pass both about as often, and pattern 2 has fewer clicks to get right". That is a preference and no recommendation. An estimate for the pattern that is behind breaks nothing.
+
+The last rule holds because an estimate against the pass rates says nothing. Between simulated pairs of ways through a section, in a close call at 30 to 60 runs each, the estimate's favorite was the worse way in half the cases or more where the pass rates pointed to the other one, and in 20 to 27% of cases where they did not and the ways were at least 3 points apart.
+
+With fewer runs the estimate decides nothing either. A click has no more samples than its pattern has runs, so an estimate that rests on them has runs beside it to go by, and a sweep measures the room of a click and not the player.
 
 ### Weights
 
@@ -321,11 +327,11 @@ Each of these is a judgment call unless it says otherwise. None is measured, and
 | `slip` | 0.005 | The chance that a click goes wrong for a reason other than timing. |
 | `strainPerCps` | 0.06 | The cost of each press a second above the comfortable rate, kept up for a second. |
 | `burstRatio`, `burstPerCps` | 1.5, 0.03 | From where a short burst strains, and how much. |
-| `fullSamples` | 20 | Samples that make a click's measurement count in full. |
-| `estimateAttempts` | 8 | What the estimate is worth against real attempts, before there are any. |
+| `habitSamples` | 20 | Samples of a click that make its spread one of the player's habits. |
+| `timingNoise` | 0.05 | How close two timing parts are as good as equal. |
 | `recentAttempts` | 50 | The runs a pass rate is read from. |
-| `minAttempts` | 10 | Fewer runs say nothing by themselves. |
-| `settledAttempts` | 30 | From here the pass rates stand alone, and a difference that does not show is a close call. |
+| `minAttempts` | 10 | Fewer runs say nothing by themselves, and neither do fewer samples of a click. |
+| `settledAttempts` | 30 | From here a comparison can be confident, and a difference that does not show is a close call. |
 | `leaning`, `confident` | 0.8, 0.95 | How likely the leader must be the easier one. |
 
 ### What the comparison cannot know
@@ -346,9 +352,9 @@ Each of these is a judgment call unless it says otherwise. None is measured, and
 - **Shared clicks can differ.** Two patterns can need the same click in different places within ranges that meet. The lab takes them for one click, and a sweep's window for it is found on one of the patterns.
 - **A death among shared clicks counts for neither pattern.** The pass rates therefore say nothing about a pattern that makes the shared clicks themselves harder. Against a new pattern, the same holds for a death with no input after the shared clicks.
 - **A third pattern.** A death among the clicks that two patterns share counts against one of the two, the more used one where nothing else says, when either is compared with a third.
-- **A pattern with no click of its own.** When one pattern is another without its last clicks, its side is empty and has no estimate, so only pass rates can decide between the two.
+- **A pattern with no click of its own.** When one pattern is another without its last clicks, its side is empty and has no estimate, so nothing breaks a close call between the two.
 - **Entering with a button held.** A section that the player runs into with a button held begins with a release, and is another pattern from the same clicks begun with a press. The lab compares the two as ways through the section, and what the player does before the section decides which of them a run is.
-- **The estimate is not calibrated.** Its weights are judgment calls, so it can be far from a pattern's real pass rate. Until attempts take its place, an estimate that a pattern's own attempts speak against still counts for what it is worth.
+- **The estimate is not calibrated.** Its weights are judgment calls, so it can be far from a pattern's real pass rate.
 - **A new pattern's deaths.** Engram reads no death against a pattern with too few passes, so a death on a new pattern is counted against the pattern it followed longest, until the new one has enough passes.
 - **Intent.** A death is judged against the pattern it followed. A player who meant one pattern and clicked like another is counted for the other.
 - **The model is simple.** Timing errors are taken as normal and independent between clicks that are not chained, and the chance of two patterns' rates is a normal approximation.
@@ -358,7 +364,7 @@ Each of these is a judgment call unless it says otherwise. None is measured, and
 The panel has three views. The button beside the title switches between Sweeps and Patterns, and **Cue tags** in the Patterns view opens the third, which **Back** leaves.
 
 - **Sweeps** shows what the lab is doing, its buttons and what the sweeps found.
-- **Patterns** shows one section that the player has passed in more than one way: the verdict and its reason at the top, then the leading pattern and every other pattern with its pass rate, its estimate, its clicks, its fastest second and its tightest click, and for each other pattern where it stands and what would settle it. The arrows step through the sections.
+- **Patterns** shows one section that the player has passed in more than one way: the verdict and its reason at the top, then the leading pattern and every other pattern with its pass rate, its estimate, its clicks, its fastest second and its hardest click, and for each other pattern where it stands and what would settle it. The arrows step through the sections.
 - **Cue tags** lists the clicks of the patterns on show, each with its room, where the room is known from, the spread and the chance. The arrows move the selection, and **Cue** gives the selected click the next tag: visual, audio, none, and back to not set.
 
 The patterns are read from Engram and compared when the Patterns view opens, which includes the search for a beat. That search takes tens of milliseconds, so it runs once for each visit. A tag compares the patterns again with what was read then, and reads only the tags afresh. The panel is the only place the comparison shows: nothing of it is drawn during play.

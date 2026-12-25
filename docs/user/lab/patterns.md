@@ -19,39 +19,49 @@ The top of the view gives the verdict and the reason:
 | Verdict | Meaning |
 | --- | --- |
 | **Play pattern 2 (confident)** | You have played both enough, and you pass this one clearly more often. |
-| **Play pattern 2 (leaning)** | It looks easier, from fewer attempts, from a lead that is not yet sure, or from the estimate alone. More play can still change it. |
+| **Play pattern 2 (leaning)** | You pass it more often, from fewer attempts or by a lead that is not yet sure. More play can still change it. |
+| **Close call, slightly for pattern 2** | You have played both enough and pass them about as often. The lab's estimate prefers this one, which is a hint and no more. |
 | **Close call** | You have played both enough and pass them about as often. Play the one you like. |
 | **Too early to tell** | There is not enough to go on yet. The lab names no winner on a handful of attempts. |
 
-The reason is one line, such as "Less room, but you hit it more consistently.", "Fewer clicks to get right: 3 against 7.", or "You pass it more often: 41 of the last 50 against 30 of the last 50."
+Your pass rates decide the verdict. The estimate breaks a close call and says what makes a pattern easier or harder. The line under the verdict has both:
+
+- "You pass it more often: 41 of the last 50 against 30 of the last 50. By the estimate, it has fewer clicks to get right: 3 against 7."
+- "Less room, but you pass it more often: 41 of the last 50 against 30 of the last 50." You time a narrow click well, perhaps because it has a good cue.
+- "You pass both about as often, and pattern 2 has fewer clicks to get right: 3 against 7."
+- "You pass both about as often, and pattern 2 is easier on the hand: up to 3 presses a second against 9."
+
+With three patterns or more, the lab recommends one only when it is ahead of every other one you have at least 10 attempts on.
 
 ## What each pattern's row shows
 
 Under the verdict, each pattern has a row with what the verdict is made of:
 
 - **Passes**: how many of your latest attempts on the pattern passed. Only the part where the two patterns differ counts. A death before they part belongs to neither.
-- **Estimate**: the chance of passing that part, worked out from the points below. It stands in while you have few attempts, and your real pass rate takes over as attempts come in: with about 30 attempts on each pattern, only your pass rates decide.
+- **Estimate**: the chance of passing that part, worked out from the points below. Use it to see what makes a pattern hard. Your real pass rates decide between two patterns.
 - **Clicks**: every click is one more thing to get right, so more clicks lower the estimate by themselves.
-- **Presses a second**: fast clicking costs consistency even when each click has room. A pattern loses for every press a second above what you find comfortable.
-- **Tightest click**: its **room**, the stretch of time in which the click works, and your **spread**, how much your timing of it varies. A narrow click that you place within a few milliseconds beats a roomy click that you scatter.
+- **Presses a second**: fast clicking costs consistency even when each click has room, so every press a second above what you find comfortable lowers the estimate.
+- **Hardest click**: the click most likely to go wrong, with its **room**, the stretch of time in which the click works, and your **spread**, how much your timing of it varies. A narrow click that you place within a few milliseconds is easier than a roomy click that you scatter. **No limit found yet** means that no death shows where the room ends.
 
-A pattern you have passed only once or twice is listed as a **new pattern**. It has no pass rate yet, and the lab says nothing for or against it until it has your timings or a sweep for each of its clicks.
+A pattern you have passed only once or twice is listed as a **new pattern**. It has no pass rate yet, so the verdict on it is **Too early to tell**. Once every click of it has a sweep, the lab says what its estimate has for or against it.
 
-Under each of the other patterns the lab says what would settle the comparison: about how many more attempts on which pattern, or a sweep.
+Under each of the other patterns the lab says how many more attempts it needs on which pattern to judge the two, and where a sweep would show it more. Enough attempts bring a verdict, which can be that the two are a close call.
 
 ## How the lab compares
 
 **It compares only where the patterns differ.** Two patterns often begin with the same clicks. Up to the point where they part, a run on one is the same run as on the other, so those clicks say nothing about which is easier, and a death among them counts for neither pattern.
 
-**It starts from an estimate.** For the part that differs, the lab estimates the chance of passing from three things:
+**Your pass rates decide.** The lab reads your latest 50 attempts on each pattern. It names a pattern from 10 attempts on each, and says **confident** from 30 at the earliest.
+
+**An estimate says why.** For the part that differs, the lab also estimates the chance of passing from three things:
 
 - *Timing.* For each click, the lab sets its room against your spread: how likely is it that a timing as scattered as yours lands inside the room?
 - *The number of clicks.* Each click has a small chance of going wrong for a reason that is not its timing.
 - *Strain.* Each press a second above the rate you find comfortable costs a little, and so does a short burst.
 
-**Your real pass rates take over.** The estimate counts like a handful of attempts. Each real attempt takes some of its weight away, and from about 30 attempts on each pattern only the pass rates count.
+A cue you can rely on, clicks you can keep up with, and room to be off by a little all show in your pass rate already. That is why the estimate never overrules it. When you pass two patterns about as often, the estimate settles which one to try first, as long as it does not point to the one you pass a little less.
 
-**It asks how sure the difference is.** The verdict names a pattern only when the lead is unlikely to be chance.
+**It asks how sure the difference is.** The verdict names a pattern when the lead is more than a small one. Between two patterns that are nearly as easy as each other, a lead can still be luck, and the verdict can change as you play on. Little is lost then, whichever you play.
 
 ### Where a click's room comes from
 
@@ -105,14 +115,14 @@ When a click falls on the beat that your own clicks keep through the level, the 
 
 | Setting | What it does |
 | --- | --- |
-| **Comfortable presses a second** | The fastest you can keep pressing without losing consistency, 6 unless you change it. Patterns that ask for more lose for it when they are compared. A short burst counts from one and a half times this rate. |
-| **Strain penalty (%)** | How much a pattern loses for being faster than that. 100 is the lab's own weight, and 0 turns the penalty off. |
+| **Comfortable presses a second** | The fastest you can keep pressing without losing consistency, 6 unless you change it. A pattern that asks for more has a lower estimate. A short burst counts from one and a half times this rate. |
+| **Strain penalty (%)** | How much a pattern's estimate loses for being faster than that. 100 is the lab's own weight, and 0 turns the penalty off. |
 
 ## What the comparison does not know
 
 - It rates what you have played. It cannot say that a way you never tried would be better.
 - Two patterns differ in their clicks: how many there are, which button they are on, or whether you come into the section already holding. Two ways through a section that use the same clicks at other moments count as one pattern, with a wide room and a wide spread, and are not compared.
-- The estimate can be well off your real pass rate. It counts for less with every attempt, and for nothing once you have about 30 attempts on each pattern.
+- The estimate can be well off your real pass rate. When it breaks a close call, it points to the harder pattern about one time in four.
 - Where two patterns start with the same clicks, those clicks are left out, even if one pattern needs them placed more exactly.
 - The estimate assumes that you aim at the middle of a click's room. If you are early or late by habit, the cue helper is the tool for that.
 - The numbers the estimate is built from, such as how much a tag counts or what each press a second costs, are starting values that have not been tuned on real play.
