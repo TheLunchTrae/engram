@@ -375,6 +375,7 @@ These need published releases to read: at least one of each mod, released in the
 - With both offered at once, the question lists both, and the list downloads one after the other.
 - With everything up to date, the main menu asks nothing, and the list shows each version as installed with no **Update** button.
 - Closing the list during a download and opening it again shows the download still running or finished.
+- Pressing **Update** twice as fast as the mouse allows starts one download. No warning that nothing was installed appears.
 
 ### Sets
 
