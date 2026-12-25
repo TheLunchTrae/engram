@@ -128,8 +128,9 @@ For each case, play on a tracked level and read the last lines of `levels/<level
 - After 20 passes of one section with logged clicks and some deaths in it, the list shows a row for each click a death is put down to, most deaths first: section, the click's number and kind, percent, deaths with their share, typical timing as early or late, and spread. The second line names what the deaths were.
 - A click that takes 15% of the section's latest 50 deaths or more, with at least three of them, is marked as a killer click and its row is tinted.
 - **The click that kills**: pass a section of ten clicks or more 20 times, and die there about ten times at one jump that you know to be the hard one. Its row is first in the list. Note how many killer clicks it has beside that one.
-- **Two players**: in two-player mode, pass a section at least 20 times in which both players tap together. The section has click statistics, and the list has one row for each player's click and no second pattern for the order the two came in.
+- **A press that comes too late**: run into the obstacle of a jump without pressing, a few times. The jump's row says **missing or too late** for them.
 - **A mastered click**: once 50 deaths of the section have followed the last one at a click, the click has no row.
+- **Two players**: in two-player mode, pass a section at least 20 times in which both players tap together. The section has click statistics, and the list has one row for each player's click and no second pattern for the order the two came in.
 - The rows fit the list at every row count, the list scrolls, and long second lines shrink instead of leaving the panel.
 - **Passes before click statistics show**, **Killer click: share of deaths** and **Killer click: deaths** change the list the next time the panel opens.
 - The level export has `click_sections`, `ranked_clicks`, `cues`, `lab_timings` and `click_tracks`, and each click in `click_tracks` has `song_ms`. A pattern in `click_sections` has `shared_deaths`, and each of its links has `spread_gap` and `gap_samples`. Once a click is tagged in the lab, the export has `cue_tags`.

@@ -24,7 +24,7 @@ The list has one row for each click that deaths are put down to, with the most d
 | Typical | Whether you usually make the click early or late, against the middle of the range you survived in. **On time** when there is no difference worth naming. |
 | Spread | How much your timing of the click varies. |
 
-The second line of a row says what the deaths were: late, early, missing, extra, or in range. It also gives the width of the range you survived within, and says when the click is a killer click, when it belongs to a [chain](#chains), and when its cue comes from Engram Lab.
+The second line of a row says what the deaths were: late, early, missing or too late, extra, or in range. It also gives the width of the range you survived within, and says when the click is a killer click, when it belongs to a [chain](#chains), and when its cue comes from Engram Lab.
 
 A click with 15% of a section's latest deaths or more, and at least three of them, is a **killer click**. Its row is tinted. Both numbers are [settings](../reference/settings.md#clicks). If you ask for more than 50 deaths there, the list looks back over that many.
 
@@ -40,7 +40,7 @@ Engram works from your passes, because a pass shows clicks that worked.
     | --- | --- |
     | Early | Came before its surviving range. |
     | Late | Came after its surviving range. |
-    | Missing | Was left out. |
+    | Missing or too late | Never came. Either you left it out, or the run was dead before you made it. |
     | Extra | Is one the pattern does not have. |
     | In range | Every click was where it has worked before. The death goes to the last click before it. |
 
@@ -58,7 +58,8 @@ Engram measures a click by where the player was in the level, not by the time si
 - **Typical is a lower bound**: your real habit can be larger. A click so late that the run was already dead is not recorded, so it does not count toward it. And until you have died on both sides of a click, Engram does not know where the range ends. It then compares with the middle one of your surviving timings, which lean the same way as your habit.
 - **Spread** is your consistency. A wide spread on a click with a narrow surviving range means deaths on both sides.
 - **In range** deaths happened although the click was where it has worked before. Either the click needs a tighter timing than your passes have shown so far, or it depends on the click before it. See [Chains](#chains). Engram Lab can [measure the real window](../lab/measure.md).
-- **Missing** and **extra** are slips: a click left out, or a tap too many.
+- **Missing or too late** deaths have no click to show. At an obstacle that you jump late, you are dead before the press, and the record looks the same as if you had left it out. With late deaths beside them, take them for late ones too.
+- **Extra** is a tap too many.
 
 ## Chains
 

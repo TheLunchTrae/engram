@@ -92,7 +92,7 @@ std::string deathBreakdown(const DeathTally& deaths) {
     const std::pair<int, const char*> parts[] = {
         {deaths.late, "late"},
         {deaths.early, "early"},
-        {deaths.missing, "missing"},
+        {deaths.missing, "missing or too late"},
         {deaths.extra, "extra"},
         {deaths.inRange, "in range"},
     };
