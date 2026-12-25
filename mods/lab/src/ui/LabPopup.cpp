@@ -266,9 +266,19 @@ std::vector<LabPopup::ShownClick> LabPopup::shownClicks() const {
 
 void LabPopup::refreshBoard() {
     Lab* lab = Lab::active();
-    m_board = lab ? lab->comparePatterns() : PatternBoard{};
+    m_board = lab ? lab->comparePatterns(m_caseName) : PatternBoard{};
     if (m_comparison >= m_board.comparisons.size()) m_comparison = 0;
     m_click = 0;
+}
+
+void LabPopup::nextCase() {
+    std::size_t next = 0;
+    for (std::size_t i = 0; i < m_board.cases.size(); ++i) {
+        if (m_board.cases[i].name == m_caseName) next = i + 1;
+    }
+    m_caseName = next < m_board.cases.size() ? m_board.cases[next].name : "";
+    m_comparison = 0;
+    this->refreshBoard();
 }
 
 void LabPopup::cycleCue() {
@@ -380,19 +390,41 @@ void LabPopup::buildSweeps(Lab& lab) {
 void LabPopup::buildPatterns() {
     const Comparison* comparison = this->shown();
     const SectionClicks* section = this->shownSection();
+
+    // Which attempts the patterns are from. A level with no saved case has
+    // nothing to choose from.
+    const std::string of = m_board.ofCase ? "Case " + m_board.ofCase->name + ", " : "";
+    if (!m_board.cases.empty()) {
+        const std::string caption = m_board.ofCase ? "Case: " + m_board.ofCase->name : "All cases";
+        this->button(caption.c_str(), "case-button"_spr, kWidth / 2.f - 100.f, [this] {
+            m_message.clear();
+            this->nextCase();
+            this->rebuildLater();
+        });
+    }
+    if (m_board.ofCase && m_board.ofCase->name != m_board.caseInUse) {
+        this->button("Use case", "use-case-button"_spr, kWidth / 2.f + 100.f, [this] {
+            Lab* current = Lab::active();
+            if (!current || !m_board.ofCase) return;
+            m_message = current->useCase(*m_board.ofCase);
+            this->refreshBoard();
+            this->rebuildLater();
+        });
+    }
+
     if (!comparison || !section || comparison->duels.empty()) {
-        this->head("Click patterns", "");
+        this->head(m_board.ofCase ? "Case " + m_board.ofCase->name : "Click patterns", m_message);
         this->list({}, m_board.message);
         return;
     }
 
     const Duel& deciding = comparison->duels.front();
-    const std::string where = formatPct(section->fromPct) + " to " + formatPct(section->toPct) + ": ";
+    const std::string where = of + formatPct(section->fromPct) + " to " + formatPct(section->toPct) + ": ";
     // Without a recommendation the verdict names no pattern, so the reason
     // names the one it speaks of.
-    this->head(
-        where + verdictText(*comparison), comparison->recommends() ? reasonText(deciding) : standingText(deciding)
-    );
+    std::string note = m_message;
+    if (note.empty()) note = comparison->recommends() ? reasonText(deciding) : standingText(deciding);
+    this->head(where + verdictText(*comparison), note);
 
     // The leading pattern, then each other pattern with where it stands
     // against the leading one and what would settle it.
@@ -414,6 +446,7 @@ void LabPopup::buildPatterns() {
     const std::size_t count = m_board.comparisons.size();
     if (count > 1) {
         const auto step = [this, count](std::size_t by) {
+            m_message.clear();
             m_comparison = (m_comparison + by) % count;
             m_click = 0;
             this->rebuildLater();

@@ -2,6 +2,7 @@
 
 #include <engram/clicks.hpp>
 #include <engram/patterns.hpp>
+#include <engram/types.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -83,6 +84,28 @@ struct Input {
 // The most a recording holds. A run that goes past either is not recorded.
 inline constexpr int kMaxSteps = 14'400;
 inline constexpr std::size_t kMaxInputs = 4'096;
+inline constexpr std::size_t kMaxPicks = 16'384;
+
+// One thing the level picked at random in a run.
+struct Pick {
+    // How many steps the attempt had completed.
+    int step = 0;
+    // The trigger that picked, as the level numbers it.
+    int trigger = 0;
+    // The part of the game's random state that decides the pick: the low 31
+    // bits before it. Of a state's bits only 16 to 30 of the next one reach
+    // a draw, and no bit above them has a part in those.
+    std::uint32_t state = 0;
+};
+
+// What decides the random picks of a run: where it started, and the random
+// state it started from.
+struct RunSeed {
+    CaseKey key;
+    // Engram repeats the seed from attempt to attempt: the player practices
+    // this one case.
+    bool fixed = false;
+};
 
 // A run of the player's own, from a respawn to the moment it was captured,
 // which playback can repeat.
@@ -98,6 +121,21 @@ struct Recording {
     // How many steps the attempt had completed when the game first updated
     // the players: no input is inside a step before that one.
     int firstUpdate = 0;
+    RunSeed seed;
+    // What the level's triggers had done by the end of each step, as a
+    // number that is the same for the same groups in the same order:
+    // activity[n] after n steps.
+    std::vector<std::uint64_t> activity;
+    // What the level picked at random before the run's last step was over.
+    std::vector<Pick> picks;
+
+    // The one case that what the lab finds on this run is of. Nothing when
+    // the run says nothing about a case: the seed was the game's to deal,
+    // and the level picked nothing in it.
+    std::optional<CaseKey> ofCase() const {
+        if (seed.fixed || !picks.empty()) return seed.key;
+        return std::nullopt;
+    }
 
     int steps() const { return static_cast<int>(frames.size()) - 1; }
     int unitsInStep() const { return timing == Timing::InSteps ? kUnitsInStep : 1; }

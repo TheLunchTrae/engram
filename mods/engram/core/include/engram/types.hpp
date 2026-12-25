@@ -61,6 +61,8 @@ struct AttemptSeed {
 struct CaseKey {
     double startPct = 0;
     std::uint64_t seed = 0;
+
+    bool operator==(const CaseKey&) const = default;
 };
 
 // One run of the level, from a spawn to a death, a completion or an abort.

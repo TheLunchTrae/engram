@@ -25,6 +25,8 @@ enum class Notice {
     None,
     Done,               // every sweep is finished
     NotReproduced,      // the unchanged recording did not replay the same way twice
+    LayoutChanged,      // the level itself did something else in a replay of it
+    SeedLost,           // a replay did not start from the recording's seed
     WrongStart,         // a replay did not respawn where the recording began
     Interrupted,        // the player made an input during playback
     Restarted,          // the level restarted in the middle of a replay
@@ -136,20 +138,37 @@ public:
     // the input is the first player's, whichever key made it.
     void splitting(bool first, bool second, bool twoPlayerDual);
 
+    // The level's triggers spawned or toggled a group, which `what` stands
+    // for. Every layout a level can put in the player's way comes about like
+    // this, however the level chooses it.
+    void acted(std::uint64_t what);
+    // The level is about to pick at random, with the game's random state as
+    // it is before the pick.
+    void picked(int trigger, std::uint64_t state);
+
     // A player died.
     void died();
     // An input of the player's own, not one playback applied.
     void ownInput(const ClickKind& kind);
 
+    // What the attempt at hand started from, by Engram's record of it. An
+    // attempt on the seed held for the last recording's replays, as the one
+    // that begins when they are over, is as much practice of one case as the
+    // recorded run was, and no more: nobody chose that case.
+    RunSeed runSeed(const CaseKey& key, const AttemptSeed& started) const;
+
     // Starts verification and then the sweeps, from the run recorded since
     // the last respawn. `track` is Engram's click track of that run,
-    // `timing` how inputs reach the game now, and `startPct` where the run
-    // started. Without it the timings do not say which place in its section
-    // a click has.
+    // `timing` how inputs reach the game now, and `seed` what the run
+    // started from. Every replay has to start from that seed too: while
+    // `playing`, the caller has Engram hold it.
     Refusal start(
         const ClickTrack& track, const ClickAnalysis& analysis, Scope scope, const Limits& limits, Timing timing,
-        std::optional<double> startPct = std::nullopt
+        const RunSeed& seed
     );
+    // The random state the replay in progress started from, as Engram read
+    // it. Stops the replays when it is not the recording's seed.
+    void seeded(std::optional<std::uint64_t> state);
     // Ends the replays for a reason the session cannot see.
     void stop(Notice why);
 
@@ -196,6 +215,9 @@ private:
     void endRun();
     // The replay in progress did not keep to the recording where it had to.
     void strayed();
+    // What the level has done in the replay by now is not what it had done in
+    // the recording by the same step.
+    bool actedOtherwise() const;
     void passed();
     void verified(bool same);
     void letGo();
@@ -210,6 +232,12 @@ private:
     // The count of steps at the run's first update of the players, -1
     // before it.
     int m_liveFirstUpdate = -1;
+    std::vector<std::uint64_t> m_liveActivity;
+    std::vector<Pick> m_livePicks;
+
+    // What the level has done since the respawn, in the player's run or a
+    // replay.
+    std::uint64_t m_activity = 0;
 
     // The update of the players in progress.
     bool m_inUpdate = false;
@@ -257,6 +285,14 @@ private:
     // Frames up to its step must equal the recording's: no moved input can
     // have had an effect yet.
     Moment m_firstMoved;
+    // How many of the recording's picks the replay has made again.
+    std::size_t m_picks = 0;
+    // The level did something else in this replay than in the recording,
+    // where no moved input can account for it, or picked something else.
+    bool m_otherLayout = false;
+    // The same of any replay that verified the recording, which is tried
+    // again with its inputs in the other place.
+    bool m_layoutDiffered = false;
     Shifts m_shifts{};
 
     std::array<bool, 6> m_held{};

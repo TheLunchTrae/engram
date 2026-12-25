@@ -24,6 +24,8 @@ void Session::arm() {
     // the room for a whole recording is taken here.
     m_liveInputs.reserve(kMaxInputs);
     m_liveFrames.reserve(static_cast<std::size_t>(kMaxSteps) + 1);
+    m_liveActivity.reserve(static_cast<std::size_t>(kMaxSteps) + 1);
+    m_livePicks.reserve(kMaxPicks);
     m_order.reserve(kMaxInputs);
     m_buffered.reserve(kMaxInputs);
     m_state = State::Armed;
@@ -57,8 +59,8 @@ void Session::stop(Notice why) {
     m_resetWanted = false;
     // The player was watching the level play itself: say why it stopped. At
     // the level's end the game shows its own screen.
-    m_pauseWanted = why == Notice::Done || why == Notice::NotReproduced || why == Notice::WrongStart
-        || why == Notice::NotFlagged;
+    m_pauseWanted = why == Notice::Done || why == Notice::NotReproduced || why == Notice::LayoutChanged
+        || why == Notice::SeedLost || why == Notice::WrongStart || why == Notice::NotFlagged;
 }
 
 void Session::letGo() {
@@ -78,6 +80,9 @@ void Session::beginLive(const Frame& at) {
     m_liveInputs.clear();
     m_liveFrames.clear();
     m_liveFrames.push_back(at);
+    m_liveActivity.clear();
+    m_liveActivity.push_back(m_activity);
+    m_livePicks.clear();
     m_liveFirstUpdate = -1;
     m_live = true;
 }
@@ -93,6 +98,7 @@ void Session::spawned(const Frame& at) {
     m_dead = false;
     m_resetWanted = false;
     m_inUpdate = false;
+    m_activity = 0;
 
     if (m_state == State::Disarmed) return;
     if (this->playing()) {
@@ -160,6 +166,8 @@ void Session::beginRun() {
     m_order.clear();
     m_step = 0;
     m_updated = false;
+    m_picks = 0;
+    m_otherLayout = false;
     m_running = true;
     m_ended = false;
     m_markWanted = true;
@@ -255,6 +263,7 @@ std::span<const Planned> Session::afterStep(const Frame& frame) {
             m_live = false;
         } else {
             m_liveFrames.push_back(frame);
+            m_liveActivity.push_back(m_activity);
         }
         return {};
     }
@@ -268,13 +277,55 @@ std::span<const Planned> Session::afterStep(const Frame& frame) {
     // An input for inside a step that the game never updated the players in
     // was not applied, and the replay is not the run that was planned.
     const bool missed = m_nextInStep < m_schedule.inStep.size() && m_schedule.inStep[m_nextInStep].step < m_step;
-    if (missed || (mustMatch && frame != m_recording.frames[static_cast<std::size_t>(m_step)])) {
+    const bool elsewhere = mustMatch && frame != m_recording.frames[static_cast<std::size_t>(m_step)];
+    if (mustMatch && this->actedOtherwise()) m_otherLayout = true;
+    if (missed || elsewhere || m_otherLayout) {
         this->strayed();
         return {};
     }
 
     if (m_step == m_recording.steps()) m_ended = true;
     return m_phase == Phase::After ? this->due(m_step) : std::span<const Planned>{};
+}
+
+bool Session::actedOtherwise() const {
+    return m_activity != m_recording.activity[static_cast<std::size_t>(m_step)];
+}
+
+void Session::acted(std::uint64_t what) {
+    if (m_state == State::Disarmed) return;
+    // Each step of splitmix64, over what came before and this: the order
+    // counts, and a number that stands for little does too.
+    std::uint64_t mixed = m_activity + 0x9E3779B97F4A7C15u + what;
+    mixed = (mixed ^ (mixed >> 30)) * 0xBF58476D1CE4E5B9u;
+    mixed = (mixed ^ (mixed >> 27)) * 0x94D049BB133111EBu;
+    m_activity = mixed ^ (mixed >> 31);
+}
+
+void Session::picked(int trigger, std::uint64_t state) {
+    const auto deciding = static_cast<std::uint32_t>(state & 0x7FFF'FFFFu);
+    if (m_state == State::Armed) {
+        if (!m_live) return;
+        if (m_livePicks.size() >= kMaxPicks) {
+            m_live = false;
+            return;
+        }
+        m_livePicks.push_back({static_cast<int>(m_liveFrames.size()) - 1, trigger, deciding});
+        return;
+    }
+    // What the level picks once the recording's last step is over is not in
+    // the recording.
+    if (!m_running || m_ended) return;
+    // A moved click can move the moment of a pick, and not what is picked.
+    // Where it does change what is picked, the replay met another layout and
+    // says nothing about the recorded one.
+    const std::vector<Pick>& recorded = m_recording.picks;
+    if (m_picks >= recorded.size() || recorded[m_picks].trigger != trigger
+        || recorded[m_picks].state != deciding) {
+        m_otherLayout = true;
+        return;
+    }
+    ++m_picks;
 }
 
 void Session::strayed() {
@@ -288,7 +339,10 @@ void Session::strayed() {
 
 void Session::passed() {
     m_ended = false;
-    if (m_nextInStep < m_schedule.inStep.size()) {
+    // A pick that the recording has and the replay does not is another
+    // layout as well.
+    if (m_picks < m_recording.picks.size()) m_otherLayout = true;
+    if (m_nextInStep < m_schedule.inStep.size() || m_otherLayout) {
         this->strayed();
         return;
     }
@@ -320,6 +374,7 @@ void Session::verified(bool same) {
         );
         return;
     }
+    if (m_otherLayout) m_layoutDiffered = true;
     // A recording that repeated once and then did not is not one that
     // repeats, wherever its inputs are applied. The other place is worth a
     // try only for an input that is applied between steps.
@@ -331,7 +386,7 @@ void Session::verified(bool same) {
         this->endRun();
         return;
     }
-    this->stop(Notice::NotReproduced);
+    this->stop(m_layoutDiffered ? Notice::LayoutChanged : Notice::NotReproduced);
 }
 
 void Session::died() {
@@ -355,7 +410,7 @@ void Session::died() {
     const bool reached = m_firstMoved.step < m_step
         || (m_firstMoved.step == m_step
             && (m_firstMoved.slot == Slot::AfterStep || (m_firstMoved.slot == Slot::InUpdate && m_updated)));
-    m_sweep->report(reached ? RunOutcome::Died : RunOutcome::Untrusted, {});
+    m_sweep->report(reached && !m_otherLayout ? RunOutcome::Died : RunOutcome::Untrusted, {});
     this->endRun();
 }
 
@@ -392,9 +447,14 @@ void Session::ownInput(const ClickKind& kind) {
     this->stop(Notice::Interrupted);
 }
 
+RunSeed Session::runSeed(const CaseKey& key, const AttemptSeed& started) const {
+    if (started.source == SeedSource::Lab) return {key, m_recording.seed.fixed};
+    return {key, started.fixed()};
+}
+
 Refusal Session::start(
     const ClickTrack& track, const ClickAnalysis& analysis, Scope scope, const Limits& limits, Timing timing,
-    std::optional<double> startPct
+    const RunSeed& seed
 ) {
     if (m_state != State::Armed || !m_live) return Refusal::NotRecording;
 
@@ -402,13 +462,22 @@ Refusal Session::start(
     const Refusal refusal =
         makeRecording(timing, m_liveInputs, m_liveFrames, std::max(m_liveFirstUpdate, 0), track, recording);
     if (refusal != Refusal::None) return refusal;
-    if (startPct) recording.places = placesOf(analysis, *startPct, recording.clicks);
+    recording.places = placesOf(analysis, seed.key.startPct, recording.clicks);
     std::vector<Target> targets = planTargets(recording, analysis, scope);
     if (targets.empty()) return scope == Scope::Flagged ? Refusal::NothingFlagged : Refusal::NoInputs;
+
+    recording.seed = seed;
+    recording.activity = m_liveActivity;
+    // One made after the last step is of a step that the recording does not
+    // have.
+    for (const Pick& pick : m_livePicks) {
+        if (pick.step < recording.steps()) recording.picks.push_back(pick);
+    }
 
     m_recording = std::move(recording);
     m_targets = std::move(targets);
     m_limits = limits;
+    m_layoutDiffered = false;
     m_findings.clear();
     m_sweep.reset();
     m_target = 0;
@@ -421,6 +490,10 @@ Refusal Session::start(
     m_running = false;
     m_resetWanted = true;
     return Refusal::None;
+}
+
+void Session::seeded(std::optional<std::uint64_t> state) {
+    if (m_running && state != m_recording.seed.key.seed) this->stop(Notice::SeedLost);
 }
 
 void Session::runTrack(const ClickTrack* track) {

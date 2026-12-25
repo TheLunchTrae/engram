@@ -607,4 +607,18 @@ std::optional<Comparison> compare(const SectionClicks& section, const Evidence& 
     return comparison;
 }
 
+std::vector<Comparison> compareAll(
+    const ClickAnalysis& analysis, std::span<const LabTiming> timings, std::span<const CueTag> tags,
+    const Weights& weights
+) {
+    const std::vector<LabTiming> own = timingsOf(timings, analysis.ofCase, analysis.tolerancePct);
+    const std::vector<Habit> habits = habitsOf(analysis, weights);
+    const Evidence evidence{own, tags, analysis.tolerancePct, habits};
+    std::vector<Comparison> comparisons;
+    for (const SectionClicks& section : analysis.sections) {
+        if (auto comparison = compare(section, evidence, weights)) comparisons.push_back(std::move(*comparison));
+    }
+    return comparisons;
+}
+
 } // namespace engram::lab

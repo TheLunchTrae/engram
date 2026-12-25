@@ -1,5 +1,6 @@
 #pragma once
 
+#include <engram/seeds.hpp>
 #include <lab/compare.hpp>
 #include <lab/rhythm.hpp>
 #include <lab/session.hpp>
@@ -44,11 +45,18 @@ struct PatternBoard {
     ClickAnalysis analysis;
     // The lab's timings that Engram keeps for the level.
     std::vector<LabTiming> timings;
+    // The saved case that all of this is of. Nothing for the level as the
+    // game deals it.
+    std::optional<SavedCase> ofCase;
     // One for each section the player has passed in more than one way, in
     // level order.
     std::vector<Comparison> comparisons;
     // The beat the player's clicks keep, if they keep one.
     std::optional<Beat> beat;
+    // The cases the player saved for the level, and the name of the one in
+    // use, empty for none.
+    std::vector<SavedCase> cases;
+    std::string caseInUse;
     // Why there is nothing to compare, as a sentence. Empty when there is.
     std::string message;
 };
@@ -90,8 +98,12 @@ public:
     // The level's click patterns, compared afresh from what Engram keeps.
     // It reads and plays nothing back, so it needs no armed lab. The search
     // for the beat takes tens of milliseconds, so the panel asks once for
-    // each time it shows the patterns.
-    PatternBoard comparePatterns() const;
+    // each time it shows the patterns. With the name of a saved case, the
+    // patterns are of that case alone, and of the level as the game deals it
+    // with an empty name or one that no case has.
+    PatternBoard comparePatterns(const std::string& caseName) const;
+    // Has Engram put a saved case in use. Returns what to tell the player.
+    std::string useCase(const SavedCase& chosen) const;
     // Has Engram keep the player's cue tag for click number `click` of the
     // `clicks` of a pattern of the board, in the section that starts at
     // `anchorPct`, and compares the board's patterns again with the tags as
@@ -110,6 +122,12 @@ public:
     void input(bool down, int button, bool isPlayer1);
     void enterDestroy() { ++m_destroying; }
     void leaveDestroy();
+    // A trigger spawns or toggles a group.
+    void acted(std::uint64_t what);
+    // A trigger is about to pick at random, or has, from this random state.
+    void picked(int trigger, std::uint64_t state);
+    // Whether the lab wants to hear of either.
+    bool watching() const { return m_session.armed() && this->inPractice(); }
 
     // From the hooks on the players, which are on while Click Between
     // Frames is loaded.
@@ -136,6 +154,8 @@ private:
     // Has Engram mark the attempt at hand before a replay's first input goes
     // into it. False when Engram did not, and playback has stopped.
     bool mark();
+    // Ends Engram's hold on the recording's seed once no replay needs it.
+    void releaseSeed();
     void apply(std::span<const Planned> inputs);
     void inject(const ClickKind& kind);
     void letGo();
@@ -150,6 +170,8 @@ private:
     geode::Ref<cocos2d::CCLabelBMFont> m_indicator;
     Progress m_shown;
 
+    // Engram starts every attempt from the recording's seed for the lab.
+    bool m_seedHeld = false;
     // An input the lab is applying, as opposed to one of the player's.
     bool m_injecting = false;
     // The game is restarting the level, and lets go of buttons itself.

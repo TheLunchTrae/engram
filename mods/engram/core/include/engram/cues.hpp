@@ -3,6 +3,7 @@
 #include "engram/clicks.hpp"
 #include "engram/config.hpp"
 #include "engram/patterns.hpp"
+#include "engram/types.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -45,6 +46,10 @@ struct LabTiming {
     // its own.
     int clicks = 1;
     std::int64_t timeMs = 0;    // when the lab found it, Unix milliseconds
+    // The one case of the level that the timing is of: the run the lab
+    // replayed was on a fixed seed, or the level picked something at random
+    // in it. Nothing for a timing that holds however the level is dealt.
+    std::optional<CaseKey> ofCase;
 };
 
 // What the player times a click by, as the player says. No mod here can see
@@ -103,12 +108,13 @@ public:
     const std::vector<LabTiming>& timings() const { return m_timings; }
     const std::vector<CueTag>& cueTags() const { return m_cueTags; }
     // Takes the place of an earlier timing for the same click: one of the
-    // same kind whose baseline is within `kClickReach`, at the same place of
-    // the same section, or with neither place known. `tolerancePct` is how
-    // far a start can be from its anchor.
+    // same kind and the same case whose baseline is within `kClickReach`, at
+    // the same place of the same section, or with neither place known.
+    // `tolerancePct` is how far a start can be from its anchor.
     // False for a timing that a reload would not keep: a value that is not a
     // number, a window the wrong way around, a grain outside a step, a
-    // button, player, place or number of clicks that cannot be.
+    // button, player, place or number of clicks that cannot be, a case that
+    // starts outside the level.
     bool add(const LabTiming& timing, double tolerancePct);
     // Tags click number `click` of a pattern's `clicks`, in the section
     // that starts at `anchorPct`, in place of every tag of the section that
@@ -132,6 +138,14 @@ private:
     std::vector<LabTiming> m_timings;
     std::vector<CueTag> m_cueTags;
 };
+
+// The timings that click statistics of `ofCase` can be read with: those of
+// that case, the same seed from a start within `tolerancePct`, or without a
+// case those that are of no case. A click's room on one case says nothing
+// about it on another.
+std::vector<LabTiming> timingsOf(
+    std::span<const LabTiming> timings, const std::optional<CaseKey>& ofCase, double tolerancePct
+);
 
 // The timings as the section that starts at `anchorPct` reads them: a place
 // in another section says nothing here, so those timings have none. The
@@ -179,8 +193,8 @@ struct Cue {
 };
 
 // One cue for every killer click of each ready section's most used pattern:
-// at the lab's timing for the click, and otherwise at the center of the
-// player's own surviving timings.
+// at the lab's timing for the click of the statistics' case, and otherwise at
+// the center of the player's own surviving timings.
 std::vector<Cue> planCues(const ClickAnalysis& clicks, const std::vector<LabTiming>& timings);
 
 // The cues of attempt number `attempt` of a visit, counted from 0, in level

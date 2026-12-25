@@ -447,7 +447,7 @@ TEST_CASE("a respawn ends the update it comes from inside of") {
 
     ClickTrack track;
     track.clicks.push_back({press()});
-    REQUIRE(session.start(track, {}, Scope::Every, {}, Timing::InSteps) == Refusal::None);
+    REQUIRE(session.start(track, {}, Scope::Every, {}, Timing::InSteps, {}) == Refusal::None);
     CHECK(session.recording().inputs.at(0) == Input{press(), 0});
 }
 

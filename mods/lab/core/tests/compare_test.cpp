@@ -1374,3 +1374,41 @@ TEST_CASE("a section with one pattern, or without click statistics, has nothing 
     unready.state = ClickState::NoPattern;
     CHECK_FALSE(compare(unready, {}, {}).has_value());
 }
+
+TEST_CASE("a level's comparisons read the timings of their own case alone") {
+    // Two patterns, of which the first one's click has a lab window.
+    SectionClicks section;
+    section.state = ClickState::Ready;
+    section.patterns.push_back(patternOf({marked(made(press(), 100, 6, 1, 30))}));
+    section.patterns.push_back(patternOf({marked(made(press(), 160, 6, 1, 30))}));
+    ClickAnalysis analysis;
+    analysis.tolerancePct = 0.3;
+    analysis.sections.push_back(section);
+
+    LabTiming timing;
+    timing.kind = press();
+    timing.baselineX = timing.x = 100;
+    timing.lowX = 99;
+    timing.highX = 101;
+    const auto labRooms = [&](std::optional<CaseKey> statistics, std::optional<CaseKey> found) {
+        analysis.ofCase = statistics;
+        timing.ofCase = found;
+        const auto comparisons = compareAll(analysis, std::span(&timing, 1), {}, {});
+        REQUIRE(comparisons.size() == 1);
+        int rooms = 0;
+        for (const Duel& duel : comparisons[0].duels) {
+            for (const Side* side : {&duel.leader, &duel.other}) {
+                for (const ClickRating& click : side->clicks) rooms += click.room == Room::Sweep;
+            }
+        }
+        return rooms > 0;
+    };
+    const CaseKey left{40, 5};
+    CHECK(labRooms(std::nullopt, std::nullopt));
+    CHECK(labRooms(left, left));
+    CHECK(labRooms(left, CaseKey{40.2, 5}));
+    CHECK_FALSE(labRooms(std::nullopt, left));
+    CHECK_FALSE(labRooms(left, std::nullopt));
+    CHECK_FALSE(labRooms(left, CaseKey{40, 6}));
+    CHECK_FALSE(labRooms(left, CaseKey{60, 5}));
+}

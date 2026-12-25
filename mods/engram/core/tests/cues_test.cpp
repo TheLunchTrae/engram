@@ -429,6 +429,64 @@ TEST_CASE("a lab timing's place counts in the section it was found in") {
     CHECK(placeIn(kStart + 5) == 1);
 }
 
+TEST_CASE("the same click timed on two cases and on the level as dealt is three timings") {
+    const auto path = scratchFile("cases");
+    LabTiming whole = timing(true, 105, 101, 1);
+    LabTiming left = timing(true, 105, 102, 2);
+    // Above 2^53: the seed is kept to the last digit.
+    left.ofCase = CaseKey{40.25, 9'007'199'254'740'993};
+    LabTiming right = left;
+    right.ofCase->seed = 9'007'199'254'740'992;
+    {
+        LabNotes store = LabNotes::load(path);
+        REQUIRE(store.add(whole, kTolerance));
+        REQUIRE(store.add(left, kTolerance));
+        REQUIRE(store.add(right, kTolerance));
+        // A newer one replaces its own case's alone.
+        left.timeMs = 9;
+        REQUIRE(store.add(left, kTolerance));
+        LabTiming outside = left;
+        outside.ofCase->startPct = 101;
+        CHECK_FALSE(store.add(outside, kTolerance));
+        REQUIRE(store.save());
+    }
+
+    const std::vector<LabTiming> timings = LabNotes::load(path).timings();
+    REQUIRE(timings.size() == 3);
+    const auto only = [&](std::optional<CaseKey> ofCase) {
+        const std::vector<LabTiming> own = timingsOf(timings, ofCase, 0.3);
+        REQUIRE(own.size() == 1);
+        return own[0].timeMs;
+    };
+    CHECK(only(std::nullopt) == 1);
+    CHECK(only(left.ofCase) == 9);
+    CHECK(only(right.ofCase) == 2);
+    CHECK(timingsOf(timings, CaseKey{60, right.ofCase->seed}, 0.3).empty());
+
+    // The cue is at the timing of the statistics' own case.
+    ClickAnalysis analysis = oneKiller();
+    analysis.tolerancePct = 0.3;
+    REQUIRE(planCues(analysis, timings).size() == 1);
+    CHECK(planCues(analysis, timings)[0].x == 101);
+    analysis.ofCase = left.ofCase;
+    CHECK(planCues(analysis, timings)[0].x == 102);
+}
+
+TEST_CASE("a case timing without a case that can be read is left out") {
+    const auto kept = [](const char* name, const std::string& fields) {
+        const auto path = scratchFile(name);
+        std::filesystem::create_directories(path.parent_path());
+        std::ofstream(path) << R"({"v":1,"timings":[],"case_timings":[{"push":true,"button":1,"player":1,)"
+                            << R"("baseline_x":105,"x":101,"low_x":99,"high_x":103,"low_open":false,"high_open":false,"grain":1,"clicks":1,"time_ms":7)"
+                            << fields << "}]}";
+        return LabNotes::load(path).timings().size();
+    };
+    CHECK(kept("case", R"(,"case_start_pct":40,"case_seed":"5")") == 1);
+    CHECK(kept("case-no-seed", R"(,"case_start_pct":40)") == 0);
+    CHECK(kept("case-no-start", R"(,"case_seed":"5")") == 0);
+    CHECK(kept("case-bad-seed", R"(,"case_start_pct":40,"case_seed":"five")") == 0);
+}
+
 TEST_CASE("a lab timing that is not a usable window is not kept") {
     LabNotes store = LabNotes::load(scratchFile("unusable"));
     LabTiming broken = timing(true, 105, 101, 1);
