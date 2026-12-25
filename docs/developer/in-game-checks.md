@@ -346,8 +346,8 @@ These need published releases to read: at least one of each mod, released in the
 
 ### Loading and the button
 
-- With only `thelunchtrae.engram-installer.geode` and `geode.node-ids` in `geode/mods`, the installer loads without an error in Geode's mod list.
-- The main menu shows the round **E** button in the bottom row. The row still lays out, also with other mods that add buttons to it.
+- With only `thelunchtrae.engram-installer.geode` in `geode/mods`, and no `geode.node-ids`, the installer loads without an error in Geode's mod list.
+- The main menu shows the round **E** button in the bottom row, also without `geode.node-ids` installed. The row still lays out, also with other mods that add buttons to it.
 - The button opens the list. The list shows a row for Engram, the installer and Engram Lab, each with its installed version or **Not installed**. The name and the buttons share the upper line of a row, and the status has the lower line to itself. No text overlaps or leaves the window, also with a long status such as a failure. The window fits on screen, also in a 4:3 window.
 - In a level, in the pause menu and on the level page, the installer adds nothing.
 
@@ -375,6 +375,7 @@ These need published releases to read: at least one of each mod, released in the
 - With both offered at once, the question lists both, and the list downloads one after the other.
 - With everything up to date, the main menu asks nothing, and the list shows each version as installed with no **Update** button.
 - Closing the list during a download and opening it again shows the download still running or finished.
+- Pressing **Update** twice as fast as the mouse allows starts one download. No warning that nothing was installed appears.
 
 ### Sets
 

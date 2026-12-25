@@ -11,7 +11,7 @@ Geode's mod list says why a mod did not load. For Engram it is nearly always the
 - **The installer is missing.** Geode says that Engram needs another mod, and shows an error where that mod would be, because Geode cannot fetch the installer. Install it by hand, as in [Install](../get-started/install.md), and restart the game.
 - **The installer is disabled.** Open the installer's page in Geode's mod list, select **Enable**, and restart the game.
 - **The installer is too old for your Engram.** The installer still runs. Open it with the **E** button on the main menu, update it, and restart the game.
-- **Node IDs is missing.** The installer and Engram need the Node IDs mod. Install it from Geode's mod list and restart the game.
+- **Node IDs is missing.** Engram and Engram Lab need the Node IDs mod. Install it from Geode's mod list and restart the game.
 - **Geometry Dash was updated.** The mods are built for one version of the game and do not load on another. Install the installer made for your version by hand, once it is out.
 
 ### Engram Lab does not load

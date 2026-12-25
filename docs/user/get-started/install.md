@@ -15,9 +15,9 @@ You need Geometry Dash 2.2091 with [Geode](https://geode-sdk.org/install) 6, ver
     - **Windows:** `geode\mods` inside your Geometry Dash folder. In Steam, right-click Geometry Dash and select **Manage** > **Browse local files** to open that folder.
     - **macOS:** the folder is inside the application. In Finder, Control-click Geometry Dash, select **Show Package Contents**, and open `Contents/geode/mods`. In Steam, **Manage** > **Browse local files** shows the application.
 3. Start the game.
-4. The installer and Engram need the Node IDs mod. If Geode reports it as missing, install it from Geode's mod list and restart the game.
-5. On the main menu, the installer asks whether to install Engram. Select **Install**. The installer's list opens and shows the download.
-6. When the download is done, select **Restart**. Engram appears in Geode's mod list.
+4. On the main menu, the installer asks whether to install Engram. Select **Install**. The installer's list opens and shows the download.
+5. When the download is done, select **Restart**. Engram appears in Geode's mod list.
+6. Engram needs the Node IDs mod. If Geode reports it as missing after the restart, install it from Geode's mod list and restart the game.
 
 If the question does not come up, select the round green **E** button in the bottom row of the main menu. It opens the installer's list, where Engram has an **Install** button.
 

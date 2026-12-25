@@ -354,6 +354,9 @@ void Installer::propose(const Planned& planned) {
 }
 
 void Installer::start(const Plan& plan) {
+    // A second press of a button, before its list has redrawn without it,
+    // asks for a set while the set of the first press runs.
+    if (m_session.busy()) return;
     this->readGeode();
     if (!m_session.request(plan)) {
         // What is installed or published is not what the player saw any

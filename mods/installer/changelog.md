@@ -6,6 +6,7 @@
 - **Versions** lists a mod's other versions, and **Go back** installs an earlier one.
 - **Install betas**, off by default, offers the latest builds of the mods. It replaces **Offer prereleases**.
 - A beta is installed only when the Engram repository on GitHub has a record of its build.
+- Loads without the Node IDs mod, which Engram and Engram Lab still need.
 
 # v0.1.0
 
