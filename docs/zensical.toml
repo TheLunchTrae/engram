@@ -46,6 +46,7 @@ nav = [
     "reference/troubleshooting.md",
     "reference/limits.md",
     "reference/glossary.md",
+    "reference/licenses.md",
   ] },
 ]
 

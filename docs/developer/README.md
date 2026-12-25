@@ -40,7 +40,7 @@ The [user guide](../user/index.md) explains the mods in the player's terms. It i
 
 ### Add a mod
 
-1. Create `mods/<name>/` with a `CMakeLists.txt`, a `mod.json`, an `about.md` and a `changelog.md`. `<name>` is lowercase letters, digits and hyphens: it is also the start of the mod's release tags.
+1. Create `mods/<name>/` with a `CMakeLists.txt`, a `mod.json`, an `about.md` with the [license notices](#license-notices), and a `changelog.md`. `<name>` is lowercase letters, digits and hyphens: it is also the start of the mod's release tags.
 2. In its `mod.json`, give it a version without a suffix, and list the mods of this repository that it needs under `dependencies` in the short form, `"<ID>": ">=<version>"`. A mod that needs Engram gets the installer through it. Core tests read both. Under `gd`, name the game version for `win` and for `mac`: the build for a platform that `gd` does not name fails when it is configured.
 3. Add the directory to the root `CMakeLists.txt`, after any mod of this repository that it depends on: a mod configured earlier counts as a dependency that this build provides.
 4. Add the mod to the installer's catalog in `mods/installer/core/src/catalog.cpp`. A core test fails until it is there.
@@ -117,6 +117,15 @@ The game runs in neither CI nor a Linux container, so nothing automated exercise
 No mod here is on the Geode index. A player installs the installer by hand, from its package in the [latest release](https://github.com/TheLunchTrae/engram/releases/latest), and [the installer](installer.md) installs the rest: from the releases, or from the beta site when the player turns betas on. Engram requires the installer, so a package of Engram or the lab that is put in the mods folder by hand loads only next to it.
 
 Each mod is released by itself and has its own tags, the mod's directory name and its version: `engram-v0.1.0`, `installer-v0.1.0`. A release holds one mod's package. A release has a version without a suffix. Versions with one are betas.
+
+### License notices
+
+The licenses of the code that is compiled into a mod ask for their notices in every copy, and a player gets a package, not the repository. So the notices are in two places, which change together:
+
+- The **Licenses** section of the mod's `about.md` has the copyright line and the license text of everything that this mod's binary contains and that asks for it. The Geode CLI puts `about.md` in the package, and Geode shows it on the mod's page. A core test holds that each mod has the notices of the libraries that every mod contains.
+- [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md) has the same for the whole repository, and says what each work is used for.
+
+Geode's SDK links libraries of its own into every mod: its `entry.cpp`, which is compiled into each, calls arc, and arc uses asp and nontype_functional. This was read in SDK 6.1.0, in `CMakeLists.txt` and `entry.cpp`. Read both again before raising the Geode version. The user guide's site has its own notices in [`reference/licenses.md`](../user/reference/licenses.md), which come from the packages in `docs/requirements.txt`.
 
 ### The site
 

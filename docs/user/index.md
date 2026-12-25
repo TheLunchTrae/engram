@@ -41,4 +41,4 @@ Platformer levels are not supported. [Limits](reference/limits.md) lists what el
 
 ## Source and license
 
-Engram is open source under the MIT License. The code, the release downloads and the developer documentation are in the [repository on GitHub](https://github.com/TheLunchTrae/engram).
+Engram is open source under the MIT License. [Licenses](reference/licenses.md) has the notices of the other work in it and in this site. The code, the release downloads and the developer documentation are in the [repository on GitHub](https://github.com/TheLunchTrae/engram).

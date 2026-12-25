@@ -6,6 +6,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <optional>
 #include <set>
 #include <string>
@@ -13,6 +14,11 @@
 using namespace installer;
 
 namespace {
+
+std::string aboutText(const ManagedMod& mod) {
+    std::ifstream file(std::filesystem::path(INSTALLER_MODS_DIR) / mod.slug / "about.md");
+    return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+}
 
 nlohmann::json modJson(const ManagedMod& mod) {
     std::ifstream file(std::filesystem::path(INSTALLER_MODS_DIR) / mod.slug / "mod.json");
@@ -92,6 +98,31 @@ TEST_CASE("the version in each mod.json is a final one") {
         const auto version = Version::parse(modJson(mod).value("version", ""));
         REQUIRE_MESSAGE(version.has_value(), std::string(mod.slug));
         CHECK_MESSAGE(version->isFinal(), std::string(mod.slug));
+    }
+}
+
+// The package a player gets has a mod's about.md and nothing else that could
+// carry the notices these libraries' licenses ask for in every copy.
+TEST_CASE("each mod's about.md has the licenses of the libraries that every mod contains") {
+    const char* notices[] = {
+        "Copyright (c) 2013-2025 Niels Lohmann",
+        "Copyright (c) 2026 dank_meme",
+        "Copyright (c) 2022, Zhihao Yuan",
+        "Permission is hereby granted, free of charge",
+        "Redistributions in binary form must reproduce the above copyright notice",
+    };
+    for (const ManagedMod& mod : catalog()) {
+        const std::string about = aboutText(mod);
+        for (const char* notice : notices) {
+            const std::string missing = std::string(mod.slug) + " lacks: " + notice;
+            CHECK_MESSAGE(about.find(notice) != std::string::npos, missing);
+        }
+    }
+}
+
+TEST_CASE("the lab's about.md has the license of the code it takes from Click Between Frames") {
+    for (const ManagedMod& mod : catalog()) {
+        if (mod.slug == "lab") CHECK(aboutText(mod).find("Copyright (c) 2025 theyareonit") != std::string::npos);
     }
 }
 
