@@ -469,6 +469,9 @@ void finish(
         stat.samples = static_cast<int>(reference.xs[i].size());
         stat.typicalX = median(reference.xs[i]);
         stat.spreadX = spreadAround(stat.typicalX, reference.xs[i]);
+        // Dead before a late click is made, a run counts as one without it.
+        const bool endsMarked = stat.deaths.early > 0 && stat.deaths.late + stat.deaths.missing > 0;
+        if (endsMarked) stat.centerX = (stat.lowX + stat.highX) / 2;
 
         const int deaths = stat.deaths.total();
         stat.deathShare = sectionDeaths > 0 ? static_cast<double>(deaths) / sectionDeaths : 0;

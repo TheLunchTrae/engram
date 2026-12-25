@@ -186,6 +186,27 @@ TEST_CASE("a click's range and center come from passes, its typical timing from 
     CHECK(click.spreadX == doctest::Approx(1.4826 * 4));
 }
 
+TEST_CASE("a click's center is the middle of its range once deaths mark both ends") {
+    // A player who aims late: most passes are near the late end.
+    ClickScene scene;
+    for (const double x : {100.0, 106.0, 107.0, 108.0, 110.0}) scene.pass({press(x)});
+    scene.death(130, {press(118)});
+    const ClickStat oneEnd = analyzeScene(scene).sections[0].patterns[0].clicks[0];
+    scene.death(130, {press(92)});
+    const ClickStat bothEnds = analyzeScene(scene).sections[0].patterns[0].clicks[0];
+
+    CHECK(oneEnd.centerX == 107);
+    CHECK(bothEnds.centerX == 105);
+    CHECK(bothEnds.biasX() == 2);
+
+    // A run that was dead before a late press marks the late end too.
+    ClickScene unmade;
+    for (const double x : {100.0, 106.0, 107.0, 108.0, 110.0}) unmade.pass({press(x)});
+    unmade.death(120, {});
+    unmade.death(130, {press(92)});
+    CHECK(analyzeScene(unmade).sections[0].patterns[0].clicks[0].centerX == 105);
+}
+
 TEST_CASE("the center of an even number of passes is between the two in the middle") {
     ClickScene scene;
     for (const double x : {100.0, 102.0, 106.0, 108.0}) scene.pass({press(x)});

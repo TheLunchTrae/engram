@@ -21,7 +21,7 @@ The list has one row for each click that deaths are put down to, with the most d
 | Click | The click's number in the section, and whether it is a press or a release. |
 | At | Where in the level it is. |
 | Deaths | Deaths put down to this click, and their share of the section's deaths, as in 7 (41%). |
-| Typical | Whether you usually make the click early or late, against the middle of the timings you survived with. **On time** when there is no difference worth naming. |
+| Typical | Whether you usually make the click early or late, against the middle of the range you survived in. **On time** when there is no difference worth naming. |
 | Spread | How much your timing of the click varies. |
 
 The second line of a row says what the deaths were: late, early, missing, extra, or in range. It also gives the width of the range you survived within, and says when the click is a killer click, when it belongs to a [chain](#chains), and when its cue comes from Engram Lab.
@@ -54,7 +54,8 @@ Engram measures a click by where the player was in the level, not by the time si
 
 ## Reading a row
 
-- **Typical** is your aim. "12 ms early" means that you usually make the click 12 milliseconds before the middle of the timings you survived with. Compare it with the deaths on the second line: an early habit with early deaths says to make the click later.
+- **Typical** is your aim. "12 ms early" means that you usually make the click 12 milliseconds before the middle of the range you survived in. Compare it with the deaths on the second line: an early habit with early deaths says to make the click later.
+- **Typical is a lower bound**: your real habit can be larger. A click so late that the run was already dead is not recorded, so it does not count toward it. And until you have died on both sides of a click, Engram does not know where the range ends. It then compares with the middle one of your surviving timings, which lean the same way as your habit.
 - **Spread** is your consistency. A wide spread on a click with a narrow surviving range means deaths on both sides.
 - **In range** deaths happened although the click was where it has worked before. Either the click needs a tighter timing than your passes have shown so far, or it depends on the click before it. See [Chains](#chains). Engram Lab can [measure the real window](../lab/measure.md).
 - **Missing** and **extra** are slips: a click left out, or a tap too many.

@@ -30,7 +30,7 @@ The words this guide and the mods use, each with the page that explains it.
 - **Click**: one press or release of a button.
 - **Click pattern**: the passes of a section in which each player made the same clicks in the same order.
 - **Surviving range**: for a click of a pattern, the span of places it was made at in passes.
-- **Typical timing**: where you usually make a click. Against the middle of the surviving range, it is early or late.
+- **Typical timing**: where you usually make a click. It is early or late against the middle of the surviving range once deaths show both ends of the range, and until then against the middle one of your surviving timings.
 - **Spread**: how much your timing of a click varies.
 - **Killer click**: a click that a set share of a section's deaths is put down to. See [Killer clicks](../engram/killer-clicks.md).
 - **Chain**: neighboring clicks in which the later one only works at the right distance from the earlier one.

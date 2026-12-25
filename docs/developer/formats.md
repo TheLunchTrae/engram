@@ -276,7 +276,7 @@ A pattern has `passes`, `deaths`, `shared_deaths`, `clicks`, `links` and `chains
 | `push`, `button`, `player` | The input. |
 | `pct`, `song_ms`, `speed` | The click's median percent, song time and x speed over the pattern's passes. |
 | `low_x`, `high_x` | The range of x the click has in passes. |
-| `centre_x` | The median x in passes: the center of the surviving timings. |
+| `centre_x` | The middle of that range when deaths mark both of its ends, and otherwise the median x in passes. |
 | `typical_x`, `spread_x`, `samples` | The median x over every run that got as far as the click on the pattern, the spread around it, and how many runs that is. |
 | `bias_x` | `typical_x` minus `centre_x`. Negative is early. |
 | `window_ms`, `spread_ms`, `bias_ms` | The range's width, the spread and the bias as times at `speed`. `null` when the speed is not known. |

@@ -43,8 +43,9 @@ struct ClickStat {
     ClickKind kind;
 
     // Over the passes that follow the pattern: the range the click survived
-    // in and the middle of it, which is the median and so the center of the
-    // surviving timings.
+    // in and its center. The center is the middle of the range where deaths
+    // mark both of its ends, and the median of the surviving timings
+    // otherwise: an end that no death marks is only where the player clicks.
     double lowX = 0;
     double highX = 0;
     double centerX = 0;
