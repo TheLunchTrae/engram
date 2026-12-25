@@ -331,7 +331,7 @@ void EngramPopup::buildOn(const LevelRecords& records, Tracker* tracker) {
 
     // Attempts the log refused since it was opened. They are in no statistic.
     const int lost = tracker ? tracker->lostAttempts() : 0;
-    const std::string totals = totalsLine(analysis, log, guidance.config, lost);
+    const std::string totals = totalsLine(analysis, log, guidance.config, m_ref.version, lost);
     auto* totalsLabel = label(totals, "chatFont.fnt", 0.55f, kWidth - 30.f);
     totalsLabel->setColor(lost > 0 ? ccColor3B{255, 130, 130} : ccColor3B{200, 200, 200});
     this->place(totalsLabel, {kWidth / 2.f, kHeight - 118.f});

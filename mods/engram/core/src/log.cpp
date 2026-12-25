@@ -54,6 +54,13 @@ public:
         out = static_cast<Int>(number);
     }
 
+    void integer(const char* key, std::optional<int>& out, std::int64_t low, std::int64_t high) {
+        int value = 0;
+        if (!find(key, false)) return;
+        integer(key, value, low, high);
+        if (m_ok) out = value;
+    }
+
     void number(const char* key, double& out, double low, double high, bool required = false) {
         const Json* value = find(key, required);
         if (!value) return;
@@ -148,6 +155,7 @@ bool decodeAttempt(const Json& json, Attempt& out) {
     record.number("start_x", out.startX, -kMaxPosition, kMaxPosition);
     record.number("end_x", out.endX, -kMaxPosition, kMaxPosition);
     record.number("level_len", out.levelLength, 0, kMaxPosition);
+    record.integer("level_version", out.levelVersion, 1, INT32_MAX);
     record.number("pct_res", out.pctResolution, 0, 100);
     record.flag("speedhack", out.speedhack);
     record.flag("noclip", out.noclip);
@@ -210,6 +218,7 @@ Json toJson(const Attempt& attempt) {
     json["imported"] = attempt.imported();
     json["pct_res"] = attempt.pctResolution;
     if (attempt.levelLength) json["level_len"] = pos(*attempt.levelLength);
+    if (attempt.levelVersion) json["level_version"] = *attempt.levelVersion;
     if (attempt.seed.state) json["seed"] = seedText(*attempt.seed.state);
     if (attempt.seed.source != SeedSource::Game) json["seed_from"] = nameOf(attempt.seed.source);
     if (attempt.seed.source == SeedSource::Case) json["case"] = attempt.seed.caseName;

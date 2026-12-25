@@ -13,6 +13,7 @@ AttemptRecorder::Start startAt(double x, double pct, std::int64_t timeMs, Mode m
     start.timeMs = timeMs;
     start.tzOffsetMin = 120;
     start.levelLength = 30000;
+    start.levelVersion = 3;
     return start;
 }
 
@@ -33,6 +34,7 @@ TEST_CASE("a death closes the open attempt with everything the spawn recorded") 
     CHECK(attempt->startX == 3000);
     CHECK(attempt->endX == 9000);
     CHECK(attempt->levelLength == 30000);
+    CHECK(attempt->levelVersion == 3);
     CHECK(attempt->timeMs == 1000);
     CHECK(attempt->durationMs == 3500);
     CHECK(attempt->tzOffsetMin == 120);

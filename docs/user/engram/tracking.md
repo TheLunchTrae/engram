@@ -57,6 +57,17 @@ If the totals show flagged attempts that were clean, turn off **Detect speedhack
 - An online level is known by its ID. A copy of a level is a separate level with its own record.
 - A level made in the editor is known by its name. Renaming it starts a new record, and two editor levels with the same name share one.
 
+## When a level changes
+
+A level keeps its record when its creator updates it, and a level made in the editor keeps it when you edit it. Engram does not start over by itself, because most updates move nothing you practice. After one that does, the old attempts still count:
+
+- **A click that moved** is still measured against your old passes, so its [cue](cue-helper.md) can stand where the click was.
+- **A level that got longer or shorter** puts every old attempt at the wrong place, because attempts are kept by percentage. [Anchors](anchors.md) and the recommendation can then name places where nothing starts.
+
+The panel's totals say how many of your attempts were "on another version" of the level, so that an update does not go unnoticed. Attempts with no version on record are not among them, and edits of a level that you have not uploaded in between are not noticed.
+
+To start over, close the game and move the level's folder out of `levels` in Engram's [data folder](history.md#where-your-data-is), to wherever you keep it as a backup. The level stays tracked and gets a new folder the next time you play it. The folder also holds the level's lab timings, cue tags and saved cases, which are about the old version too. Do not import history again afterward: it would bring back runs from before the update. A level made in the editor also starts over when you rename it.
+
 ## Where the record is kept
 
 Each tracked level has a folder of its own in Engram's data folder, with one file for attempts and one for clicks. Engram only ever adds lines to them. [Import and export](history.md#where-your-data-is) says where the folder is and what is in it.

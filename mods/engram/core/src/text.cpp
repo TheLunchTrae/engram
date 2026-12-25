@@ -105,10 +105,13 @@ std::string deathBreakdown(const DeathTally& deaths) {
     return text;
 }
 
-std::string totalsLine(const Analysis& analysis, const LevelLog& log, const Config& config, int lost) {
+std::string totalsLine(
+    const Analysis& analysis, const LevelLog& log, const Config& config, int levelVersion, int lost
+) {
     int live = 0;
     int flagged = 0;
     int fixedSeed = 0;
+    int otherVersion = 0;
     int replays = 0;
     std::int64_t imported = 0;
     for (const Attempt& attempt : log.attempts) {
@@ -120,6 +123,7 @@ std::string totalsLine(const Analysis& analysis, const LevelLog& log, const Conf
             ++live;
             if (attempt.flagged()) ++flagged;
             if (attempt.seed.fixed()) ++fixedSeed;
+            if (levelVersion > 0 && attempt.levelVersion && *attempt.levelVersion != levelVersion) ++otherVersion;
         }
     }
     for (const Aggregate& aggregate : log.aggregates) imported += aggregate.count;
@@ -132,6 +136,7 @@ std::string totalsLine(const Analysis& analysis, const LevelLog& log, const Conf
         + counted(live, "attempt", "attempts");
     if (flagged > 0) text += gap + std::to_string(flagged) + " flagged" + (config.countFlagged ? "" : " (not counted)");
     if (fixedSeed > 0) text += gap + std::to_string(fixedSeed) + " on a fixed seed";
+    if (otherVersion > 0) text += gap + std::to_string(otherVersion) + " on another version";
     if (imported > 0) text += gap + counted(imported, "imported run", "imported runs");
     if (replays > 0) text += gap + counted(replays, "lab replay", "lab replays");
     if (lost > 0) text += gap + std::to_string(lost) + " not saved";

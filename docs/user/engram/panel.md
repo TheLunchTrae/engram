@@ -25,6 +25,7 @@ The totals read, for example, "5 anchors    312 attempts    4 flagged (not count
 | imported runs | Runs that [Import history](history.md#import-earlier-history) brought in. |
 | lab replays | Attempts in which Engram Lab played your inputs back. They are never among the attempts and count toward nothing. |
 | on a fixed seed | Attempts on a [kept seed or a saved case](seeds.md#what-these-attempts-count-for). They are among the attempts, and count toward anchors only. |
+| on another version | Attempts from before the level was [updated](tracking.md#when-a-level-changes). They are among the attempts and count like any other. |
 | not saved | Attempts that could not be written to the level's record. See [Troubleshooting](../reference/troubleshooting.md#the-totals-show-attempts-as-not-saved). |
 
 A part with nothing to show is left out.

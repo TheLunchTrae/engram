@@ -52,6 +52,7 @@ TEST_CASE("an attempt survives a round trip through the log") {
     attempt.startX = 12045.5;
     attempt.endX = 15999.25;
     attempt.levelLength = 27800;
+    attempt.levelVersion = 4;
     attempt.speedhack = true;
     attempt.playback = true;
 
@@ -73,6 +74,7 @@ TEST_CASE("an attempt survives a round trip through the log") {
     CHECK(read.startX.value() == doctest::Approx(12045.5));
     CHECK(read.endX.value() == doctest::Approx(15999.25));
     CHECK(read.levelLength.value() == doctest::Approx(27800));
+    CHECK(read.levelVersion == 4);
     CHECK(read.speedhack);
     CHECK_FALSE(read.noclip);
     CHECK(read.playback);
@@ -256,6 +258,9 @@ TEST_CASE("a value of the wrong type or out of range spoils its line") {
     CHECK_FALSE(reads((valid + "\"end_x\":1.1e12").c_str()));
     CHECK_FALSE(reads((valid + "\"level_len\":1.1e12").c_str()));
     CHECK_FALSE(reads((valid + "\"level_len\":-1").c_str()));
+    CHECK(reads((valid + "\"level_version\":1").c_str()));
+    CHECK_FALSE(reads((valid + "\"level_version\":0").c_str()));
+    CHECK_FALSE(reads((valid + "\"level_version\":2147483648").c_str()));
 
     LevelLog log;
     decodeLine("{\"type\":\"attempt\",\"v\":1.9,\"t\":5,\"start_pct\":0,\"end_pct\":1,\"outcome\":\"died\"}", log);

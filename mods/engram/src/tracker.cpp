@@ -154,6 +154,7 @@ void Tracker::spawn(Mode mode, Position at, double levelLength, AttemptSeed seed
     start.timeMs = nowMs();
     start.tzOffsetMin = tzOffsetMinutes(start.timeMs);
     start.levelLength = m_levelLength;
+    if (m_level.version > 0) start.levelVersion = m_level.version;
     start.logClicks = m_clicks.isOpen() && (mode != Mode::Normal || logNormalClicks());
     start.seed = std::move(seed);
     m_recorder.begin(start);

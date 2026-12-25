@@ -26,6 +26,7 @@ public:
         std::int64_t timeMs = 0;
         int tzOffsetMin = 0;
         std::optional<double> levelLength;
+        std::optional<int> levelVersion;
         // Whether the attempt keeps a click track.
         bool logClicks = false;
         // The seed the attempt starts from.

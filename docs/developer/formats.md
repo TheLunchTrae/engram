@@ -53,6 +53,7 @@ A reader skips a line it cannot use, counts it, and never rewrites it. A line is
 | `tz` | −1440 to 1440 |
 | `start_x`, `end_x` | −10¹² to 10¹² |
 | `level_len` | 0 to 10¹² |
+| `level_version` | 1 to 2,147,483,647 |
 | `count` | 1 to 1,000,000,000 |
 | `level_id` | any 64-bit integer |
 | the counts of an `import` line | 0 to 2,147,483,647 |
@@ -72,7 +73,7 @@ Lines are in the order they were written. Imported attempts are older than the l
 {"type":"attempt","v":1,"level_id":128,"id":"1766473200123-a3f9-12","session":"1766473200123-a3f9",
  "t":1766473215500,"tz":60,"dur_ms":8421,"mode":"practice","start_x":12045.5,"start_pct":41.2034,
  "end_x":15230.25,"end_pct":52.1101,"outcome":"died","speedhack":false,"noclip":false,
- "source":"live","imported":false,"pct_res":0,"level_len":29230.0}
+ "source":"live","imported":false,"pct_res":0,"level_len":29230.0,"level_version":3}
 ```
 
 | Field | Meaning |
@@ -96,6 +97,13 @@ Lines are in the order they were written. Imported attempts are older than the l
 | `imported` | `true` when `source` is not `live`. |
 | `pct_res` | Width of the bucket the percents were rounded down into: 0 for exact values, 1 for whole percents. |
 | `level_len` | The level's length in world units when known. Optional. |
+| `level_version` | The version of the level that was played: the game's own number for it, `GJGameLevel::m_levelVersion`. Absent when the game has none, as 0 says, and in records of a source that does not say. See [below](#the-levels-version). |
+
+#### The level's version
+
+A level key does not change when the level does, so one log can hold attempts at two versions of a level. The percents of the two do not name the same places when the length changed, and their x do not when a click's place moved. `level_version` tells the attempts apart. Nothing leaves any out by it: an update that moved nothing would take a good record away. The panel's totals name the attempts whose version is known and is not the level's own.
+
+What is known about `m_levelVersion`, from the 2.2091 bindings: the game asks its server for a level's death data by the level's ID and version, `GJGameLevel::levelWasAltered` raises it by one when a level that had been uploaded is changed in the editor, and `EditLevelLayer::onTest` discards a saved platformer run that has another version than the level. It does not change with every edit, so two layouts of a level under construction can carry the same number. That an update from the level page raises it is not in the bindings: [In-game checks](in-game-checks.md#recording) confirms it.
 
 ### `aggregate`
 
@@ -264,7 +272,7 @@ Exports are single JSON documents with `"schema": "engram.export"` and `"schema_
 | `lab_timings` | The timings of the lab timings file, those of one case with their `case_start_pct` and `case_seed`. Level exports only. |
 | `cue_tags` | The cue tags of the lab timings file. Level exports only. |
 | `saved_cases` | The saved cases of the seeds file: `name`, `start_pct`, `seed`. Level exports only. |
-| `attempts` | The attempt records, as in the log, with `seed`, `seed_from` and `case` where the log has them. |
+| `attempts` | The attempt records, as in the log, with `level_version`, `seed`, `seed_from` and `case` where the log has them. |
 | `click_tracks` | The click tracks of the exported attempts; see below. |
 | `aggregates`, `imports` | The other log records. Level exports only. |
 

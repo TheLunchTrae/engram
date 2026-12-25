@@ -49,6 +49,7 @@ The words this repository uses, in the code, the files the mods write and the do
 - **Aggregate**: an imported count of identical runs with no timestamps. Aggregates add to anchor support and to an imported tally of their own, never to pass rates, cold rates or mastery.
 - **Resolution**: the width of the bucket a percent was rounded down into: 0 for exact values, 1 for whole-percent imported history.
 - **Level key**: the name a level's files are stored under.
+- **Level version**: the game's own number for the version of a level, which an update raises. The level key stays the same.
 - **Core**: the library that holds every calculation. It has no Geode or Cocos types and runs natively on any host.
 
 ## The lab
