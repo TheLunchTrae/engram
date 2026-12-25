@@ -32,7 +32,7 @@ Each click the lab swept has two lines, such as:
 | Window 25 ms | The width of the window as time: here six steps, from the earliest timing that works to the latest. |
 | Moved with 1 other click, all good within 1 step | The click was swept with the other clicks of its chain. Every click of the chain can be off by that much at once. |
 | The sweep stopped at its replay limit | The lab reports what it had found by then. |
-| Sent to Engram | Engram keeps the timing. Where the click has a cue, the [cue helper](../engram/cue-helper.md) moves its line and tick to that timing. |
+| Sent to Engram | Engram keeps the timing, for this click of the part. Where the click has a cue, the [cue helper](../engram/cue-helper.md) moves its line and tick to that timing. |
 
 A **step** is the game's own time unit: 240 to the second at normal speed, a little over 4 milliseconds. Without Click Between Frames the game applies every click on a step, so the lab moves clicks by whole steps and shows windows in steps.
 

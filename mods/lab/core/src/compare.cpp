@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <numbers>
+#include <span>
 
 namespace engram::lab {
 
@@ -104,8 +105,9 @@ ClickRating rateClick(const ClickPattern& pattern, std::size_t i, const Evidence
     // click that others depend on it measures the distance to them, which
     // their own ratings count already.
     const bool sweepCounts = chained || !leadsChain;
-    const LabTiming* timing = sweepCounts ? timingFor(click, evidence.timings) : nullptr;
+    const LabTiming* timing = sweepCounts ? timingFor(pattern.clicks, i, evidence.timings) : nullptr;
     rating.awaitsSweep = sweepCounts && !timing;
+    const int sweepEnds = timing ? (timing->lowOpen ? 0 : 1) + (timing->highOpen ? 0 : 1) : 0;
     const double sweepRoom = timing ? timing->highX - timing->lowX + step * timing->grain : 0;
 
     double measured = click.spreadX;
@@ -124,18 +126,28 @@ ClickRating rateClick(const ClickPattern& pattern, std::size_t i, const Evidence
         rating.chained = true;
         rating.room = timing ? Room::Sweep : Room::Deaths;
         rating.roomX = timing ? sweepRoom : link.highGap - link.lowGap + step;
-        ends = 2;
+        ends = timing ? sweepEnds : 2;
         // A distance that no pass has is the room's own account of a death.
         unexplained = link.inRangeDeaths - link.offGapDeaths;
         outside += link.offGapDeaths;
     } else if (timing) {
         rating.room = Room::Sweep;
         rating.roomX = sweepRoom;
-        ends = 2;
+        ends = sweepEnds;
     } else if (click.deaths.early + click.deaths.late > 0) {
         rating.room = Room::Deaths;
         rating.roomX = click.highX - click.lowX + step;
         ends = (click.deaths.early > 0 ? 1 : 0) + (click.deaths.late > 0 ? 1 : 0);
+    }
+    rating.open = timing && sweepEnds < 2;
+    // The timing part counts no miss past an open end, so the deaths there
+    // count besides. Which end a distance that no pass has was past is not
+    // known.
+    if (rating.open) {
+        const int past = (timing->lowOpen ? click.deaths.early : 0) + (timing->highOpen ? click.deaths.late : 0)
+            + (chained ? pattern.links[i - 1].offGapDeaths : 0);
+        outside -= past;
+        unexplained += past;
     }
     // Only a click whose speed is not known has a room without the step,
     // and one of no width is nothing to rate a spread against.
@@ -260,14 +272,21 @@ struct Tally {
     }
 };
 
+// A run that tells a pattern from another, by its place in the section's
+// history.
+struct Run {
+    int entry = 0;
+    bool passed = false;
+};
+
 // The last `window` of the first `upTo` runs.
-Tally tally(const std::vector<std::uint8_t>& runs, std::size_t upTo, int window) {
+Tally tally(const std::vector<Run>& runs, std::size_t upTo, int window) {
     upTo = std::min(upTo, runs.size());
     const std::size_t from = upTo - std::min(upTo, static_cast<std::size_t>(std::max(0, window)));
     Tally result;
     for (std::size_t i = from; i < upTo; ++i) {
         ++result.attempts;
-        result.passed += runs[i];
+        result.passed += runs[i].passed ? 1 : 0;
     }
     return result;
 }
@@ -282,16 +301,33 @@ struct Candidate {
 };
 
 // The candidate's runs that tell it from `other`, in the order they were
-// played: 1 for a pass. A pattern with too few passes has no death read
-// against it, so its passes say nothing about its pass rate.
-std::vector<std::uint8_t> runsOf(const Candidate& candidate, const Candidate& other) {
-    std::vector<std::uint8_t> runs;
+// played. A pattern with too few passes has no death read against it, so its
+// passes say nothing about its pass rate.
+std::vector<Run> runsOf(const Candidate& candidate, const Candidate& other) {
+    std::vector<Run> runs;
     if (!candidate.which.established) return runs;
     for (const PatternOutcome& outcome : candidate.pattern->outcomes) {
         if (!outcome.tellsFrom(other.place)) continue;
-        runs.push_back(outcome.passed ? 1 : 0);
+        runs.push_back({outcome.entry, outcome.passed});
     }
     return runs;
+}
+
+// Those of the other pattern's latest attempts that came after the first
+// `head` of the leader's latest.
+Tally tallyAfter(std::span<const Run> leader, std::span<const Run> other, int head, int window) {
+    const auto latest = [&](std::span<const Run> runs) {
+        return runs.last(std::min(runs.size(), static_cast<std::size_t>(std::max(0, window))));
+    };
+    leader = latest(leader);
+    leader = leader.first(std::min(leader.size(), static_cast<std::size_t>(std::max(0, head))));
+    Tally result;
+    for (const Run& run : latest(other)) {
+        if (!leader.empty() && run.entry <= leader.back().entry) continue;
+        ++result.attempts;
+        result.passed += run.passed ? 1 : 0;
+    }
+    return result;
 }
 
 // The side the estimate is for, and by what. Two timing parts that are
@@ -333,8 +369,8 @@ Duel duel(const Candidate& a, const Candidate& b, const Evidence& evidence, cons
     first.which = a.which;
     second.which = b.which;
 
-    const std::vector<std::uint8_t> firstRuns = runsOf(a, b);
-    const std::vector<std::uint8_t> secondRuns = runsOf(b, a);
+    const std::vector<Run> firstRuns = runsOf(a, b);
+    const std::vector<Run> secondRuns = runsOf(b, a);
     first.practice = static_cast<int>(firstRuns.size());
     second.practice = static_cast<int>(secondRuns.size());
 
@@ -377,11 +413,21 @@ Duel duel(const Candidate& a, const Candidate& b, const Evidence& evidence, cons
     const int fewest = std::min(leader.attempts, other.attempts);
     const bool enough = fewest >= weights.minAttempts;
     const bool settled = fewest >= weights.settledAttempts;
-    if (settled && result.chance >= weights.confident) {
+    // A player who gets better at the section passes more often on whatever
+    // is played last. For the lead to be the leader's own, enough of the
+    // other's attempts have to come after the first ones of the leader, a
+    // third of each while there are few, and it has to lead those as well.
+    const int head = std::min(weights.minAttempts, leader.attempts / 3);
+    const Tally since = firstLeads ? tallyAfter(firstRuns, secondRuns, head, weights.recentAttempts)
+                                   : tallyAfter(secondRuns, firstRuns, head, weights.recentAttempts);
+    const double chanceSince = ahead(firstLeads ? firstRate : secondRate, since.rate());
+    const bool leads = enough && result.chance >= weights.leaning;
+    result.apart = leads && since.attempts < std::min(weights.minAttempts, other.attempts / 3);
+    if (settled && !result.apart && std::min(result.chance, chanceSince) >= weights.confident) {
         result.confidence = Confidence::Confident;
         return result;
     }
-    if (enough && result.chance >= weights.leaning) {
+    if (leads) {
         result.confidence = Confidence::Leaning;
     } else {
         // What the pass rates differ by may be practice, unless there are
@@ -400,6 +446,7 @@ Duel duel(const Candidate& a, const Candidate& b, const Evidence& evidence, cons
 
     result.leaderAttempts = std::max(0, weights.settledAttempts - leader.attempts);
     result.otherAttempts = std::max(0, weights.settledAttempts - other.attempts);
+    if (result.apart) result.otherAttempts = std::max(result.otherAttempts, weights.minAttempts - since.attempts);
     if (result.split != Split::None) {
         // The less practiced pattern has to catch up before the two
         // readings can agree.
@@ -449,7 +496,7 @@ Side rate(const ClickPattern& pattern, int shared, const Evidence& evidence, con
         }
         side.timing *= rating.hit;
         side.measured = side.measured && (rating.room == Room::Sweep || rating.samples >= weights.minAttempts);
-        if (rating.room != Room::Unmarked) {
+        if (rating.room != Room::Unmarked && !rating.open) {
             const auto room = toMs(rating.roomX, pattern.clicks[i].speed);
             if (room && (!side.leastRoomMs || *room < *side.leastRoomMs)) side.leastRoomMs = room;
         }
@@ -480,10 +527,13 @@ std::optional<Comparison> compare(const SectionClicks& section, const Evidence& 
     }
     if (candidates.size() < 2) return std::nullopt;
 
-    // A cue tag is for a click of the section it was set in.
+    // A cue tag is for a click of the section it was set in, and the place
+    // of a timing counts from the start of the section it was found in.
     const std::vector<CueTag> tags = sectionTags(evidence.tags, section.fromPct, evidence.tolerancePct);
+    const std::vector<LabTiming> timings = sectionTimings(evidence.timings, section.fromPct, evidence.tolerancePct);
     Evidence own = evidence;
     own.tags = tags;
+    own.timings = timings;
 
     // Every pattern against every other. duels[i][j] has i before j.
     const std::size_t count = candidates.size();

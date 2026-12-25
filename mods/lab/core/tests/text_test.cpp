@@ -299,6 +299,13 @@ TEST_CASE("what would settle a comparison is attempts, a sweep, or nothing") {
         == "The latest attempts on each decide: keep playing both. A lab sweep of both patterns would measure the room "
            "of their clicks.");
 
+    Duel apart = duelOf(Confidence::Leaning);
+    apart.apart = true;
+    apart.otherAttempts = 10;
+    CHECK(settleText(apart)
+        == "You played pattern 2 later, and may have got better at the section since. About 10 more attempts on "
+           "pattern 1, in turns with pattern 2, would tell.");
+
     CHECK(settleText(duelOf(Confidence::CloseCall)) == "No clear difference shows: play the one you prefer.");
 }
 
@@ -349,6 +356,9 @@ TEST_CASE("a pattern's side reads as its pass rate, its estimate and its hardest
     CHECK(click.title == "Release at 13.5%: 25 ms of room (lab sweep), spread 10 ms");
     CHECK(click.detail == "Goes right 92% of the time. Cue: visual.");
 
+    ClickRating open = rating;
+    open.open = true;
+    CHECK(describe(pattern, open, false).title == "Release at 13.5%: 25 ms of room or more (lab sweep), spread 10 ms");
     // No click is certain.
     ClickRating safe = rating;
     safe.hit = 0.996;

@@ -10,18 +10,23 @@ namespace engram::lab {
 
 namespace {
 
-// How far outside a click's surviving range the recording's input may be and
-// still be that click: nearer than two clicks of one kind can be.
-constexpr double kMatchSlack = 10.0;
-
-// The recording's input after index `after` that is Engram's click `stat`.
-int findInput(const Recording& recording, const ClickStat& stat, int after) {
+// The recording's input after index `after` that is click number `place` of
+// a pattern of Engram's, whose section starts at `anchorPct`: the input at
+// that place where the recording has one, and otherwise the nearest.
+int findInput(
+    const Recording& recording, const ClickPattern& pattern, int place, double anchorPct, int after
+) {
+    const ClickStat& stat = pattern.clicks[static_cast<std::size_t>(place)];
     int found = -1;
     double nearest = 0;
     for (std::size_t i = static_cast<std::size_t>(after + 1); i < recording.clicks.size(); ++i) {
         const Click& click = recording.clicks[i];
         if (click.kind != stat.kind) continue;
-        if (click.x < stat.lowX - kMatchSlack || click.x > stat.highX + kMatchSlack) continue;
+        if (click.x < stat.lowX - kClickReach || click.x > stat.highX + kClickReach) continue;
+        if (i < recording.places.size() && recording.places[i] && recording.places[i]->place == place
+            && recording.places[i]->anchorPct == anchorPct) {
+            return static_cast<int>(i);
+        }
         const double distance = std::abs(click.x - stat.centerX);
         if (found < 0 || distance < nearest) {
             found = static_cast<int>(i);
@@ -99,7 +104,7 @@ std::vector<Target> planTargets(const Recording& recording, const ClickAnalysis&
                 Target target;
                 int after = -1;
                 for (int i = first; i <= last; ++i) {
-                    after = findInput(recording, pattern.clicks[static_cast<std::size_t>(i)], after);
+                    after = findInput(recording, pattern, i, section.fromPct, after);
                     if (after < 0) break;
                     target.clicks.push_back(after);
                 }
@@ -113,9 +118,9 @@ std::vector<Target> planTargets(const Recording& recording, const ClickAnalysis&
     for (const SectionClicks& section : analysis.sections) {
         if (section.state != ClickState::Ready) continue;
         for (const ClickPattern& pattern : section.patterns) {
-            for (const ClickStat& click : pattern.clicks) {
-                if (!click.killer) continue;
-                const int input = findInput(recording, click, -1);
+            for (std::size_t click = 0; click < pattern.clicks.size(); ++click) {
+                if (!pattern.clicks[click].killer) continue;
+                const int input = findInput(recording, pattern, static_cast<int>(click), section.fromPct, -1);
                 if (input < 0 || swept(input)) continue;
                 targets.push_back({{input}});
             }
@@ -452,10 +457,17 @@ std::vector<LabTiming> toTimings(const Recording& recording, const SweepResult& 
         LabTiming timing;
         timing.kind = recording.inputs[input].kind;
         timing.baselineX = recording.clicks[input].x;
+        if (input < recording.places.size()) timing.place = recording.places[input];
         timing.x = window.x;
+        timing.lowX = window.lowX;
+        timing.highX = window.highX;
+        timing.lowOpen = window.lowOpen;
+        timing.highOpen = window.highOpen;
         // x falls where the level runs backward.
-        timing.lowX = std::min(window.lowX, window.highX);
-        timing.highX = std::max(window.lowX, window.highX);
+        if (timing.lowX > timing.highX) {
+            std::swap(timing.lowX, timing.highX);
+            std::swap(timing.lowOpen, timing.highOpen);
+        }
         timing.grain = window.fine ? 1.0 / result.unitsInStep : 1.0;
         timing.clicks = static_cast<int>(result.clicks.size());
         timing.timeMs = nowMs;

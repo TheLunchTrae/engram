@@ -1,10 +1,12 @@
 #pragma once
 
 #include <engram/clicks.hpp>
+#include <engram/patterns.hpp>
 
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -89,6 +91,8 @@ struct Recording {
     std::vector<Input> inputs;      // in the order the game applied them
     // Engram's record of the same inputs, index for index: where each was.
     std::vector<Click> clicks;
+    // Where each input is among the clicks of its section, index for index.
+    std::vector<std::optional<ClickPlace>> places;
     // frames[0] is the respawn and frames[n] the players after n steps.
     std::vector<Frame> frames;
     // How many steps the attempt had completed when the game first updated

@@ -19,7 +19,7 @@ The top of the view gives the verdict and the reason:
 | Verdict | Meaning |
 | --- | --- |
 | **Play pattern 2 (confident)** | You have played both enough, and you pass this one clearly more often. |
-| **Play pattern 2 (leaning)** | You pass it more often, from fewer attempts or by a lead that is not yet sure. More play can still change it. |
+| **Play pattern 2 (leaning)** | You pass it more often, from fewer attempts, by a lead that is not yet sure, or only since you last played the other one. More play can still change it. |
 | **Close call, slightly for pattern 2** | You have played both enough and pass them about as often. The lab's estimate prefers this one, which is a hint and no more. |
 | **Close call** | You have played both enough and pass them about as often. Play the one you like. |
 | **Too early to tell** | There is not enough to go on yet. The lab names no winner on a handful of attempts. |
@@ -41,7 +41,7 @@ Under the verdict, each pattern has a row with what the verdict is made of:
 - **Estimate**: the chance of passing that part, worked out from the points below. Use it to see what makes a pattern hard. Your real pass rates decide between two patterns.
 - **Clicks**: every click is one more thing to get right, so more clicks lower the estimate by themselves.
 - **Presses a second**: fast clicking costs consistency even when each click has room, so every press a second above what you find comfortable lowers the estimate.
-- **Hardest click**: the click most likely to go wrong, with its **room**, the stretch of time in which the click works, and your **spread**, how much your timing of it varies. A narrow click that you place within a few milliseconds is easier than a roomy click that you scatter. **No limit found yet** means that no death shows where the room ends.
+- **Hardest click**: the click most likely to go wrong, with its **room**, the stretch of time in which the click works, and your **spread**, how much your timing of it varies. A narrow click that you place within a few milliseconds is easier than a roomy click that you scatter. **No limit found yet** means that no death shows where the room ends, and **or more** that a sweep did not find the end on one side.
 
 A pattern you have passed only once or twice is listed as a **new pattern**. It has no pass rate yet, so the verdict on it is **Too early to tell**. Once every click of it has a sweep, the lab says what its estimate has for or against it.
 
@@ -70,7 +70,7 @@ A click's room is only measured once the lab has swept it. Before that the lab g
 - A click that no death is put down to has no known end, and the lab takes it as one you nearly always make.
 - A click that you place where it has worked before and still die after counts as hard, whatever its room. So does one that you often die without making.
 
-To measure a new pattern, [record a run](measure.md) on it and select **Sweep every click**.
+To measure a new pattern, [record a run](measure.md) on it and select **Sweep every click**. The lab keeps a sweep for the pattern it was made on. Another pattern that clicks at the same spot after other clicks needs its own.
 
 ### A fair comparison
 
@@ -79,7 +79,9 @@ The comparison is fair to a pattern you have only just started. A pattern you ha
 - The older pattern has to be ahead both ways to be recommended.
 - When it is ahead now and was not clearly ahead after as little practice, the verdict is **Too early to tell** and the lab asks for more attempts on the newer one.
 - The same goes for a newer pattern that is even with the older one already and well ahead of where the older one was after as little practice: it may still be improving.
-- A newer pattern that you already pass clearly more often is recommended as it is.
+- A newer pattern that you already pass clearly more often is recommended with less practice.
+
+When you get better at a section, you pass it more often whichever way you play it. If you switch from one pattern to another, the second has that on its side. So the lab is **confident** in the pattern you played later only when you have also gone back to the other one, for at least 10 attempts, and still pass the later one clearly more often. Until then it leans, and asks for attempts on the other pattern in turns with this one. The fairest way to compare two patterns is to play them in turns.
 
 ## Cue tags
 

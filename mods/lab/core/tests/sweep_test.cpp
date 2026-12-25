@@ -5,6 +5,7 @@
 #include <doctest/doctest.h>
 
 #include <cstdlib>
+#include <optional>
 
 using namespace engram;
 using namespace engram::lab;
@@ -212,6 +213,21 @@ TEST_CASE("a sweep's result becomes one timing for each click") {
     CHECK(timings[0].timeMs == 1234);
     CHECK(timings[1].kind == release());
     CHECK(timings[1].baselineX == 40);
+    // Where the click was in its section is not known of this recording.
+    CHECK_FALSE(timings[0].place.has_value());
+}
+
+TEST_CASE("a timing says which ends of its window the sweep did not find") {
+    // The press passes from two steps early to as late as the sweep looks.
+    Recording recording = recordingOf({{press(), 20}}, 60);
+    recording.places = {ClickPlace{12.5, 3, 7}};
+    Sweep sweep(recording, {{0}}, 4, 300);
+    runSweep(sweep, recording, [](const Shifts& shifts) { return shifts[0] >= -2; });
+
+    const LabTiming timing = toTimings(recording, sweep.result(), 0).at(0);
+    CHECK_FALSE(timing.lowOpen);
+    CHECK(timing.highOpen);
+    CHECK(timing.place == ClickPlace{12.5, 3, 7});
 }
 
 TEST_CASE("a timing's window is ordered where x runs backward") {
@@ -221,12 +237,37 @@ TEST_CASE("a timing's window is ordered where x runs backward") {
     window.lowX = 30;
     window.highX = 10;
     window.x = 20;
+    window.lowOpen = true;
     result.clicks.push_back(window);
 
     const auto timings = toTimings(recording, result, 0);
     REQUIRE(timings.size() == 1);
     CHECK(timings[0].lowX == 10);
     CHECK(timings[0].highX == 30);
+    CHECK_FALSE(timings[0].lowOpen);
+    CHECK(timings[0].highOpen);
+}
+
+TEST_CASE("a killer click is swept at the input that is at its place in the section") {
+    // Two presses within reach of the click's range, the first nearer its
+    // center. The two cases differ in which of them has the click's place.
+    const ClickAnalysis analysis = analysisOf({stat(press(), 20, 28, true)});
+    const auto swept = [&](std::optional<int> first, std::optional<int> second, double anchorPct = 0) {
+        Recording recording = recordingOf({{press(), 25}, {release(), 28}, {press(), 31}}, 60);
+        const auto placed = [&](std::optional<int> place) {
+            return place ? std::optional(ClickPlace{anchorPct, *place, 25}) : std::nullopt;
+        };
+        recording.places = {placed(first), std::nullopt, placed(second)};
+        const std::vector<Target> targets = planTargets(recording, analysis, Scope::Flagged);
+        REQUIRE(targets.size() == 1);
+        return targets[0].clicks[0];
+    };
+
+    CHECK(swept(0, 2) == 0);
+    CHECK(swept(2, 0) == 2);
+    // Without a place to go by, or with one in another section, the nearest.
+    CHECK(swept(std::nullopt, std::nullopt) == 0);
+    CHECK(swept(2, 0, 40) == 0);
 }
 
 TEST_CASE("the chains Engram flags are swept first, then its killer clicks") {

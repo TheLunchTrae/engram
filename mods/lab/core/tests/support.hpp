@@ -395,6 +395,18 @@ inline ClickAnalysis analysisOf(std::vector<ClickStat> clicks, std::vector<Click
     return analysis;
 }
 
+// A timing of a click that was at `baselineX`, with the window from `lowX` to
+// `highX` around `x`, known to a whole step.
+inline LabTiming windowOf(const ClickKind& kind, double baselineX, double x, double lowX, double highX) {
+    LabTiming timing;
+    timing.kind = kind;
+    timing.baselineX = baselineX;
+    timing.x = x;
+    timing.lowX = lowX;
+    timing.highX = highX;
+    return timing;
+}
+
 // Engram's click of this kind, surviving from `lowX` to `highX`.
 inline ClickStat stat(const ClickKind& kind, double lowX, double highX, bool killer = false, int deaths = 0) {
     ClickStat click;

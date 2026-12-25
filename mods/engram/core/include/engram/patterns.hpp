@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -101,6 +102,9 @@ struct ClickChain {
 // One run on a pattern: a pass, or a death judged against it.
 struct PatternOutcome {
     bool passed = false;
+    // The run's place among the section's entries, in the order they were
+    // played, whatever pattern each was on.
+    int entry = 0;
     // For a death, the patterns of the section that it does not tell this
     // one from: it ended among the clicks the two have in common, or the
     // other explains it as well. A bit for each by its place in the
@@ -183,6 +187,27 @@ struct ClickAnalysis {
 
     const ClickStat& at(const ClickRef& ref) const;
 };
+
+// Where one input of a run is among the clicks that click statistics count:
+// the section it belongs to, by the percent of the section's anchor, and its
+// place among the run's inputs in that section, counted from 0.
+struct ClickPlace {
+    double anchorPct = 0;
+    int place = 0;
+    // Where the run's first input in the section was, which says where the
+    // places are counted from.
+    double firstX = 0;
+
+    bool operator==(const ClickPlace&) const = default;
+};
+
+// The places of a run's `inputs`, one for each, for a run that started at
+// `startPct`. Nothing for an input before the first section that the run
+// entered: click statistics do not count a stretch that begins inside a
+// section.
+std::vector<std::optional<ClickPlace>> placesOf(
+    const ClickAnalysis& analysis, double startPct, std::span<const Click> inputs
+);
 
 // Click statistics for every section of `analysis`, from the attempts that
 // count toward statistics and have a click track. Statistics cover the whole

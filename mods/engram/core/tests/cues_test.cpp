@@ -248,7 +248,9 @@ TEST_CASE("lab timings survive a save and a reload") {
         found.kind = {false, 2, 2};
         found.grain = 0.125;
         found.clicks = 3;
-        REQUIRE(store.add(found));
+        found.highOpen = true;
+        found.place = ClickPlace{40, 5, 12.5};
+        REQUIRE(store.add(found, kTolerance));
         REQUIRE(store.save());
     }
 
@@ -262,21 +264,111 @@ TEST_CASE("lab timings survive a save and a reload") {
     CHECK(read.highX == 103.5);
     CHECK(read.grain == 0.125);
     CHECK(read.clicks == 3);
+    CHECK_FALSE(read.lowOpen);
+    CHECK(read.highOpen);
+    CHECK(read.place == ClickPlace{40, 5, 12.5});
     CHECK(read.timeMs == 1766473200123);
 }
 
 TEST_CASE("a new lab timing takes the place of the old one for the same click only") {
     LabNotes store = LabNotes::load(scratchFile("replace"));
-    REQUIRE(store.add(timing(true, 105, 101, 1)));
-    REQUIRE(store.add(timing(false, 105, 90, 2)));      // a release at the same place
-    REQUIRE(store.add(timing(true, 300, 280, 3)));      // a press far away
+    REQUIRE(store.add(timing(true, 105, 101, 1), kTolerance));
+    REQUIRE(store.add(timing(false, 105, 90, 2), kTolerance));      // a release at the same place
+    REQUIRE(store.add(timing(true, 300, 280, 3), kTolerance));      // a press far away
 
-    REQUIRE(store.add(timing(true, 108, 102, 4)));
+    REQUIRE(store.add(timing(true, 108, 102, 4), kTolerance));
 
     REQUIRE(store.timings().size() == 3);
     CHECK(store.timings()[0].timeMs == 2);
     CHECK(store.timings()[1].timeMs == 3);
     CHECK(store.timings()[2].timeMs == 4);
+
+    // Two presses this near, at different places of a section or in
+    // different sections, are not one click.
+    LabTiming placed = timing(true, 108, 102, 5);
+    placed.place = ClickPlace{kStart, 2, 60};
+    LabTiming next = placed;
+    next.place->place = 4;
+    LabTiming elsewhere = placed;
+    elsewhere.place->anchorPct = kStart + 5;
+    LabTiming laterStart = placed;
+    laterStart.place->firstX = 90;
+    for (const LabTiming& other : {placed, next, elsewhere, laterStart}) REQUIRE(store.add(other, kTolerance));
+    CHECK(store.timings().size() == 7);
+
+    // The same place, with the anchor moved among its starts.
+    LabTiming again = placed;
+    again.timeMs = 6;
+    again.place->anchorPct = kStart + 0.2;
+    REQUIRE(store.add(again, kTolerance));
+    CHECK(store.timings().size() == 7);
+    CHECK(store.timings().back().timeMs == 6);
+}
+
+TEST_CASE("a lab timing is for the click at its place, also outside the click's surviving range") {
+    // Presses whose ranges have come to overlap, as in a ship part.
+    const std::vector<ClickStat> clicks = {
+        stat(true, 100, 130, false), stat(false, 112, 142, false), stat(true, 120, 150, false),
+    };
+    LabTiming first = timing(true, 126, 124, 1);
+    first.place = ClickPlace{kStart, 0, 126};
+    LabTiming third = timing(true, 128, 131, 2);
+    third.place = ClickPlace{kStart, 2, 104};
+    const std::vector<LabTiming> both = {first, third};
+
+    CHECK(timingFor(clicks, 0, both)->timeMs == 1);
+    CHECK(timingFor(clicks, 1, both) == nullptr);
+    CHECK(timingFor(clicks, 2, both)->timeMs == 2);
+
+    // A run that is not among the passes can have the click up to
+    // `kClickReach` outside the range that the passes have.
+    const auto found = [&](double baselineX, double firstX) {
+        LabTiming at = third;
+        at.baselineX = baselineX;
+        at.place->firstX = firstX;
+        return timingFor(clicks, 2, std::span(&at, 1)) != nullptr;
+    };
+    CHECK(found(160, 104));
+    CHECK_FALSE(found(161, 104));
+    // The places of a run that began with another click are other clicks.
+    CHECK(found(128, 140));
+    CHECK_FALSE(found(128, 141));
+}
+
+TEST_CASE("a lab timing without a place is for the click nearest to it that its window meets") {
+    const std::vector<ClickStat> clicks = {
+        stat(true, 100, 130, false), stat(false, 112, 142, false), stat(true, 120, 150, false),
+    };
+    const auto placeOf = [&](double baselineX, double x) {
+        const LabTiming at = timing(true, baselineX, x, 1);
+        std::string places;
+        for (std::size_t i = 0; i < clicks.size(); ++i) {
+            if (timingFor(clicks, i, std::span(&at, 1))) places += std::to_string(i);
+        }
+        return places;
+    };
+
+    CHECK(placeOf(122, 122) == "0");
+    CHECK(placeOf(128, 128) == "2");
+    // Outside every range, with a window that reaches into one, or not.
+    CHECK(placeOf(155, 152) == "2");
+    CHECK(placeOf(155, 155) == "");
+}
+
+TEST_CASE("a lab timing's place counts in the section it was found in") {
+    // Two presses near each other. The timing was found at the second place
+    // of the section that starts at 40%.
+    const std::vector<ClickStat> clicks = {stat(true, 100, 108, false), stat(true, 114, 118, false)};
+    LabTiming found = timing(true, 112, 112, 1);
+    found.place = ClickPlace{kStart, 0, 104};
+    const auto placeIn = [&](double anchorPct) {
+        const std::vector<LabTiming> own = sectionTimings(std::span(&found, 1), anchorPct, kTolerance);
+        return timingFor(clicks, 0, own) ? 0 : (timingFor(clicks, 1, own) ? 1 : -1);
+    };
+
+    CHECK(placeIn(kStart + 0.2) == 0);
+    // Elsewhere it goes by where the click was.
+    CHECK(placeIn(kStart + 5) == 1);
 }
 
 TEST_CASE("a lab timing that is not a usable window is not kept") {
@@ -294,12 +386,12 @@ TEST_CASE("a lab timing that is not a usable window is not kept") {
     LabTiming coarse = timing(true, 105, 101, 1);
     coarse.grain = 1.5;
 
-    CHECK_FALSE(store.add(broken));
-    CHECK_FALSE(store.add(inverted));
+    CHECK_FALSE(store.add(broken, kTolerance));
+    CHECK_FALSE(store.add(inverted, kTolerance));
     // What a reload would drop is not saved either.
-    CHECK_FALSE(store.add(crowded));
-    CHECK_FALSE(store.add(exact));
-    CHECK_FALSE(store.add(coarse));
+    CHECK_FALSE(store.add(crowded, kTolerance));
+    CHECK_FALSE(store.add(exact, kTolerance));
+    CHECK_FALSE(store.add(coarse, kTolerance));
     CHECK(store.timings().empty());
 }
 
@@ -310,7 +402,7 @@ TEST_CASE("a lab timings file that is not understood is an empty store that the 
 
     LabNotes store = LabNotes::load(path);
     CHECK(store.timings().empty());
-    REQUIRE(store.add(timing(true, 105, 101, 1)));
+    REQUIRE(store.add(timing(true, 105, 101, 1), kTolerance));
     REQUIRE(store.save());
 
     CHECK(LabNotes::load(path).timings().size() == 1);
@@ -320,7 +412,7 @@ TEST_CASE("a lab timings file keeps the entries it understands") {
     const auto path = scratchFile("partial");
     std::filesystem::create_directories(path.parent_path());
     std::ofstream(path) << R"({"v":1,"timings":[{"push":true,"button":9},)"
-        R"({"push":true,"button":1,"player":1,"baseline_x":105,"x":101,"low_x":99,"high_x":103,"grain":1,)"
+        R"({"push":true,"button":1,"player":1,"baseline_x":105,"x":101,"low_x":99,"high_x":103,"low_open":false,"high_open":false,"grain":1,)"
         R"("clicks":1,"time_ms":7}]})";
 
     const LabNotes store = LabNotes::load(path);
@@ -334,7 +426,7 @@ TEST_CASE("a reload keeps a lab timing only when it is one that could have been 
         const auto path = scratchFile(name);
         std::filesystem::create_directories(path.parent_path());
         std::ofstream(path) << R"({"v":1,"timings":[{"push":true,"button":1,"player":1,"baseline_x":105,"x":101,)"
-                            << fields << R"(,"time_ms":7}]})";
+                            << fields << R"(,"low_open":false,"high_open":false,"time_ms":7}]})";
         return LabNotes::load(path).timings().size();
     };
 
@@ -344,6 +436,12 @@ TEST_CASE("a reload keeps a lab timing only when it is one that could have been 
     CHECK(kept("inverted", R"("low_x":103,"high_x":99,"grain":1,"clicks":1)") == 0);
     CHECK(kept("eighth-of-a-step", R"("low_x":99,"high_x":103,"grain":0.125,"clicks":1)") == 1);
     CHECK(kept("no-grain", R"("low_x":99,"high_x":103,"clicks":1)") == 0);
+    // A place is whole or absent.
+    const std::string window = R"("low_x":99,"high_x":103,"grain":1,"clicks":1)";
+    CHECK(kept("placed", window + R"(,"anchor_pct":40,"place":2,"first_x":60)") == 1);
+    CHECK(kept("half-placed", window + R"(,"anchor_pct":40,"place":2)") == 0);
+    CHECK(kept("negative-place", window + R"(,"anchor_pct":40,"place":-1,"first_x":60)") == 0);
+    CHECK(kept("off-the-level", window + R"(,"anchor_pct":101,"place":2,"first_x":60)") == 0);
     CHECK(kept("more-than-a-step", R"("low_x":99,"high_x":103,"grain":2,"clicks":1)") == 0);
 }
 
@@ -351,7 +449,7 @@ TEST_CASE("cue tags survive a save and a reload beside the timings") {
     const auto path = scratchFile("tags");
     {
         LabNotes store = LabNotes::load(path);
-        REQUIRE(store.add(timing(true, 105, 101, 1)));
+        REQUIRE(store.add(timing(true, 105, 101, 1), kTolerance));
         const std::vector<ClickStat> clicks = {tagged({true, 1, 1}, 100, 110), tagged({false, 2, 2}, 295, 305)};
         REQUIRE(store.tag(0, kTolerance, clicks, 0, CueSense::Visual));
         REQUIRE(store.tag(62.5, kTolerance, clicks, 1, CueSense::None));

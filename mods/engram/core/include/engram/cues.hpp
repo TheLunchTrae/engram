@@ -13,18 +13,30 @@
 
 namespace engram {
 
+// How far a click of a run can be outside a click's surviving range and
+// still be that click: nearer than two clicks of one kind can be at any
+// speed the game has. A run that passed is not in the range until it is
+// counted, and one that was paused or restarted inside the section never is.
+inline constexpr double kClickReach = 10.0;
+
 // A timing the lab found for one click by replaying the level with the click
 // moved. Like every click position it is an x.
 struct LabTiming {
     ClickKind kind;
-    // Where the click was in the run the lab replayed. It says which click
-    // of the level the timing is for.
+    // Where the click was in the run the lab replayed, in x and among the
+    // clicks of its section. They say which click of the level the timing is
+    // for. There is no place where the run began inside the section.
     double baselineX = 0;
+    std::optional<ClickPlace> place;
     // Where the lab recommends the click, and the window it found: the run
-    // still passed with the click anywhere from lowX to highX.
+    // still passed with the click anywhere from lowX to highX. Nothing marks
+    // an open end: the click may pass further out, where the lab did not
+    // look.
     double x = 0;
     double lowX = 0;
     double highX = 0;
+    bool lowOpen = false;
+    bool highOpen = false;
     // How far apart in time the lab's shifts at the window's ends were, in
     // steps: the window is known to no finer than this. 1 for a click the
     // lab moves by whole steps.
@@ -91,11 +103,13 @@ public:
     const std::vector<LabTiming>& timings() const { return m_timings; }
     const std::vector<CueTag>& cueTags() const { return m_cueTags; }
     // Takes the place of an earlier timing for the same click: one of the
-    // same kind whose baseline is nearer than two clicks of one kind can be.
+    // same kind whose baseline is within `kClickReach`, at the same place of
+    // the same section, or with neither place known. `tolerancePct` is how
+    // far a start can be from its anchor.
     // False for a timing that a reload would not keep: a value that is not a
     // number, a window the wrong way around, a grain outside a step, a
-    // button, player or number of clicks that cannot be.
-    bool add(const LabTiming& timing);
+    // button, player, place or number of clicks that cannot be.
+    bool add(const LabTiming& timing, double tolerancePct);
     // Tags click number `click` of a pattern's `clicks`, in the section
     // that starts at `anchorPct`, in place of every tag of the section that
     // is for it: afterward the click has exactly this tag, and the
@@ -119,9 +133,21 @@ private:
     std::vector<CueTag> m_cueTags;
 };
 
-// The lab's timing for a click: the newest one whose baseline lies in the
-// click's surviving range. Null when the lab found none.
-const LabTiming* timingFor(const ClickStat& click, std::span<const LabTiming> timings);
+// The timings as the section that starts at `anchorPct` reads them: a place
+// in another section says nothing here, so those timings have none. The
+// sections differ by `tolerancePct`, as for tags.
+std::vector<LabTiming> sectionTimings(std::span<const LabTiming> timings, double anchorPct, double tolerancePct);
+
+// The lab's timing for click number `click` of a pattern's `clicks`: the
+// newest one that is for it. `timings` are those of the pattern's section.
+// Its baseline is within `kClickReach` of the click's surviving range, and
+// it was found at the click's place, in a run whose first click was where
+// the pattern's is. A timing without a place is for the click whose center
+// is nearest its baseline, when its window meets the click's surviving
+// range. Null when the lab found none.
+const LabTiming* timingFor(
+    std::span<const ClickStat> clicks, std::size_t click, std::span<const LabTiming> timings
+);
 
 // The tags of the section that starts at `anchorPct`, in the order they were
 // set: those whose own anchor is within `tolerancePct` of it. A start
@@ -153,8 +179,8 @@ struct Cue {
 };
 
 // One cue for every killer click of each ready section's most used pattern:
-// at the newest lab timing whose baseline lies in the click's surviving
-// range, and otherwise at the center of the player's own surviving timings.
+// at the lab's timing for the click, and otherwise at the center of the
+// player's own surviving timings.
 std::vector<Cue> planCues(const ClickAnalysis& clicks, const std::vector<LabTiming>& timings);
 
 // The cues of attempt number `attempt` of a visit, counted from 0, in level

@@ -14,31 +14,27 @@ namespace {
 
 constexpr int kLabNotesVersion = 1;
 
-// Two presses of one button are further apart than this at every speed the
-// game has, so two timings of one kind this close are for the same click.
-constexpr double kSameClickDistance = 10.0;
-
-// A lab timing's baseline is a click of a run that passed, which puts it in
-// the click's surviving range once that run is counted. The slack covers
-// rounding.
-constexpr double kBaselineSlack = 1.0;
-
 // More clicks than any sweep moves together.
 constexpr int kMaxTimingClicks = 1000;
 
+// More clicks than a section's pattern has.
+constexpr int kMaxPlace = 100'000;
+
 bool usable(const ClickKind& kind) {
     return kind.button >= 1 && kind.button <= 3 && kind.player >= 1 && kind.player <= 2;
+}
+
+bool usable(const ClickPlace& place) {
+    return place.anchorPct >= 0 && place.anchorPct <= 100 && place.place >= 0 && place.place <= kMaxPlace
+        && std::isfinite(place.firstX);
 }
 
 bool usable(const LabTiming& timing) {
     return std::isfinite(timing.baselineX) && std::isfinite(timing.x) && std::isfinite(timing.lowX)
         && std::isfinite(timing.highX) && timing.lowX <= timing.highX && timing.grain > 0
         && timing.grain <= 1 && timing.clicks >= 1 && timing.clicks <= kMaxTimingClicks
-        && usable(timing.kind);
+        && usable(timing.kind) && (!timing.place || usable(*timing.place));
 }
-
-// More clicks than a section's pattern has.
-constexpr int kMaxPlace = 100'000;
 
 bool usable(const CueTag& tag) {
     return std::isfinite(tag.lowX) && std::isfinite(tag.highX) && tag.lowX <= tag.highX
@@ -46,9 +42,39 @@ bool usable(const CueTag& tag) {
         && tag.anchorPct >= 0 && tag.anchorPct <= 100 && usable(tag.kind);
 }
 
-// Whether the tag belongs to the section that starts at `anchorPct`.
-bool startsAt(const CueTag& tag, double anchorPct, double tolerancePct) {
-    return std::abs(tag.anchorPct - anchorPct) <= tolerancePct;
+// Whether a section whose anchor was at `keptPct` is the one that starts at
+// `anchorPct`.
+bool sameStart(double keptPct, double anchorPct, double tolerancePct) {
+    return std::abs(keptPct - anchorPct) <= tolerancePct;
+}
+
+bool withinReach(double x, const ClickStat& click) {
+    return x >= click.lowX - kClickReach && x <= click.highX + kClickReach;
+}
+
+// Whether the timing, as its section reads it, is for click number `click`
+// of a pattern's `clicks`.
+bool isTimingOf(const LabTiming& timing, std::span<const ClickStat> clicks, std::size_t click) {
+    const ClickStat& due = clicks[click];
+    if (timing.kind != due.kind || !withinReach(timing.baselineX, due)) return false;
+    if (timing.place) {
+        return static_cast<std::size_t>(timing.place->place) == click
+            && withinReach(timing.place->firstX, clicks.front());
+    }
+    // Every x of the window passes. One unit covers rounding.
+    if (timing.lowX > due.highX + 1 || timing.highX < due.lowX - 1) return false;
+    const double distance = std::abs(timing.baselineX - due.centerX);
+    return std::none_of(clicks.begin(), clicks.end(), [&](const ClickStat& other) {
+        return other.kind == timing.kind && std::abs(timing.baselineX - other.centerX) < distance;
+    });
+}
+
+// Whether two timings are for the same click of the same section.
+bool sameClick(const LabTiming& a, const LabTiming& b, double tolerancePct) {
+    if (a.kind != b.kind || std::abs(a.baselineX - b.baselineX) > kClickReach) return false;
+    if (!a.place || !b.place) return !a.place && !b.place;
+    return a.place->place == b.place->place && std::abs(a.place->firstX - b.place->firstX) <= kClickReach
+        && sameStart(a.place->anchorPct, b.place->anchorPct, tolerancePct);
 }
 
 // Whether the tag, one of its section's, is for click number `click` of a
@@ -96,11 +122,30 @@ bool readTiming(const Json& json, LabTiming& out) {
         return true;
     };
 
+    const auto boolean = [&](const char* key, bool& value) {
+        const auto it = json.find(key);
+        if (it == json.end() || !it->is_boolean()) return false;
+        value = it->get<bool>();
+        return true;
+    };
+
     std::int64_t clicks = 0;
     if (!readKind(json, out.kind) || !integer("clicks", clicks) || !integer("time_ms", out.timeMs)
         || !number("baseline_x", out.baselineX) || !number("x", out.x) || !number("low_x", out.lowX)
-        || !number("high_x", out.highX) || !number("grain", out.grain)) {
+        || !number("high_x", out.highX) || !number("grain", out.grain) || !boolean("low_open", out.lowOpen)
+        || !boolean("high_open", out.highOpen)) {
         return false;
+    }
+    // Written only when the place is known, and then whole.
+    if (json.contains("place") || json.contains("anchor_pct") || json.contains("first_x")) {
+        std::int64_t place = 0;
+        ClickPlace known;
+        if (!integer("place", place) || !number("anchor_pct", known.anchorPct) || !number("first_x", known.firstX)) {
+            return false;
+        }
+        if (place < 0 || place > kMaxPlace) return false;
+        known.place = static_cast<int>(place);
+        out.place = known;
     }
     // In range before it is narrowed; `usable` holds the rules.
     if (clicks < 1 || clicks > kMaxTimingClicks) return false;
@@ -163,10 +208,17 @@ std::optional<CueSense> cueSenseFromString(std::string_view text) {
 
 Json toJson(const LabTiming& timing) {
     Json json = kindJson(timing.kind);
+    if (timing.place) {
+        json["anchor_pct"] = timing.place->anchorPct;
+        json["place"] = timing.place->place;
+        json["first_x"] = timing.place->firstX;
+    }
     json["baseline_x"] = timing.baselineX;
     json["x"] = timing.x;
     json["low_x"] = timing.lowX;
     json["high_x"] = timing.highX;
+    json["low_open"] = timing.lowOpen;
+    json["high_open"] = timing.highOpen;
     json["grain"] = timing.grain;
     json["clicks"] = timing.clicks;
     json["time_ms"] = timing.timeMs;
@@ -214,11 +266,9 @@ LabNotes LabNotes::load(const std::filesystem::path& path) {
     return store;
 }
 
-bool LabNotes::add(const LabTiming& timing) {
+bool LabNotes::add(const LabTiming& timing, double tolerancePct) {
     if (!usable(timing)) return false;
-    std::erase_if(m_timings, [&](const LabTiming& old) {
-        return old.kind == timing.kind && std::abs(old.baselineX - timing.baselineX) <= kSameClickDistance;
-    });
+    std::erase_if(m_timings, [&](const LabTiming& old) { return sameClick(old, timing, tolerancePct); });
     m_timings.push_back(timing);
     return true;
 }
@@ -236,7 +286,7 @@ bool LabNotes::tag(
     const bool known = sense == CueSense::Unset || cueSenseFromString(nameOf(sense)) == sense;
     if (!usable(tag) || !known) return false;
     std::erase_if(m_cueTags, [&](const CueTag& old) {
-        return startsAt(old, anchorPct, tolerancePct) && isTagOf(old, clicks, click);
+        return sameStart(old.anchorPct, anchorPct, tolerancePct) && isTagOf(old, clicks, click);
     });
     if (sense != CueSense::Unset) m_cueTags.push_back(tag);
     return true;
@@ -257,13 +307,21 @@ bool LabNotes::save() const {
     return replaceFile(m_path, root.dump(2) + '\n');
 }
 
-const LabTiming* timingFor(const ClickStat& click, std::span<const LabTiming> timings) {
+std::vector<LabTiming> sectionTimings(std::span<const LabTiming> timings, double anchorPct, double tolerancePct) {
+    std::vector<LabTiming> own(timings.begin(), timings.end());
+    for (LabTiming& timing : own) {
+        if (timing.place && !sameStart(timing.place->anchorPct, anchorPct, tolerancePct)) timing.place.reset();
+    }
+    return own;
+}
+
+const LabTiming* timingFor(
+    std::span<const ClickStat> clicks, std::size_t click, std::span<const LabTiming> timings
+) {
+    if (click >= clicks.size()) return nullptr;
     const LabTiming* newest = nullptr;
     for (const LabTiming& timing : timings) {
-        if (timing.kind != click.kind || timing.baselineX < click.lowX - kBaselineSlack
-            || timing.baselineX > click.highX + kBaselineSlack) {
-            continue;
-        }
+        if (!isTimingOf(timing, clicks, click)) continue;
         if (!newest || timing.timeMs >= newest->timeMs) newest = &timing;
     }
     return newest;
@@ -272,7 +330,7 @@ const LabTiming* timingFor(const ClickStat& click, std::span<const LabTiming> ti
 std::vector<CueTag> sectionTags(std::span<const CueTag> tags, double anchorPct, double tolerancePct) {
     std::vector<CueTag> own;
     for (const CueTag& tag : tags) {
-        if (startsAt(tag, anchorPct, tolerancePct)) own.push_back(tag);
+        if (sameStart(tag.anchorPct, anchorPct, tolerancePct)) own.push_back(tag);
     }
     return own;
 }
@@ -292,12 +350,13 @@ std::vector<Cue> planCues(const ClickAnalysis& clicks, const std::vector<LabTimi
     for (const SectionClicks& section : clicks.sections) {
         if (section.state != ClickState::Ready) continue;
         const std::vector<ClickStat>& pattern = section.patterns.front().clicks;
+        const std::vector<LabTiming> own = sectionTimings(timings, section.fromPct, clicks.tolerancePct);
         for (std::size_t i = 0; i < pattern.size(); ++i) {
             const ClickStat& click = pattern[i];
             if (!click.killer) continue;
 
             Cue cue{section.section, static_cast<int>(i), click.kind, click.centerX, false};
-            if (const LabTiming* timing = timingFor(click, timings)) {
+            if (const LabTiming* timing = timingFor(pattern, i, own)) {
                 cue.x = timing->x;
                 cue.fromLab = true;
             }

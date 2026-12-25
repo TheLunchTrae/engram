@@ -28,7 +28,7 @@ namespace engram::api {
 
 // Changes whenever a function below changes meaning or a type it passes
 // changes layout.
-inline constexpr int kVersion = 5;
+inline constexpr int kVersion = 6;
 
 // kVersion as the loaded Engram was built with.
 GEODE_EVENT_EXPORT(geode::Result<int>, version, (), ());

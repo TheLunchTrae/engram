@@ -43,7 +43,7 @@ The words this repository uses, in the code, the files the mods write and the do
 - **Chain**: neighboring clicks of a pattern in which the later click's success depends on where the earlier one was.
 - **Cue**: the marker line and the tick the cue helper gives a killer click in practice mode.
 - **Cue tag**: the player's own note on what a click is timed by: something seen, something heard, or neither. It belongs to the section it was set in, by that section's anchor. It is not a cue of the cue helper, and no mod works it out.
-- **Lab timing**: what the lab found for one click: the x it recommends and the window around it.
+- **Lab timing**: what the lab found for one click: the x it recommends and the window around it, with the click's place in its section, which says which click it is for.
 - **Imported record**: history from before Engram, read once per level from Death Tracker or from the game. An imported run with a timestamp is an attempt; one with only a count is an aggregate.
 - **Aggregate**: an imported count of identical runs with no timestamps. Aggregates add to anchor support and to an imported tally of their own, never to pass rates, cold rates or mastery.
 - **Resolution**: the width of the bucket a percent was rounded down into: 0 for exact values, 1 for whole-percent imported history.

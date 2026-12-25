@@ -202,8 +202,10 @@ void Tracker::write(const Attempt& attempt) {
 
 bool Tracker::addLabTimings(const std::vector<LabTiming>& timings) {
     if (!tracking()) return false;
+    // The tolerance that the lab's places were worked out with.
+    const double tolerancePct = readConfig(m_levelLength).anchorTolerancePct;
     bool kept = true;
-    for (const LabTiming& timing : timings) kept = m_lab.add(timing) && kept;
+    for (const LabTiming& timing : timings) kept = m_lab.add(timing, tolerancePct) && kept;
     m_stale = true;
     const bool saved = m_lab.save();
     if (!saved) log::error("Could not write the lab timings of level {}", m_level.key);
