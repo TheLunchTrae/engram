@@ -108,8 +108,19 @@ TEST_CASE("Engram requires the installer, and the lab requires Engram") {
 
     CHECK(requirementOn(*engram, installer->id).has_value());
     CHECK(requirementOn(*lab, engram->id).has_value());
-    // The installer has to load by itself to install the others.
-    for (const ManagedMod& mod : catalog()) CHECK_FALSE(requirementOn(*installer, mod.id).has_value());
+}
+
+// The installer installs the other mods and repairs what is wrong with them,
+// so it has to load whatever else is in the mods folder. Geode does not load a
+// mod while one that it requires is missing, disabled or too old, and that
+// holds for a mod of another project as it does for the mods here.
+TEST_CASE("the installer requires no mod") {
+    const ManagedMod* installer = inCatalog("thelunchtrae.engram-installer");
+    REQUIRE(installer);
+    const auto json = modJson(*installer);
+    REQUIRE(json.is_object());
+    const auto dependencies = json.find("dependencies");
+    CHECK((dependencies == json.end() || dependencies->empty()));
 }
 
 // The installer reads these requirements from the published packages and

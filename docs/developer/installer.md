@@ -21,7 +21,7 @@ A core test compares the catalog with every `mods/*/mod.json`: each mod in the r
 
 ## Engram requires the installer
 
-`mods/engram/mod.json` lists the installer under `dependencies`, and `mods/lab/mod.json` lists Engram. The installer lists no mod of the repository. A core test holds all three. No mod has code of its own that looks for another: Geode does all of it.
+`mods/engram/mod.json` lists the installer under `dependencies`, and `mods/lab/mod.json` lists Engram. The installer's own `mod.json` lists no mod at all. Core tests hold all three. No mod has code of its own that looks for another: Geode does all of it.
 
 Each fact here was read in the Geode loader's source, SDK 6.1.0.
 
@@ -31,7 +31,9 @@ Each fact here was read in the Geode loader's source, SDK 6.1.0.
 - **Geode cannot install the installer.** For a dependency that is not installed, that row asks Geode's server for the mod and shows only what the server answers (`AnyModItem` in `loader/src/ui/mods/list/ModItem.cpp`). The installer is not on the index, so the row shows the server's error and not the installer's name. The player installs the installer by hand.
 - **Disabling the installer asks first.** Geode names the enabled mods that list the installer as a dependency, which is Engram, as mods that will fail to load, and asks whether to go on (`loader/src/ui/mods/sources/ModSource.cpp`, `Mod::getEnabledDependants`). It does not name the lab, which depends on the installer only through Engram.
 
-The first install works because the installer requires none of the other mods: alone in the mods folder, with `geode.node-ids`, it loads, and offers Engram. When Engram's package requires a newer installer than the one that is running, the set that installs Engram holds that installer too.
+The first install works because the installer requires no mod: alone in the mods folder, it loads and offers Engram. When Engram's package requires a newer installer than the one that is running, the set that installs Engram holds that installer too.
+
+The installer requires no mod of another project either, so that no mod that is missing, disabled or too old keeps it from loading: it is what installs and repairs the others. That includes Node IDs, which Engram and the lab require and the installer does not need: see [In the game](#in-the-game). A required dependency is more than a line in `mod.json`: `setup_geode_mod` links a mod's binary against the binary of each mod it requires (`cmake/GeodeFile.cmake`, SDK 6.1.0). On macOS the binary then names that one as a library it does not load without, whether or not it calls into it, as Engram's does with the load command `LC_LOAD_DYLIB @rpath/geode.node-ids.dylib`.
 
 The Geode CLI checks each mod's dependencies while it configures (`setup_geode_mod` in the SDK's `cmake/GeodeFile.cmake`, which runs `geode project check`). It takes a mod that the same build set up earlier as provided, so the root `CMakeLists.txt` adds the installer before Engram and Engram before the lab.
 
@@ -318,7 +320,8 @@ Betas are builds of `main` that nobody tested, and they are off until the player
 ## In the game
 
 - The installer hooks `MenuLayer::init` and nothing else. The hook calls the original first and returns what it returned.
-- The hook adds a button to `bottom-menu`. The first time the main menu appears, and with **Check for updates when the game starts** on, it starts a check.
+- The hook adds a button to `bottom-menu`. Geode's loader gives the main menu that ID itself, without the Node IDs mod: its own hook on `MenuLayer::init` calls `NodeIDs::provideFor` right after the game's function (`loader/src/hooks/MenuLayer.cpp`), and the provider in `loader/src/ids/MenuLayer.cpp` names the menu and gives it its layout. That is the menu Geode puts its own button in. The loader's hook has the priority `GEODE_ID_PRIORITY`, which runs what follows the game's function before the same part of a hook with the default priority, such as the installer's. This was read in the loader's source, SDK 6.1.0. Without the menu, the hook logs a warning and adds no button.
+- The first time the main menu appears, and with **Check for updates when the game starts** on, the hook starts a check.
 - A timer on the menu layer brings the startup offers up once the check has an answer and the menu's scene is the scene on screen. A layer's timer runs only while the layer is on screen, so nothing appears in a level or on another page.
 - The list and the list of a mod's versions open from the main menu only. Each looks at the session every tenth of a second. It builds its rows again when the session's revision has changed, and the list rewrites only the downloading mod's line when the percentage has, so that a click on a button is not lost to a rebuild. A button calls the installer and never rebuilds its list itself. The list of versions closes when a set starts.
 - A change of **Install betas** makes a check and shows nothing. The list has the new offers at once, and the main menu asks about them at the next start.

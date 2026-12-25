@@ -13,9 +13,6 @@
 	"links": {
 		"source": "https://github.com/TheLunchTrae/engram"
 	},
-	"dependencies": {
-		"geode.node-ids": ">=v1.23.0"
-	},
 	"settings": {
 		"check-at-startup": {
 			"type": "bool",
