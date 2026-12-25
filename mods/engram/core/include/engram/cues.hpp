@@ -195,7 +195,7 @@ std::vector<Cue> cuesForAttempt(
 // The delay to hand a cue's tick to the mixer with, in seconds, for a player
 // `distance` units before the cue and advancing `speed` units a second.
 // `offsetSeconds` moves the tick: negative is earlier. Nothing while the
-// player is more than 0.1 seconds from the cue, or from the tick's own
+// player is more than 0.04 seconds from the cue, or from the tick's own
 // moment when the offset moves it earlier, and nothing when the speed is not
 // known.
 std::optional<double> tickDelay(double distance, double speed, double offsetSeconds);

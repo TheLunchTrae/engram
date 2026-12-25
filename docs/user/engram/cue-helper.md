@@ -3,7 +3,7 @@
 In practice mode, the cue helper marks each [killer click](killer-clicks.md) in the level, so that you can see and hear where the click belongs.
 
 - **A marker line.** A thin vertical line stands in the level at the click's place. It is white for a press and orange for a release.
-- **A tick.** A short tick plays at the moment you reach the line.
+- **A tick.** A short tick plays at the moment you reach the line. Within two blocks after a speed portal it can be up to 10 milliseconds off, and more after a portal that skips speeds. The line is exact everywhere.
 
 The cue helper exists only in practice mode on a tracked level. It never changes an input: you still make every click yourself.
 

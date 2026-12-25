@@ -140,6 +140,7 @@ For each case, play on a tracked level and read the last lines of `levels/<level
 
 - In practice mode on a tracked level with a killer click, a thin vertical line stands in the level at the click: white for a press, orange for a release. It scrolls with the level, crosses the whole screen at any camera zoom, and is above the level's objects.
 - A tick sounds as the player reaches the line. With the game at 60 FPS and at a high frame rate the tick is equally on time. **Tick offset** moves it earlier and later, and **Tick volume** changes its loudness. At the offset's two ends, -200 and 200, every cue still ticks.
+- **A speed portal before a cue**: with a cue 1 to 3 blocks behind a speed portal, the tick sounds as the player reaches the line, at 60 FPS and at a high frame rate, and on macOS too. Note where it is off by ear.
 - A death just before a line leaves its tick out: no tick sounds between a death and the respawn.
 - With **Tick offset** at 200, a restart by hand just before a line leaves its tick out too, and so does a death there with a mod that respawns at once. The next attempt's ticks sound on time.
 - With **Show a marker line at killer clicks** off there is no line, and with **Play a tick at killer clicks** off there is no tick.

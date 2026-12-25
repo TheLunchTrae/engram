@@ -384,9 +384,10 @@ bool cueShown(int attempt, double share) {
 }
 
 // How far ahead of its moment a tick is handed to the mixer. Longer than a
-// frame at any frame rate worth playing at, and short enough that the speed
-// measured now still holds.
-constexpr double kTickHorizon = 0.1;
+// frame at any frame rate worth playing at. A speed portal on the way there
+// moves the tick by the part of this time that is left behind it, so it is
+// no longer than it has to be.
+constexpr double kTickHorizon = 0.04;
 
 } // namespace
 

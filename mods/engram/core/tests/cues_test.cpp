@@ -2,6 +2,7 @@
 
 #include "engram/analysis.hpp"
 #include "engram/patterns.hpp"
+#include "engram/speed.hpp"
 
 #include "support.hpp"
 
@@ -13,6 +14,7 @@
 #include <fstream>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace engram;
@@ -216,27 +218,65 @@ TEST_CASE("an attempt has the cues of the sections whose share it falls in, in l
 }
 
 TEST_CASE("a tick is handed over once the player is the horizon away") {
-    // 300 units a second: 60 units is 0.2 s away, 15 units 0.05 s.
-    CHECK_FALSE(tickDelay(60, 300, 0).has_value());
-    CHECK(tickDelay(15, 300, 0).value() == doctest::Approx(0.05));
+    // 300 units a second: 15 units is 0.05 s away, 9 units 0.03 s.
+    CHECK_FALSE(tickDelay(15, 300, 0).has_value());
+    CHECK(tickDelay(9, 300, 0).value() == doctest::Approx(0.03));
     CHECK(tickDelay(0, 300, 0).value() == doctest::Approx(0));
 
     // Behind the player, or at a speed that is not known, there is no tick.
     CHECK_FALSE(tickDelay(-1, 300, 0).has_value());
     CHECK_FALSE(tickDelay(0, 0, 0).has_value());
-    CHECK_FALSE(tickDelay(15, -300, 0).has_value());
+    CHECK_FALSE(tickDelay(9, -300, 0).has_value());
 }
 
 TEST_CASE("a tick offset moves the tick without losing it") {
     // Later: handed over at the same moment, with the offset added. An
     // offset longer than the horizon still plays.
-    CHECK(tickDelay(15, 300, 0.2).value() == doctest::Approx(0.25));
-    CHECK_FALSE(tickDelay(60, 300, 0.2).has_value());
+    CHECK(tickDelay(9, 300, 0.2).value() == doctest::Approx(0.23));
+    CHECK_FALSE(tickDelay(15, 300, 0.2).has_value());
 
     // Earlier: handed over that much sooner, and never with a delay below 0.
-    CHECK(tickDelay(60, 300, -0.15).value() == doctest::Approx(0.05));
-    CHECK_FALSE(tickDelay(90, 300, -0.15).has_value());
+    CHECK(tickDelay(54, 300, -0.15).value() == doctest::Approx(0.03));
+    CHECK_FALSE(tickDelay(60, 300, -0.15).has_value());
     CHECK(tickDelay(15, 300, -0.15).value() == doctest::Approx(0));
+}
+
+TEST_CASE("a tick is on time at any frame rate, and near a speed portal nearly so") {
+    // A run frame by frame, over a portal at x 1000 and to a cue `past` units
+    // behind it: how many milliseconds after the player the tick comes.
+    const auto lateness = [](double before, double after, double fps, double past) {
+        constexpr double kStart = 700;
+        constexpr double kPortal = 1000;
+        const double atPortal = (kPortal - kStart) / before;
+        const double atCue = atPortal + past / after;
+        TravelSpeed travel;
+        for (int frame = 0;; ++frame) {
+            const double now = frame / fps;
+            const double x = now < atPortal ? kStart + before * now : kPortal + after * (now - atPortal);
+            travel.sample(1 / fps, x);
+            const auto delay = tickDelay(kPortal + past - x, travel.unitsPerSecond(), 0);
+            if (delay) return (now + *delay - atCue) * 1000;
+            REQUIRE(now < atCue);
+        }
+    };
+
+    // The x speeds of the game's portals.
+    const std::vector<double> speeds = {251.16, 311.58, 387.42, 468, 576};
+    for (const double fps : {60.0, 144.0, 240.0, 360.0}) {
+        CAPTURE(fps);
+        for (std::size_t i = 0; i < speeds.size(); ++i) {
+            CHECK(std::abs(lateness(speeds[i], speeds[i], fps, 30)) < 0.01);
+            if (i == 0) continue;
+            // At most a fourth of the 40 ms that a tick is handed over ahead:
+            // two speeds in a row differ by no more.
+            for (double past = 1; past < 100; ++past) {
+                CHECK(std::abs(lateness(speeds[i - 1], speeds[i], fps, past)) < 10.5);
+                CHECK(std::abs(lateness(speeds[i], speeds[i - 1], fps, past)) < 10.5);
+            }
+            CHECK(std::abs(lateness(speeds[i - 1], speeds[i], fps, 60)) < 0.01);
+            CHECK(std::abs(lateness(speeds[i], speeds[i - 1], fps, 60)) < 0.01);
+        }
+    }
 }
 
 TEST_CASE("lab timings survive a save and a reload") {
