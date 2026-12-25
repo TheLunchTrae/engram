@@ -630,6 +630,32 @@ TEST_CASE("a click exactly on an anchor belongs to the section it starts, and on
     CHECK(analysis.sections[1].patterns[0].clicks.size() == 2);
 }
 
+TEST_CASE("a run that dies in the next section before a click is due there is no pass of the click before it") {
+    // Anchors at the start and 50%. The press just before the second one
+    // survives at 480, and the next click is at 600.
+    const auto scene = [](double deathX) {
+        ClickScene result;
+        for (int i = 0; i < 4; ++i) result.add(50, 100, Outcome::Completed, {press(600)});
+        result.pass({press(480), press(600)}, 5);
+        result.death(deathX, {press(470)}, 3);
+        return result;
+    };
+
+    // Dead at 510: what the run did before the anchor killed it.
+    const ClickAnalysis before = analyzeScene(scene(510));
+    REQUIRE(before.sections.size() == 2);
+    CHECK(before.sections[1].unattributed == 3);
+    CHECK(before.sections[0].passes == 5);
+    CHECK(before.sections[0].patterns[0].clicks[0].lowX == 480);
+
+    // Dead at 610: the next section's click never came, and the one before
+    // the anchor did its work.
+    const ClickAnalysis after = analyzeScene(scene(610));
+    CHECK(after.sections[1].patterns[0].clicks[0].deaths.missing == 3);
+    CHECK(after.sections[0].passes == 8);
+    CHECK(after.sections[0].patterns[0].clicks[0].lowX == 470);
+}
+
 TEST_CASE("an attempt that started on an anchor keeps the inputs it made just before the anchor's percent") {
     ClickScene scene;
     for (int i = 0; i < 3; ++i) scene.add(50, 100, Outcome::Completed, {press(600)});

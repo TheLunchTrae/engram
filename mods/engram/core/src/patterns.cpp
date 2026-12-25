@@ -80,6 +80,9 @@ struct Entry {
     Inputs inputs;
     bool passed = false;
     double deathX = 0;      // where a death ended it
+    std::size_t attempt = 0;        // in the log
+    // A pass that ended with a death in the section right after this one.
+    bool diedNext = false;
 };
 
 // Reorders `values`. 0 for none.
@@ -497,7 +500,11 @@ void finish(
     }
 }
 
-SectionClicks analyzeSection(const std::vector<Entry>& entries, const Config& config) {
+// Adds the attempts that died before any input in the section, with no click
+// due yet, to `unanswered`.
+SectionClicks analyzeSection(
+    const std::vector<Entry>& entries, const Config& config, std::vector<std::size_t>& unanswered
+) {
     SectionClicks result;
     std::vector<const Entry*> passes;
     std::vector<const Entry*> deaths;
@@ -605,6 +612,7 @@ SectionClicks analyzeSection(const std::vector<Entry>& entries, const Config& co
         reference.sample(*death, blame.made);
         if (blame.click < 0) {
             ++result.unattributed;
+            if (death->inputs.empty()) unanswered.push_back(death->attempt);
             continue;
         }
         const auto second = static_cast<std::size_t>(blame.click);
@@ -702,7 +710,8 @@ ClickAnalysis analyzeClicks(
     for (const ClickTrack& track : clicks.tracks) tracks[track.attempt] = &track;
 
     std::vector<std::vector<Entry>> entries(static_cast<std::size_t>(sectionCount));
-    for (const Attempt& attempt : log.attempts) {
+    for (std::size_t number = 0; number < log.attempts.size(); ++number) {
+        const Attempt& attempt = log.attempts[number];
         const bool taken = only
             ? attempt.counted(config.countFlagged) && attempt.onCase(*only, config.anchorTolerancePct)
             : attempt.countedInStatistics(config.countFlagged);
@@ -720,6 +729,8 @@ ClickAnalysis analyzeClicks(
             Entry entry;
             entry.inputs = inputs.subspan(own.first, own.count);
             entry.passed = own.section <= traversal.lastPassed;
+            entry.attempt = number;
+            entry.diedNext = entry.passed && own.section + 1 == traversal.failed;
             if (!entry.passed) {
                 entry.deathX = attempt.endX ? *attempt.endX : (inputs.empty() ? 0 : inputs.back().x);
             }
@@ -727,13 +738,22 @@ ClickAnalysis analyzeClicks(
         }
     }
 
-    result.sections.reserve(static_cast<std::size_t>(sectionCount));
-    for (int section = 0; section < sectionCount; ++section) {
-        SectionClicks stats = analyzeSection(entries[static_cast<std::size_t>(section)], config);
+    // From the last section to the first: a run that got into a section and
+    // died before any click was due there was killed by what it did before.
+    // It says nothing of where the clicks of the section before survive.
+    result.sections.resize(static_cast<std::size_t>(sectionCount));
+    std::vector<std::size_t> unanswered;
+    for (int section = sectionCount - 1; section >= 0; --section) {
+        std::vector<Entry>& own = entries[static_cast<std::size_t>(section)];
+        std::erase_if(own, [&](const Entry& entry) {
+            return entry.diedNext && std::binary_search(unanswered.begin(), unanswered.end(), entry.attempt);
+        });
+        unanswered.clear();
+        SectionClicks& stats = result.sections[static_cast<std::size_t>(section)];
+        stats = analyzeSection(own, config, unanswered);
         stats.section = section;
         stats.fromPct = analysis.boundaryPct(section);
         stats.toPct = analysis.boundaryPct(section + 1);
-        result.sections.push_back(std::move(stats));
     }
 
     for (const SectionClicks& section : result.sections) {
