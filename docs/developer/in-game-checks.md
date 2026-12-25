@@ -534,4 +534,5 @@ These are checked on GitHub, not in the game.
 - A pull request's `Build` run has the **User guide** and **Site** jobs and skips **Build records** and **Publish the site**. The site is unchanged, and nothing is attested. A `Build` run started by hand, without a release, does the same.
 - A pull request that links, in a page of `docs/user/`, to a page that is not there fails the **User guide** job. So does one that adds a page without adding it to `nav` in `docs/zensical.toml`.
 - Running an earlier `Build` run of `main` again, or only its **Publish the site** job, publishes nothing: the job gives a notice that `main` has moved on, and the site is unchanged.
+- Selecting **Re-run all jobs** on the newest `Build` run of `main`, after it published, publishes the site again.
 - A release run skips **User guide**, **Site**, **Build records** and **Publish the site**, and its packages have versions without a suffix.

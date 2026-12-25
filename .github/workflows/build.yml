@@ -158,6 +158,11 @@ jobs:
     needs: [packages, guide]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      # The attempt is part of the name, because a deployment fails when the
+      # run has two artifacts of the name it asks for, and running all jobs
+      # again uploads a second one.
+      artifact-name: github-pages-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -180,6 +185,7 @@ jobs:
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
+          name: github-pages-${{ github.run_attempt }}
           path: ${{ runner.temp }}/site
 
   # The installer installs a beta only when GitHub has a build record of it:
@@ -201,7 +207,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: github-pages
+          name: ${{ needs.site.outputs.artifact-name }}
           path: ${{ runner.temp }}/pages
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
@@ -230,7 +236,7 @@ jobs:
   publish:
     name: Publish the site
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: records
+    needs: [site, records]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -258,6 +264,8 @@ jobs:
       - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         id: deployment
         if: steps.newest.outputs.publish == 'true'
+        with:
+          artifact_name: ${{ needs.site.outputs.artifact-name }}
 
   release:
     name: Release

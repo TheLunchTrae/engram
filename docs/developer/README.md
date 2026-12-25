@@ -162,4 +162,4 @@ The `Release` job tags and publishes nothing in these cases:
 - The package requires another mod here in a form other than `>=` and such a version, or `*`.
 - The package requires a version of another mod here that the newest release of that mod does not meet.
 
-When a job fails for a reason outside the repository, such as a download that did not finish, re-run the failed jobs. If a workflow file on `main` has changed since the run started, start a new run instead: GitHub refuses the release of the older commit.
+When a job fails for a reason outside the repository, such as a download that did not finish, re-run the failed jobs. GitHub keeps the artifact that holds the site for one day, so to publish the site after that, re-run all jobs. If a workflow file on `main` has changed since the run started, start a new run instead: GitHub refuses the release of the older commit.
