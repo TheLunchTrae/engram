@@ -86,12 +86,16 @@ A cue tag is your own note. It is not a cue of Engram's [cue helper](../engram/c
 A tag belongs to a click by its position in the pattern, and to the [section](../engram/anchors.md) it was set in: the one that starts at the same anchor.
 
 - **A new anchor in the section.** When a checkpoint or start position inside the section becomes an anchor, the clicks before it keep their tags. The clicks after it are a section of their own now and show no tags. You can tag them there.
-- **The anchor goes away.** The section is whole again, and its clicks have the tags you gave them before. The tags you set for the section that started at the anchor are kept too, and show again if you practice from that place again.
+- **The anchor goes away.** The section is whole again, and its clicks have the tags you gave them before. The tags you set for the section that started at the anchor are kept too, and show again if you practice from the same place again.
 - **A checkpoint placed again close by.** Within the **Anchor merge distance (blocks)** of [Engram's settings](../reference/settings.md#anchors) it is the same anchor, and the tags stay.
 
-So a tag shows only in a section that starts where its own section did, give or take that distance.
+So a tag never shows in a section that starts further than that distance from where its own section started.
 
-One case still needs a look, in a part where you click freely, as when flying a ship: if you place a checkpoint again that close by with a click between the two places, a click can show the tag you gave an earlier one. Change it in the Cue tags view.
+Closer than that, a click can show the tag you gave the click before it. This happens when you place a checkpoint again past a click, close enough to be the same anchor. The runs from the later checkpoint begin one click later, and they are runs of the same section. The lab tells the two kinds of run apart by where their first click is, which works when you make the first click after a checkpoint in about the same place every time. In a part where you click freely, as when flying a ship, those places overlap, and a click of the later runs shows the tag of the click before it.
+
+In a ship part a checkpoint one press on is usually that close. The default distance is 3 blocks, and at 6 presses a second one press is 1.7 blocks at normal speed and 3.2 blocks at 4x speed. To keep the tags of the two apart, place the checkpoint further on than the merge distance.
+
+A tag that shows on two clicks this way is one tag: changing it on either click changes it on both, and setting it to **not set** removes it from both.
 
 ### Clicks on the beat
 
