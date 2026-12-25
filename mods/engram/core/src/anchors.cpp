@@ -25,12 +25,18 @@ struct StartGroup {
     std::int64_t undated = 0;                   // of the weight, imported counts with no date
     std::optional<double> x;
     // Separate occasions the start was used on, as many as the rule needs: a
-    // session for a live attempt, a local day for an imported one, since
+    // session for a live attempt, a practice day for an imported one, since
     // imported attempts carry no session of their own. The two are not added
     // up: an imported day and a session can be one and the same visit.
     std::vector<std::string_view> sessions;
     std::vector<std::int64_t> importedDays;
-    std::optional<std::int64_t> lastDay;        // local day of the newest dated start
+    std::optional<std::int64_t> lastDay;        // practice day of the newest dated start
+
+    // A start position or a saved checkpoint outlives a visit; a practice
+    // checkpoint placed by hand does not.
+    bool returnedTo(std::size_t occasionsNeeded) const {
+        return sessions.size() >= occasionsNeeded || importedDays.size() >= occasionsNeeded;
+    }
 };
 
 struct Cluster {
@@ -87,11 +93,11 @@ std::vector<Anchor> discoverAnchors(const LevelLog& log, const Config& config) {
         group.resolution = resolution;
         return group;
     };
-    // The local days that have counted attempts, each once, in order.
+    // The practice days that have counted attempts, each once, in order.
     std::vector<std::int64_t> playDays;
     for (const auto& attempt : log.attempts) {
         if (!attempt.counted(config.countFlagged)) continue;
-        const std::int64_t day = localDay(attempt.timeMs, attempt.tzOffsetMin);
+        const std::int64_t day = practiceDay(attempt.timeMs, attempt.tzOffsetMin);
         playDays.push_back(day);
 
         auto& group = groupFor(attempt.startPct, attempt.pctResolution);
@@ -118,12 +124,16 @@ std::vector<Anchor> discoverAnchors(const LevelLog& log, const Config& config) {
     // the tolerance, so a trail of one-off practice checkpoints cannot chain
     // distinct anchors together. Exact starts go before bucketed imports so
     // that an imported "43" joins a live anchor at 43.4 instead of standing
-    // beside it.
+    // beside it. Starts the player returned to go before the others, however
+    // much those were used: an anchor that stays because of a start position
+    // must not sit on the spot of a hand-placed checkpoint that has expired.
     std::vector<const StartGroup*> ordered;
     ordered.reserve(groups.size());
     for (const auto& [key, group] : groups) ordered.push_back(&group);
-    std::stable_sort(ordered.begin(), ordered.end(), [](const StartGroup* a, const StartGroup* b) {
+    std::stable_sort(ordered.begin(), ordered.end(), [&](const StartGroup* a, const StartGroup* b) {
         if (a->resolution != b->resolution) return a->resolution < b->resolution;
+        const bool aReturnedTo = a->returnedTo(occasionsNeeded);
+        if (aReturnedTo != b->returnedTo(occasionsNeeded)) return aReturnedTo;
         if (a->weight != b->weight) return a->weight > b->weight;
         return a->pct < b->pct;
     });
@@ -172,11 +182,7 @@ std::vector<Anchor> discoverAnchors(const LevelLog& log, const Config& config) {
     for (const auto& [key, group] : groups) {
         Evidence* found = snapped(group);
         if (!found) continue;
-        // A start position or a saved checkpoint outlives a visit; a practice
-        // checkpoint placed by hand does not.
-        if (group.sessions.size() >= occasionsNeeded || group.importedDays.size() >= occasionsNeeded) {
-            found->returnedTo = true;
-        }
+        if (group.returnedTo(occasionsNeeded)) found->returnedTo = true;
         if (group.lastDay && (!found->lastDay || *group.lastDay > *found->lastDay)) found->lastDay = group.lastDay;
     }
     // Imported counts carry no dates at all, so enough of them at one start
