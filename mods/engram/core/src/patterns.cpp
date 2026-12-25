@@ -40,14 +40,35 @@ std::optional<double> toMs(double distance, double speed) {
     return distance / speed * 1000.0;
 }
 
+namespace {
+
+std::size_t playerIndex(const ClickKind& kind) {
+    return kind.player == 2 ? 1 : 0;
+}
+
+} // namespace
+
 int sharedClicks(const ClickPattern& a, const ClickPattern& b) {
+    // Each player's clicks of the two patterns, side by side: which player
+    // came first says nothing.
+    std::array<std::vector<const ClickStat*>, 2> ones;
+    std::array<std::vector<const ClickStat*>, 2> others;
+    std::array<std::size_t, 2> compared{};
     const std::size_t most = std::min(a.clicks.size(), b.clicks.size());
     std::size_t count = 0;
-    while (count < most) {
-        const ClickStat& one = a.clicks[count];
-        const ClickStat& other = b.clicks[count];
-        if (one.kind != other.kind || one.lowX > other.highX || other.lowX > one.highX) break;
-        ++count;
+    for (std::size_t i = 0; i < most; ++i) {
+        ones[playerIndex(a.clicks[i].kind)].push_back(&a.clicks[i]);
+        others[playerIndex(b.clicks[i].kind)].push_back(&b.clicks[i]);
+        for (std::size_t player = 0; player < 2; ++player) {
+            for (; compared[player] < std::min(ones[player].size(), others[player].size()); ++compared[player]) {
+                const ClickStat& one = *ones[player][compared[player]];
+                const ClickStat& other = *others[player][compared[player]];
+                if (one.kind != other.kind || one.lowX > other.highX || other.lowX > one.highX) {
+                    return static_cast<int>(count);
+                }
+            }
+        }
+        if (ones[0].size() == others[0].size()) count = i + 1;
     }
     return static_cast<int>(count);
 }
@@ -134,10 +155,6 @@ double correlation(const std::vector<double>& a, const std::vector<double>& b) {
     return std::clamp(both / std::sqrt(onlyA * onlyB), -1.0, 1.0);
 }
 
-std::size_t playerIndex(const ClickKind& kind) {
-    return kind.player == 2 ? 1 : 0;
-}
-
 // A run's inputs as a word, each player's in their own order. Two players'
 // clicks have no order between them: of two that belong together, now the
 // one comes first and now the other.
@@ -222,9 +239,10 @@ struct Deviation {
 };
 
 // How well a run that died fits a pattern: the inputs that followed the
-// pattern inside its ranges, whether the run then left it, and what it did
-// there.
+// pattern no more than `kOutlyingSpreads` outside its ranges, those that did
+// inside them, whether the run then left them, and what it did there.
 struct Fit {
+    int kept = 0;
     int followed = 0;
     bool left = false;
     Deviation deviation;
@@ -243,6 +261,10 @@ struct Blame {
 // of a few passes is narrower than what the player does: at 20 passes one
 // click in ten of a run that goes well lies outside its own.
 constexpr double kOutlyingSpreads = 1.25;
+
+// Up to here outside its range, a click does not answer for a death whose
+// next click was overdue.
+constexpr double kSlightSpreads = 0.25;
 
 // The least spread taken for a click, in x: about what clicks spread by that
 // all land in one step.
@@ -319,6 +341,14 @@ Deviation deviationOf(const ClickPattern& pattern, const Places& places, int pla
     return {DeathCause::Late, true, input.x - click.highX};
 }
 
+// How far outside the surviving range of click number `place` an input is, in
+// spreads of the click. 0 or less inside it.
+double outsideBy(const ClickPattern& pattern, const Reference& reference, int place, const Click& input) {
+    const auto at = static_cast<std::size_t>(place);
+    const ClickStat& click = pattern.clicks[at];
+    return std::max(click.lowX - input.x, input.x - click.highX) / reference.spreads[at];
+}
+
 // The next click of a pattern, when the run ended past where it ever
 // survived, or -1. `due` is each player's next click.
 int overdueOf(const ClickPattern& pattern, const std::array<int, 2>& due, double deathX) {
@@ -330,29 +360,44 @@ int overdueOf(const ClickPattern& pattern, const std::array<int, 2>& due, double
     return overdue;
 }
 
-Fit fitOf(const ClickPattern& pattern, const Places& places, const Entry& death) {
+Fit fitOf(const ClickPattern& pattern, const Reference& reference, const Entry& death) {
+    const Places& places = reference.places;
     std::array<int, 2> due = places.first();
-    for (std::size_t i = 0; i < death.inputs.size(); ++i) {
-        const Click& input = death.inputs[i];
+    Fit fit;
+    const auto leave = [&](const Deviation& deviation) {
+        if (fit.left) return;
+        fit.left = true;
+        fit.followed = fit.kept;
+        fit.deviation = deviation;
+    };
+    for (; fit.kept < static_cast<int>(death.inputs.size()); ++fit.kept) {
+        const auto at = static_cast<std::size_t>(fit.kept);
+        const Click& input = death.inputs[at];
         int& place = due[playerIndex(input.kind)];
         // Past the player's last click every input is one too many.
-        if (place < 0) return {static_cast<int>(i), true, {DeathCause::Extra}};
-        const ClickStat& click = pattern.clicks[static_cast<std::size_t>(place)];
-        if (input.kind != click.kind || input.x < click.lowX || input.x > click.highX) {
-            return {static_cast<int>(i), true, deviationOf(pattern, places, place, death.inputs, i)};
+        if (place < 0) {
+            leave({DeathCause::Extra});
+            return fit;
         }
+        const bool other = input.kind != pattern.clicks[static_cast<std::size_t>(place)].kind;
+        const double off = outsideBy(pattern, reference, place, input);
+        if (other || off > 0) leave(deviationOf(pattern, places, place, death.inputs, at));
+        if (other || off > kOutlyingSpreads) return fit;
         place = places.after(place);
     }
-    const int made = static_cast<int>(death.inputs.size());
+    if (fit.left) return fit;
+    fit.followed = fit.kept;
     const int overdue = overdueOf(pattern, due, death.deathX);
-    if (overdue < 0) return {made, false, {}};
-    const double off = death.deathX - pattern.clicks[static_cast<std::size_t>(overdue)].highX;
-    return {made, true, {DeathCause::Missing, false, off}};
+    if (overdue >= 0) {
+        leave({DeathCause::Missing, false, death.deathX - pattern.clicks[static_cast<std::size_t>(overdue)].highX});
+    }
+    return fit;
 }
 
 // The first click far outside its range answers for a death. With none, it is
-// the click furthest outside its range for how much it varies, then one that
-// was overdue, and then the last click before the death.
+// the click furthest outside its range for how much it varies, unless that is
+// next to nothing and another was overdue, and then the last click before the
+// death.
 Blame blameOf(const ClickPattern& pattern, const Reference& reference, const Entry& death) {
     const Places& places = reference.places;
     std::array<int, 2> due = places.first();
@@ -368,8 +413,7 @@ Blame blameOf(const ClickPattern& pattern, const Reference& reference, const Ent
         }
 
         const ClickStat& click = pattern.clicks[static_cast<std::size_t>(place)];
-        const double off = std::max(click.lowX - input.x, input.x - click.highX)
-            / reference.spreads[static_cast<std::size_t>(place)];
+        const double off = outsideBy(pattern, reference, place, input);
         if (input.kind != click.kind || off > kOutlyingSpreads) {
             const Deviation deviation = deviationOf(pattern, places, place, death.inputs, blame.made);
             return {place, deviation.cause, blame.made + (deviation.timed ? 1 : 0)};
@@ -383,7 +427,7 @@ Blame blameOf(const ClickPattern& pattern, const Reference& reference, const Ent
         due[player] = places.after(place);
     }
     const int overdue = overdueOf(pattern, due, death.deathX);
-    if (furthest == 0 && overdue >= 0) {
+    if (furthest <= kSlightSpreads && overdue >= 0) {
         blame.click = overdue;
         blame.cause = DeathCause::Missing;
     }
@@ -392,12 +436,14 @@ Blame blameOf(const ClickPattern& pattern, const Reference& reference, const Ent
 
 // Which of two patterns a death belongs to, from how it fits each: positive
 // for the first, negative for the second, 0 when the death does not say. The
-// pattern it followed further, then the one it never left, then the one whose
-// own click the stray input was, then the one whose click that input, or the
-// end of a run that never made one, was nearer. `shared` is how many leading
-// clicks the two patterns have in common: a death that ended among them says
-// nothing.
+// pattern it kept to further, past the clicks that the two have in common,
+// then the one it followed further inside the ranges, then the one it never
+// left, then the one whose own click the stray input was, then the one whose
+// click that input, or the end of a run that never made one, was nearer.
+// `shared` is how many leading clicks the two patterns have in common: a death
+// that ended among them says nothing.
 int belongs(const Fit& a, const Fit& b, int shared) {
+    if (a.kept != b.kept && std::max(a.kept, b.kept) > shared) return a.kept > b.kept ? 1 : -1;
     if (a.followed != b.followed) return a.followed > b.followed ? 1 : -1;
     if (a.left != b.left) return a.left ? -1 : 1;
     if (!a.left || a.followed < shared) return 0;
@@ -576,7 +622,7 @@ SectionClicks analyzeSection(
     std::vector<int> beaten(count);
     for (std::size_t number = 0; number < deaths.size(); ++number) {
         const Entry* death = deaths[number];
-        for (std::size_t i = 0; i < count; ++i) fits[i] = fitOf(result.patterns[i], references[i].places, *death);
+        for (std::size_t i = 0; i < count; ++i) fits[i] = fitOf(result.patterns[i], references[i], *death);
         const auto compare = [&](std::size_t a, std::size_t b) {
             return belongs(fits[a], fits[b], shared[a][b]);
         };
@@ -603,7 +649,8 @@ SectionClicks analyzeSection(
         for (std::size_t i = 0; i < places && i < 32; ++i) {
             if (i == chosen) continue;
             const int common = shared[chosen][i];
-            const bool among = fits[chosen].followed < common;
+            const bool among = fits[chosen].kept < common
+                || (fits[chosen].followed < common && death->inputs.size() <= static_cast<std::size_t>(common));
             const bool asWell = i < count
                 ? compare(i, chosen) == 0
                 : death->inputs.size() == static_cast<std::size_t>(common);

@@ -313,6 +313,17 @@ TEST_CASE("a chain is swept whole or not at all, with its clicks in the run's or
     CHECK(planTargets(ordered, analysis, Scope::Flagged) == std::vector<Target>{{{2, 3}}});
 }
 
+TEST_CASE("a chain of both players' clicks is swept whichever of them came first in the run") {
+    const ClickKind other{true, 1, 2};
+    const ClickAnalysis analysis = analysisOf({stat(press(), 20, 28), stat(other, 20, 28)}, {{0, 1}});
+
+    for (const Recording& recording : {
+             recordingOf({{press(), 23}, {other, 24}}, 60), recordingOf({{other, 23}, {press(), 24}}, 60),
+         }) {
+        CHECK(planTargets(recording, analysis, Scope::Flagged) == std::vector<Target>{{{0, 1}}});
+    }
+}
+
 TEST_CASE("a killer click inside a flagged chain is swept with the chain only") {
     const Recording recording = recordingOf({{press(), 10}, {release(), 20}}, 60);
     const ClickAnalysis chained = analysisOf({stat(press(), 8, 12, true), stat(release(), 18, 22)}, {{0, 1}});

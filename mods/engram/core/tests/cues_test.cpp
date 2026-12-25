@@ -508,7 +508,7 @@ TEST_CASE("cue tags survive a save and a reload beside the timings") {
     {
         LabNotes store = LabNotes::load(path);
         REQUIRE(store.add(timing(true, 105, 101, 1), kTolerance));
-        const std::vector<ClickStat> clicks = {tagged({true, 1, 1}, 100, 110), tagged({false, 2, 2}, 295, 305)};
+        const std::vector<ClickStat> clicks = {tagged({true, 1, 1}, 100, 110), tagged({false, 2, 1}, 295, 305)};
         REQUIRE(store.tag(0, kTolerance, clicks, 0, CueSense::Visual));
         REQUIRE(store.tag(62.5, kTolerance, clicks, 1, CueSense::None));
         REQUIRE(store.save());
@@ -524,7 +524,7 @@ TEST_CASE("cue tags survive a save and a reload beside the timings") {
     CHECK(store.cueTags()[0].lowX == 100);
     CHECK(store.cueTags()[0].highX == 110);
     CHECK(store.cueTags()[0].sense == CueSense::Visual);
-    CHECK(store.cueTags()[1].kind == ClickKind{false, 2, 2});
+    CHECK(store.cueTags()[1].kind == ClickKind{false, 2, 1});
     CHECK(store.cueTags()[1].anchorPct == 62.5);
     CHECK(store.cueTags()[1].place == 1);
     CHECK(store.cueTags()[1].firstLowX == 100);
@@ -890,8 +890,8 @@ TEST_CASE("patterns that have a click in common have its cue tag in common") {
     // A click at the same place of two patterns, with ranges that meet, is
     // one click where the patterns begin with the same click, and not where
     // they begin in different places.
-    const ClickStat second = tagged({true, 1, 2}, 302, 310);
-    const std::vector<ClickStat> begun = {tagged({true, 1, 1}, 20, 24), tagged({true, 1, 2}, 300, 306)};
+    const ClickStat second = tagged({true, 2, 1}, 302, 310);
+    const std::vector<ClickStat> begun = {tagged({true, 1, 1}, 20, 24), tagged({true, 2, 1}, 300, 306)};
     const std::vector<ClickStat> alike = {tagged({true, 1, 1}, 23, 30), second};
     const std::vector<ClickStat> elsewhere = {tagged({true, 1, 1}, 50, 54), second};
     REQUIRE(tag(store, begun, 1, CueSense::None));
@@ -903,6 +903,16 @@ TEST_CASE("patterns that have a click in common have its cue tag in common") {
     CHECK(cueSenseOf(begun, 1, store.cueTags()) == CueSense::None);
     REQUIRE(tag(store, elsewhere, 1, CueSense::Unset));
     CHECK(cueSenseOf(begun, 1, store.cueTags()) == CueSense::None);
+}
+
+TEST_CASE("a cue tag is for a player's click whichever player came first in the pattern") {
+    LabNotes store = LabNotes::load(scratchFile("players"));
+    const ClickStat one = tagged({true, 1, 1}, 100, 104);
+    const ClickStat other = tagged({true, 1, 2}, 101, 105);
+    REQUIRE(tag(store, std::vector{one, other}, 0, CueSense::Audio));
+
+    CHECK(cueSenseOf(std::vector{other, one}, 1, store.cueTags()) == CueSense::Audio);
+    CHECK(cueSenseOf(std::vector{other, one}, 0, store.cueTags()) == CueSense::Unset);
 }
 
 TEST_CASE("of two cue tags that are for a click, the one set last is its tag") {

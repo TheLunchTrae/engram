@@ -281,17 +281,51 @@ TEST_CASE("a click a little outside its range answers before one that never came
     CHECK(pattern.clicks[1].deaths.missing == 1);
 }
 
+TEST_CASE("a click that never came answers before one that was next to in range") {
+    // Both runs end without the release. The press before it was late by a
+    // fifth of its spread, or by more than half of it.
+    ClickScene scene = threeTaps();
+    scene.death(180, {press(108.6)});
+    scene.death(180, {press(110)});
+
+    const ClickPattern pattern = analyzeScene(scene).sections[0].patterns[0];
+
+    CHECK(pattern.clicks[1].deaths.missing == 1);
+    CHECK(pattern.clicks[0].deaths.late == 1);
+}
+
+TEST_CASE("two patterns share clicks whichever of the two players came first in each") {
+    const ClickStat one = {.kind = {true, 1, 1}, .lowX = 100, .highX = 104};
+    const ClickStat other = {.kind = {true, 1, 2}, .lowX = 100, .highX = 104};
+    const ClickStat after = {.kind = {false, 1, 1}, .lowX = 130, .highX = 134};
+    const ClickStat apart = {.kind = {false, 1, 1}, .lowX = 160, .highX = 164};
+    const auto shared = [](std::vector<ClickStat> a, std::vector<ClickStat> b) {
+        ClickPattern first;
+        ClickPattern second;
+        first.clicks = std::move(a);
+        second.clicks = std::move(b);
+        return sharedClicks(first, second);
+    };
+
+    CHECK(shared({one, other, after}, {other, one, after}) == 3);
+    CHECK(shared({one, other, after}, {other, one, apart}) == 2);
+    CHECK(shared({one, other, after}, {one, after, other}) == 3);
+    // The first two clicks of one hold a release that the other lacks.
+    CHECK(shared({one, other}, {one, after, other}) == 1);
+}
+
 TEST_CASE("the click that kills is found among clicks that vary as much, at the first twenty passes") {
     // Every click of a run varies by 3 units, as a normal distribution does.
     // Only the one at place `hard` kills, when it is more than 3 units off,
-    // and the run dies `delay` clicks after it.
+    // and the run dies `delay` clicks after it. With `twoWays`, every other
+    // run has one more tap halfway, before the hard click.
     constexpr int kRuns = 30;
     struct Found {
         double share = 0;       // of the deaths, put down to the hard click
         int first = 0;          // runs in which it is first in the list
         int innocent = 0;       // runs in which another click is a killer click
     };
-    const auto find = [](int inputs, int hard, int delay) {
+    const auto find = [](int inputs, int hard, int delay, bool twoWays = false) {
         std::mt19937 random(static_cast<unsigned>(inputs * 100 + hard * 10 + delay));
         // A normal distribution by hand: the library's own differs from one
         // standard library to the next.
@@ -303,13 +337,19 @@ TEST_CASE("the click that kills is found among clicks that vary as much, at the 
         Found found;
         for (int run = 0; run < kRuns; ++run) {
             ClickScene scene;
-            for (int passes = 0; passes < 20;) {
+            for (int passes = 0; passes < (twoWays ? 40 : 20);) {
                 std::vector<Click> clicks;
+                const bool tapped = twoWays && random() % 2 == 0;
                 int last = inputs - 1;
                 bool dead = false;
                 for (int i = 0; i <= last; ++i) {
                     const double off = vary();
-                    const double x = 20 + 15 * i + off;
+                    const double at = 20 + (twoWays ? 60 : 15) * i;
+                    if (tapped && i == inputs / 2) {
+                        clicks.push_back(press(at - 40 + vary()));
+                        clicks.push_back(release(at - 20 + vary()));
+                    }
+                    const double x = at + off;
                     clicks.push_back(i % 2 == 0 ? press(x) : release(x));
                     if (i == hard && std::abs(off) > 3) {
                         dead = true;
@@ -326,14 +366,19 @@ TEST_CASE("the click that kills is found among clicks that vary as much, at the 
             }
             const ClickAnalysis analysis = analyzeScene(scene, Config{});
             const SectionClicks& section = analysis.sections[0];
-            const std::vector<ClickStat>& stats = section.patterns[0].clicks;
-            const int blamed = stats[static_cast<std::size_t>(hard)].deaths.total();
-            found.share += static_cast<double>(blamed) / section.deaths / kRuns;
-            found.first += analysis.ranked.front().click == hard ? 1 : 0;
+            int blamed = 0;
             bool innocent = false;
-            for (int i = 0; i < inputs; ++i) {
-                innocent = innocent || (i != hard && stats[static_cast<std::size_t>(i)].killer);
+            for (const ClickPattern& pattern : section.patterns) {
+                const std::size_t killing = static_cast<std::size_t>(hard) + pattern.clicks.size()
+                    - static_cast<std::size_t>(inputs);
+                blamed += pattern.clicks[killing].deaths.total();
+                for (std::size_t i = 0; i < pattern.clicks.size(); ++i) {
+                    innocent = innocent || (i != killing && pattern.clicks[i].killer);
+                }
+                const bool first = &analysis.at(analysis.ranked.front()) == &pattern.clicks[killing];
+                found.first += first ? 1 : 0;
             }
+            found.share += static_cast<double>(blamed) / section.deaths / kRuns;
             found.innocent += innocent ? 1 : 0;
         }
         return found;
@@ -352,6 +397,13 @@ TEST_CASE("the click that kills is found among clicks that vary as much, at the 
     const Found longer = find(30, 15, 0);
     CHECK(longer.share > 0.55);
     CHECK(longer.first >= 25);
+
+    // A run that is a little out before the two ways part is still on the
+    // way it took: the click where they part is not to blame.
+    const Found either = find(12, 10, 0, true);
+    CHECK(either.share > 0.7);
+    CHECK(either.first >= 27);
+    CHECK(either.innocent <= 4);
 }
 
 TEST_CASE("a death with every input in range is put down to the last input before it") {
@@ -964,6 +1016,12 @@ TEST_CASE("a death among the clicks two patterns share is shared, and one past t
     REQUIRE(own.patterns.size() == 2);
     CHECK(own.patterns[1].sharedDeaths == 0);
     CHECK(outcomesOf(own.patterns[1], 0) == "PPPD");
+
+    // Nor is it shared when a shared click was a little out of the range of
+    // the pattern that the run was then on.
+    ClickScene out = scene();
+    out.death(320, {press(102), release(135), press(300)});
+    CHECK(outcomesOf(analyzeScene(out).sections[0].patterns[1], 0) == "PPPD");
 }
 
 TEST_CASE("a click mistimed among the shared clicks is the most used pattern's, however near the other's range") {

@@ -33,7 +33,7 @@ A click with 15% of a section's latest deaths or more, and at least three of the
 Engram works from your passes, because a pass shows clicks that worked.
 
 1. **Passes show how you click the section.** Passes that make the same presses and releases in the same order form a **click pattern**. If you play a section in two ways, for example with and without an extra tap, you have two patterns, and Engram keeps them apart. In two-player mode only each player's own order counts: which of two clicks made together came first does not matter.
-2. **Each click gets a surviving range.** For every click of a pattern, Engram notes where the player was when you made it, in each pass. The earliest and the latest of those places are the ends of the range you survived in. A run that dies right after the next anchor, before any click is due there, is left out: its last click may be what killed it.
+2. **Each click gets a surviving range.** For every click of a pattern, Engram notes where the player was when you made it, in each pass. The earliest and the latest of those places are the ends of the range you survived in. A run that dies right after the next anchor, before any click is due there, is left out: its last click may be what killed it. This works once the next section has enough passes for a click list of its own.
 3. **Each death is read against the pattern it follows the longest**, click by click. The first click that is wrong or far out of its range gets the death:
 
     | Verdict | The click |

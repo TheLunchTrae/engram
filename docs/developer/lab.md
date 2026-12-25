@@ -151,7 +151,7 @@ Frames are compared after whole steps. With inputs inside steps the comparison i
 
 ## Sweeps
 
-What to sweep comes from Engram's click statistics ([Architecture](architecture.md#click-statistics)): first the chains it flags, each as one joint sweep, then its killer clicks that are in no swept chain, each on its own. A click of Engram's is the recording's input of the same kind nearest the center of the click's surviving range, within ten units of the range. A chain of more than three clicks is swept as its three neighboring clicks with the most deaths. **Sweep every click** takes each input of the recording on its own instead.
+What to sweep comes from Engram's click statistics ([Architecture](architecture.md#click-statistics)): first the chains it flags, each as one joint sweep, then its killer clicks that are in no swept chain, each on its own. A click of Engram's is the recording's input of the same kind nearest the center of the click's surviving range, within ten units of the range. A chain of more than three clicks is swept as its three neighboring clicks with the most of the section's latest deaths. **Sweep every click** takes each input of the recording on its own instead.
 
 A sweep moves its clicks by whole steps first. A set of shifts is a run only when every input stays inside the recording and behind the input before it on its own button, so a press never passes its release. An input inside a step also stays where the game updates the players, and an input between steps that moves stays a whole step clear of an input inside a step on its button, because the order of the two inside one step is not the plan's to say.
 

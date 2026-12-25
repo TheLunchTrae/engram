@@ -103,13 +103,18 @@ std::vector<Target> planTargets(const Recording& recording, const ClickAnalysis&
                 }
 
                 Target target;
-                int after = -1;
-                for (int i = first; i <= last; ++i) {
-                    after = findInput(recording, pattern, i, section.fromPct, after);
-                    if (after < 0) break;
-                    target.clicks.push_back(after);
+                // The recording can have two players' clicks the other way
+                // around than the pattern.
+                std::array<int, 2> after{-1, -1};
+                bool found = true;
+                for (int i = first; found && i <= last; ++i) {
+                    int& input = after[pattern.clicks[static_cast<std::size_t>(i)].kind.player == 2 ? 1 : 0];
+                    input = findInput(recording, pattern, i, section.fromPct, input);
+                    found = input >= 0;
+                    target.clicks.push_back(input);
                 }
-                if (after < 0) continue;
+                if (!found) continue;
+                std::sort(target.clicks.begin(), target.clicks.end());
                 if (std::any_of(target.clicks.begin(), target.clicks.end(), swept)) continue;
                 targets.push_back(std::move(target));
             }

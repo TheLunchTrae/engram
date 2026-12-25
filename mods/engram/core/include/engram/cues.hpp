@@ -69,7 +69,7 @@ struct CueTag {
     // section that starts at another anchor counts the places of its clicks
     // from another click, and the tag is for none of them.
     double anchorPct = 0;
-    // The click's place among the clicks of its pattern, counted from 0,
+    // The click's place among its player's clicks of the pattern, from 0,
     // and its surviving range when it was tagged. Within the section they
     // say which click the tag is for: the click of the tag's kind at that
     // place of a pattern, where its surviving range meets this one. A range
@@ -79,7 +79,7 @@ struct CueTag {
     int place = 0;
     double lowX = 0;
     double highX = 0;
-    // The surviving range that the first click of the pattern had then. It
+    // The surviving range that the player's first click of it had then. It
     // says where the places are counted from. Starts on both sides of a
     // click can be one anchor's, and the runs from the later one are then a
     // pattern of the section that begins with a later click. A pattern
