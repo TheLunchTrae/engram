@@ -53,15 +53,19 @@ std::string times(std::string_view word, int count) {
 
 // A pattern of these clicks. `runs` are its runs in the order they were
 // played, P for a pass and D for a death, each of which tells the pattern
-// from every other. A click is sampled once a run at most, so a pattern
+// from every other. The latest run of each pattern was played at the same
+// time, and the ones before them in turns, unless the runs of this one ended
+// `ago` runs earlier. A click is sampled once a run at most, so a pattern
 // with runs has clicks of no more samples than that. Without runs the
 // clicks are to be rated by themselves, and no section takes them.
-ClickPattern patternOf(std::vector<ClickStat> clicks, std::string_view runs = "") {
+ClickPattern patternOf(std::vector<ClickStat> clicks, std::string_view runs = "", int ago = 0) {
+    constexpr int kNow = 1000;
     ClickPattern pattern;
     pattern.links.resize(clicks.empty() ? 0 : clicks.size() - 1);
     pattern.clicks = std::move(clicks);
+    int entry = kNow - ago - static_cast<int>(runs.size());
     for (const char run : runs) {
-        pattern.outcomes.push_back({run == 'P', 0});
+        pattern.outcomes.push_back({run == 'P', entry++, 0});
         ++(run == 'P' ? pattern.passes : pattern.deaths);
     }
     if (!runs.empty()) {
@@ -486,6 +490,63 @@ TEST_CASE("a comparison that practice leaves open needs attempts on a more pract
     CHECK(olderAttempts(settled) == 0);
 }
 
+TEST_CASE("a lead is confident only where both patterns were played in the same stretch") {
+    // The older pattern passes every other time, the newer one nine times in
+    // ten. The cases differ in how many attempts on the newer one came after
+    // the last one on the older.
+    const std::vector<ClickStat> old = after(hold(200));
+    const std::string fresh = times("PPPPPPPPPD", 4);
+    const auto played = [&](int ago) {
+        return compared(sectionOf({patternOf(after(tap(300)), fresh), patternOf(old, times("PD", 30), ago)}));
+    };
+
+    const Comparison turns = played(0);
+    CHECK(turns.confidence == Confidence::Confident);
+    CHECK_FALSE(turns.duels[0].apart);
+    // Ten attempts of the newer one are from before the older one's last.
+    CHECK(played(30).confidence == Confidence::Confident);
+
+    const Duel few = played(31).duels[0];
+    CHECK(few.leader.which == Which{true, 0});
+    CHECK(few.confidence == Confidence::Leaning);
+    CHECK(few.apart);
+    // One attempt more on the older one, and every attempt on the newer one
+    // is from before it.
+    CHECK(few.otherAttempts == 1);
+    CHECK(few.leaderAttempts == 0);
+
+    // All of them came after: ten on the older one put the two side by side.
+    const Duel none = played(40).duels[0];
+    CHECK(none.confidence == Confidence::Leaning);
+    CHECK(none.otherAttempts == 10);
+    // The same of a lead over too few attempts to be confident.
+    const Duel early = compared(sectionOf({
+        patternOf(after(tap(300)), times("PPPPPPPPPD", 2)), patternOf(old, times("PD", 10), 20),
+    })).duels[0];
+    CHECK(early.confidence == Confidence::Leaning);
+    CHECK(early.apart);
+    CHECK(early.otherAttempts == 10);
+
+    // Five attempts on the newer one between a dozen on the older one, and
+    // the rest later. One more on the older one has them all in between.
+    ClickPattern newer = patternOf(after(tap(300)), fresh);
+    for (std::size_t i = 5; i < newer.outcomes.size(); ++i) newer.outcomes[i].entry += 100;
+    const Duel mostlyLater = compared(sectionOf({newer, patternOf(old, times("PD", 30), 28)})).duels[0];
+    CHECK(mostlyLater.apart);
+    CHECK(mostlyLater.otherAttempts == 1);
+}
+
+TEST_CASE("a pattern that leads although the other was played last is not held back for it") {
+    // Getting better at the section speaks for the pattern played last.
+    const Comparison comparison = compared(sectionOf({
+        patternOf(after(hold(200)), times("PPPPPPPPPD", 5), 40),
+        patternOf(after(tap(300)), times("PD", 20)),
+    }));
+
+    CHECK(comparison.leading == Which{true, 0});
+    CHECK(comparison.confidence == Confidence::Confident);
+}
+
 TEST_CASE("a less practiced pattern that already passes more often is recommended") {
     const ClickPattern fresh = patternOf(after(tap(300)), times("PPPPPPPPPD", 5));
     // The old pattern passes six times in ten by now. The two cases differ
@@ -565,6 +626,26 @@ TEST_CASE("a comparison reads the cue tags of its own section, and of no other")
     CHECK(cueOf(40.2) == CueSense::Audio);
     // The tag of a section that starts at another anchor.
     CHECK(cueOf(41) == CueSense::Unset);
+}
+
+TEST_CASE("a comparison counts a timing's place in the section it was found in") {
+    // The timing is for the first press of a run in the section that starts at
+    // 40%. The two cases differ in where the compared section starts.
+    const auto sweptIn = [](double fromPct) {
+        SectionClicks section = sectionOf({patternOf(after(tap(200)), evenly()), patternOf(after(hold(260)), evenly())});
+        section.fromPct = fromPct;
+        std::vector<LabTiming> timings = {windowOf(press(), 200, 200, 195, 205)};
+        timings[0].place = ClickPlace{40, 0, 200};
+        Evidence evidence;
+        evidence.timings = timings;
+        evidence.tolerancePct = 0.3;
+        return compared(section, evidence).duels[0].of({true, 0}).clicks[0].room == Room::Sweep;
+    };
+
+    // The press is the third click here. In another section the place says
+    // nothing, and the press is where the timing's was.
+    CHECK_FALSE(sweptIn(40));
+    CHECK(sweptIn(60));
 }
 
 TEST_CASE("a click is rated by its room only where a death marks an end of it") {
@@ -727,7 +808,7 @@ TEST_CASE("a lab sweep's window is a click's room") {
     const ClickPattern pattern = patternOf({marked(made(press(), 100, 1, 2, 40))});
     // The sweep found the run passing with the click anywhere over nine
     // steps, where the player's own passes cover two.
-    const std::vector<LabTiming> timings = {{press(), 100, 102, 98, 106, 1, 1, 0}};
+    const std::vector<LabTiming> timings = {windowOf(press(), 100, 102, 98, 106)};
     Evidence evidence;
     evidence.timings = timings;
 
@@ -742,10 +823,38 @@ TEST_CASE("a lab sweep's window is a click's room") {
 
     // The same window, found with shifts an eighth of a step apart, holds
     // an eighth of a step more than its width, not a whole one.
-    const std::vector<LabTiming> fine = {{press(), 100, 102, 98, 106, 0.125, 1, 0}};
+    std::vector<LabTiming> fine = {windowOf(press(), 100, 102, 98, 106)};
+    fine[0].grain = 0.125;
     evidence.timings = fine;
     CHECK(rate(pattern, 0, evidence, {}).clicks[0].roomX == doctest::Approx(8.125));
     CHECK(swept.estimate > unswept.estimate);
+}
+
+TEST_CASE("only an end that a sweep found marks a click's room") {
+    // The same window, nine steps wide, around a click that the player
+    // scatters over it.
+    const ClickPattern pattern = patternOf({marked(made(press(), 100, 1, 4, 40))});
+    const auto rated = [&](bool lowOpen, bool highOpen) {
+        LabTiming timing = windowOf(press(), 100, 102, 98, 106);
+        timing.lowOpen = lowOpen;
+        timing.highOpen = highOpen;
+        Evidence evidence;
+        evidence.timings = std::span(&timing, 1);
+        return rate(pattern, 0, evidence, {});
+    };
+
+    const Side closed = rated(false, false);
+    const Side half = rated(false, true);
+    const Side open = rated(true, true);
+    CHECK_FALSE(closed.clicks[0].open);
+    CHECK(half.clicks[0].open);
+    CHECK(1 - half.clicks[0].hit == doctest::Approx((1 - closed.clicks[0].hit) / 2));
+    CHECK(open.clicks[0].hit == 1);
+    // How little room there is, is not known either.
+    CHECK(closed.leastRoomMs.has_value());
+    CHECK_FALSE(half.leastRoomMs.has_value());
+    // The sweep measured what it could.
+    CHECK_FALSE(open.clicks[0].awaitsSweep);
 }
 
 TEST_CASE("a chained click is rated by its distance from the click before it") {
@@ -796,8 +905,8 @@ TEST_CASE("a chained click is rated by its distance from the click before it") {
     // that leads the chain that is the same distance again, and for the
     // chained one it is the distance's room.
     const std::vector<LabTiming> timings = {
-        {press(), 100, 100, 99, 100, 1, 2, 0},
-        {release(), 130, 130, 128, 133, 1, 2, 0},
+        windowOf(press(), 100, 100, 99, 100),
+        windowOf(release(), 130, 130, 128, 133),
     };
     Evidence evidence;
     evidence.timings = timings;
@@ -807,6 +916,13 @@ TEST_CASE("a chained click is rated by its distance from the click before it") {
     CHECK(swept.clicks[1].room == Room::Sweep);
     CHECK(swept.clicks[1].roomX == doctest::Approx(6));
     CHECK_FALSE(swept.clicks[1].awaitsSweep);
+    // With neither end found, the distance is not known to go wrong.
+    std::vector<LabTiming> open = timings;
+    open[1].lowOpen = true;
+    open[1].highOpen = true;
+    evidence.timings = open;
+    CHECK(rate(pattern(6), 0, evidence, {}).clicks[1].hit > swept.clicks[1].hit);
+    evidence.timings = timings;
     CHECK(rate(pattern(0), 0, evidence, {}).clicks[0].room == Room::Sweep);
 }
 
@@ -891,8 +1007,8 @@ TEST_CASE("a pattern's passes say nothing of its pass rate while no death is rea
     // A sweep that finds each of its clicks a tenth of a second of room is
     // measurement, so the estimate has a favorite. It decides nothing.
     const std::vector<LabTiming> timings = {
-        {press(), 300, 300, 288, 311, 1, 1, 0},
-        {release(), 330, 330, 318, 341, 1, 1, 0},
+        windowOf(press(), 300, 300, 288, 311),
+        windowOf(release(), 330, 330, 318, 341),
     };
     Evidence evidence;
     evidence.timings = timings;
@@ -942,7 +1058,7 @@ TEST_CASE("a pattern with no click of its own is judged by its pass rate") {
 TEST_CASE("a death counts against a pattern in the comparisons it tells the pattern apart in") {
     const auto section = [](std::uint32_t sharedWith) {
         ClickPattern main = patternOf(after(hold(200)), times("P", 40));
-        for (int i = 0; i < 10; ++i) main.outcomes.push_back({false, sharedWith});
+        for (int i = 0; i < 10; ++i) main.outcomes.push_back({false, 1000 + i, sharedWith});
         main.deaths = 10;
         return sectionOf(
             {main, patternOf(after(tapThenHold(300)), times("PPPDD", 10)), patternOf(after(tap(200)), "PPP")},

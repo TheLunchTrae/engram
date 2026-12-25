@@ -59,6 +59,12 @@ std::string practiceOf(const Side& side) {
     return name + " has " + count(side.attempts, "attempt that counts", "attempts that count");
 }
 
+// "25 ms of room", "104 ms of room or more"
+std::string roomOf(const ClickRating& rating, const ClickStat& click) {
+    if (rating.room == Room::Unmarked) return "no limit found yet";
+    return formatSpan(rating.roomX, click.speed) + " of room" + (rating.open ? " or more" : "");
+}
+
 bool lessRoom(const Side& side, const Side& other) {
     return side.leastRoomMs && other.leastRoomMs && *side.leastRoomMs < *other.leastRoomMs;
 }
@@ -321,6 +327,10 @@ std::string settleText(const Duel& duel) {
     std::string text;
     if (duel.confidence == Confidence::CloseCall) {
         text += "No clear difference shows: play the one you prefer.";
+    } else if (duel.apart) {
+        text += "You played " + leader + " later, and may have got better at the section since. About "
+            + count(duel.otherAttempts, "more attempt", "more attempts") + " on " + other + ", in turns with " + leader
+            + ", would tell.";
     } else if (duel.leaderAttempts > 0 && duel.otherAttempts > 0) {
         text += "About " + std::to_string(duel.leaderAttempts) + " more attempts on " + leader + " and "
             + std::to_string(duel.otherAttempts) + " on " + other + " would be enough to judge by.";
@@ -370,7 +380,7 @@ SideText describe(const ClickPattern& pattern, const Side& side) {
     // The second player's click begins with "P2", which keeps its capital.
     const std::string name = click.kind.player == 2 ? clickName(click.kind) : lowered(clickName(click.kind));
     text.parts += " Hardest click: " + name + " at " + formatPct(click.pct) + ", "
-        + (rating.room == Room::Unmarked ? "no limit found yet" : formatSpan(rating.roomX, click.speed) + " of room")
+        + roomOf(rating, click)
         + ", spread " + formatSpan(rating.spreadX, click.speed);
     if (rating.cue != CueSense::Unset) text.parts += ", cue " + std::string(cueName(rating.cue));
     text.parts += ".";
@@ -384,10 +394,8 @@ ClickText describe(const ClickPattern& pattern, const ClickRating& rating, bool 
     const ClickStat& click = pattern.clicks[place];
 
     text.title = clickName(click.kind) + " at " + formatPct(click.pct) + ": ";
-    if (rating.room == Room::Unmarked) {
-        text.title += "no limit found yet";
-    } else {
-        text.title += formatSpan(rating.roomX, click.speed) + " of room";
+    text.title += roomOf(rating, click);
+    if (rating.room != Room::Unmarked) {
         if (rating.chained) text.title += " after the click before it";
         text.title += rating.room == Room::Sweep ? " (lab sweep)" : " (surviving range)";
     }

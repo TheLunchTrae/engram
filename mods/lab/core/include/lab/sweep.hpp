@@ -35,8 +35,8 @@ enum class Scope {
 };
 
 // What to sweep, in the order to sweep it. A click of Engram's is the
-// recording's input of the same kind nearest the center of the click's
-// surviving timings. A chain of more than three clicks is swept as its three
+// recording's input of the same kind within its reach that is at its place
+// in the section, or else nearest the center of its surviving timings. A chain of more than three clicks is swept as its three
 // neighboring clicks with the most deaths.
 std::vector<Target> planTargets(const Recording& recording, const ClickAnalysis& analysis, Scope scope);
 

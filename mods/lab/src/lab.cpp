@@ -199,14 +199,14 @@ std::string Lab::start(Scope scope) {
         return std::string(refusalText(Refusal::TrackMismatch));
     }
     ClickAnalysis analysis;
-    if (scope == Scope::Flagged) {
-        auto clicks = engram::api::clickAnalysis();
-        if (clicks.isErr()) {
-            log::warn("Engram gave no click statistics: {}", clicks.unwrapErr());
-            return std::string(refusalText(Refusal::NothingFlagged));
-        }
+    if (auto clicks = engram::api::clickAnalysis(); clicks.isOk()) {
         analysis = std::move(clicks).unwrap();
+    } else {
+        log::warn("Engram gave no click statistics: {}", clicks.unwrapErr());
+        if (scope == Scope::Flagged) return std::string(refusalText(Refusal::NothingFlagged));
     }
+    std::optional<double> startPct;
+    if (const auto run = engram::api::attemptCase(); run.isOk()) startPct = run.unwrap().startPct;
 
     // How inputs reach the game is read when the replays begin: a setting can
     // have changed since the lab was armed.
@@ -215,7 +215,7 @@ std::string Lab::start(Scope scope) {
         return std::string(refusalText(refusal));
     }
 
-    const Refusal refusal = m_session.start(std::move(track).unwrap(), analysis, scope, readLimits(), timing);
+    const Refusal refusal = m_session.start(std::move(track).unwrap(), analysis, scope, readLimits(), timing, startPct);
     this->refresh();
     return std::string(refusalText(refusal));
 }

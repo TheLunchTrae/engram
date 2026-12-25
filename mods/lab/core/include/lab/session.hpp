@@ -142,10 +142,13 @@ public:
     void ownInput(const ClickKind& kind);
 
     // Starts verification and then the sweeps, from the run recorded since
-    // the last respawn. `track` is Engram's click track of that run, and
-    // `timing` how inputs reach the game now.
+    // the last respawn. `track` is Engram's click track of that run,
+    // `timing` how inputs reach the game now, and `startPct` where the run
+    // started. Without it the timings do not say which place in its section
+    // a click has.
     Refusal start(
-        const ClickTrack& track, const ClickAnalysis& analysis, Scope scope, const Limits& limits, Timing timing
+        const ClickTrack& track, const ClickAnalysis& analysis, Scope scope, const Limits& limits, Timing timing,
+        std::optional<double> startPct = std::nullopt
     );
     // Ends the replays for a reason the session cannot see.
     void stop(Notice why);

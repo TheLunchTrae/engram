@@ -4,7 +4,10 @@
 
 #include <doctest/doctest.h>
 
+#include <cstddef>
 #include <functional>
+#include <utility>
+#include <vector>
 
 using namespace engram;
 using namespace engram::lab;
@@ -699,4 +702,110 @@ TEST_CASE("timings Engram did not keep are not offered again, and the finding sa
     kept.replay();
     CHECK(handOver(kept.session).size() == 1);
     CHECK(kept.session.findings()[0].handover == Handover::Sent);
+}
+
+namespace {
+
+// Runs of a level that is a hundred units long, as Engram logs them: its
+// attempts, and the clicks of each at `xs`, press and release in turn.
+struct Played {
+    LevelLog log;
+    ClickLog clicks;
+
+    void add(Outcome outcome, double endX, ClickTrack track) {
+        Attempt attempt;
+        attempt.levelId = 1;
+        attempt.session = "s";
+        attempt.id = std::to_string(log.attempts.size());
+        attempt.endPct = endX;
+        attempt.endX = endX;
+        attempt.outcome = outcome;
+        track.attempt = attempt.id;
+        clicks.tracks.push_back(std::move(track));
+        log.attempts.push_back(std::move(attempt));
+    }
+
+    void pass(const std::vector<double>& xs) {
+        ClickTrack track;
+        for (std::size_t i = 0; i < xs.size(); ++i) {
+            Click click;
+            click.kind = i % 2 == 0 ? press() : release();
+            click.x = xs[i];
+            click.pct = xs[i];
+            click.speed = 240;
+            track.clicks.push_back(click);
+        }
+        this->add(Outcome::Completed, 100, std::move(track));
+    }
+
+    ClickAnalysis analysis() const {
+        Config config;
+        config.clickMinPasses = 1;
+        return analyzeClicks(log, clicks, analyze(log, config), config);
+    }
+};
+
+// Records `script`, pauses at `pausedAt`, sweeps every click and gives the
+// timings to a store, as the mod layer does.
+LabNotes swept(Played& played, Bench& bench, const std::vector<Input>& script, int pausedAt) {
+    bench.session.arm();
+    bench.play(script, pausedAt);
+    Limits limits;
+    limits.radius = 4;
+    REQUIRE(bench.session.start(bench.track, played.analysis(), Scope::Every, limits, bench.timing, 0) == Refusal::None);
+    // The restart for the replays ends the run where it was paused.
+    played.add(Outcome::Aborted, pausedAt, bench.track);
+    bench.replay();
+    LabNotes notes = LabNotes::load({});
+    for (const LabTiming& timing : handOver(bench.session)) {
+        REQUIRE(notes.add(timing, played.analysis().tolerancePct));
+    }
+    return notes;
+}
+
+} // namespace
+
+TEST_CASE("the timings of a run paused inside the section are used for its clicks") {
+    // Three passes with the clicks in the same places each time, and a run
+    // with each click four units later that never reaches the section's end.
+    Played played;
+    for (int i = 0; i < 3; ++i) played.pass({10, 24});
+    Bench bench;
+    const LabNotes notes = swept(played, bench, {{press(), 14}, {release(), 28}}, 40);
+    REQUIRE(notes.timings().size() == 2);
+
+    const ClickAnalysis analysis = played.analysis();
+    const std::vector<ClickStat>& clicks = analysis.sections[0].patterns[0].clicks;
+    // The run is no pass, so the ranges are as they were.
+    REQUIRE(clicks[0].highX == 10);
+    const std::vector<LabTiming> own = sectionTimings(notes.timings(), 0, analysis.tolerancePct);
+    REQUIRE(timingFor(clicks, 0, own) != nullptr);
+    CHECK(timingFor(clicks, 0, own)->baselineX == 14);
+    REQUIRE(timingFor(clicks, 1, own) != nullptr);
+    CHECK(timingFor(clicks, 1, own)->baselineX == 28);
+}
+
+TEST_CASE("each of several presses with overlapping ranges gets its own timing") {
+    // A ship part: the presses come six units apart and drift by as much
+    // from run to run, so the range of each reaches the next ones.
+    Played played;
+    for (const double drift : {0.0, 3.0, 6.0, 9.0}) {
+        played.pass({20 + drift, 23 + drift, 26 + drift, 29 + drift, 32 + drift, 35 + drift});
+    }
+    Bench bench;
+    const std::vector<Input> script = {
+        {press(), 25}, {release(), 28}, {press(), 31}, {release(), 34}, {press(), 37}, {release(), 40},
+    };
+    const LabNotes notes = swept(played, bench, script, 60);
+    REQUIRE(notes.timings().size() == 6);
+
+    const ClickAnalysis analysis = played.analysis();
+    const std::vector<ClickStat>& clicks = analysis.sections[0].patterns[0].clicks;
+    REQUIRE(clicks[0].highX > clicks[2].lowX);
+    const std::vector<LabTiming> own = sectionTimings(notes.timings(), 0, analysis.tolerancePct);
+    for (std::size_t i = 0; i < clicks.size(); ++i) {
+        const LabTiming* timing = timingFor(clicks, i, own);
+        REQUIRE(timing != nullptr);
+        CHECK(timing->baselineX == script[i].step);
+    }
 }

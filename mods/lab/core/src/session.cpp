@@ -393,7 +393,8 @@ void Session::ownInput(const ClickKind& kind) {
 }
 
 Refusal Session::start(
-    const ClickTrack& track, const ClickAnalysis& analysis, Scope scope, const Limits& limits, Timing timing
+    const ClickTrack& track, const ClickAnalysis& analysis, Scope scope, const Limits& limits, Timing timing,
+    std::optional<double> startPct
 ) {
     if (m_state != State::Armed || !m_live) return Refusal::NotRecording;
 
@@ -401,6 +402,7 @@ Refusal Session::start(
     const Refusal refusal =
         makeRecording(timing, m_liveInputs, m_liveFrames, std::max(m_liveFirstUpdate, 0), track, recording);
     if (refusal != Refusal::None) return refusal;
+    if (startPct) recording.places = placesOf(analysis, *startPct, recording.clicks);
     std::vector<Target> targets = planTargets(recording, analysis, scope);
     if (targets.empty()) return scope == Scope::Flagged ? Refusal::NothingFlagged : Refusal::NoInputs;
 

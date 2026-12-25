@@ -243,7 +243,7 @@ Engram logs what the game applied: the step counter at that moment, the position
 
 When no input leaves the pattern, the death is put down to a missing click if the run ended past the range of the next click that was due, and otherwise to the last input before the death, as in range. A death before any input, with no click overdue, is put down to no click. A click's share of deaths is its deaths over all of the section's deaths that have a click track.
 
-**Runs.** A pattern keeps its passes and its deaths in the order they were played. Each death carries the patterns it does not tell this one from: those it ended among the shared clicks of, and those that explain it as well. No death is read against an other pattern, and one explains a death as well when the run made no input after the clicks it shares with this pattern. The lab reads a pattern's pass rate against another pattern from the runs that tell the two apart. A pattern's shared deaths are its deaths that leave at least one other pattern open.
+**Runs.** A pattern keeps its passes and its deaths in the order they were played, each with its place among all of the section's runs. Each death carries the patterns it does not tell this one from: those it ended among the shared clicks of, and those that explain it as well. No death is read against an other pattern, and one explains a death as well when the run made no input after the clicks it shares with this pattern. The lab reads a pattern's pass rate against another pattern from the runs that tell the two apart. A pattern's shared deaths are its deaths that leave at least one other pattern open.
 
 A click that passes make in two patterns has a row in each, and each pattern counts only the deaths that follow it. A section the player both starts in and runs into with a button held is the common case: the runs that come in holding begin with a release, the others with a press, and the two are different patterns. The click's deaths are then split between the two rows, and either share can stay under the killer threshold.
 
@@ -253,7 +253,12 @@ A click that passes make in two patterns has a row in each, and each pattern cou
 
 ## The cue helper
 
-The cue helper exists in practice mode on a tracked level, and nowhere else. `planCues` (core) gives one cue per killer click of each ready section's most used pattern. A cue stands at the newest lab timing whose baseline lies in the click's surviving range, and otherwise at the center of the player's own surviving timings.
+The cue helper exists in practice mode on a tracked level, and nowhere else. `planCues` (core) gives one cue per killer click of each ready section's most used pattern. A cue stands at the lab's timing for the click, and otherwise at the center of the player's own surviving timings.
+
+`timingFor` (core) finds the lab's timing for a click of a pattern: the newest one of the same input that is for it. The click in the run the lab replayed has to be within 10 units of the click's surviving range, which is nearer than two clicks of one kind can be. It need not be inside: the replayed run ends where the player paused it, so inside a section it is no pass and never widens the range. A timing also has a **place**, as a cue tag has: the section it was found in, by its anchor, and the click's place among the run's inputs there, which `placesOf` (core) counts the way click statistics do.
+
+- **With a place in this section**, the timing is for the click at that place, in a pattern whose first click is within 10 units of the run's first. Where ranges of neighboring clicks overlap, as in a ship part, only the place tells them apart. Where two patterns of a section press at one x and reach it by other clicks, each has its own timing.
+- **Without one**, because the run began inside the section, or because another anchor has come or gone since, the timing is for the click whose center is nearest, and only when the window meets the click's range. In a ship part that can be a neighbor.
 
 At each spawn in practice mode the play layer asks `cuesForAttempt` (core) for the cues of the attempt. A section's cues show on a share of attempts: all of them while the section's rolling pass rate is at most `cueFadeFrom`, none from `cueFadeTo`, and a share that falls in a straight line between. The attempts with cues are spread evenly by the spawn's number.
 

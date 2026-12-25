@@ -4,8 +4,11 @@
 
 #include <doctest/doctest.h>
 
+#include <optional>
+#include <span>
 #include <string>
 #include <utility>
+#include <vector>
 
 using namespace engram;
 using test::ClickScene;
@@ -847,4 +850,49 @@ TEST_CASE("a death with no input past the clicks a pattern shares with an other 
     CHECK(outcomesOf(either.patterns[0], 1) == "PPPPs");
     CHECK(outcomesOf(own.patterns[0], 1) == "PPPPD");
     CHECK(own.patterns[0].sharedDeaths == 0);
+}
+
+TEST_CASE("an input's place is the one click statistics count it at") {
+    // Anchors at the start, 40% and 70%, and a run through all three
+    // sections that starts at the first two in turn.
+    ClickScene scene;
+    const std::vector<Click> inputs = {press(100), release(130), press(450), release(480), press(520), press(800)};
+    scene.pass(inputs, 4);
+    const std::vector<Click> later = {press(450), release(480), press(520), press(800)};
+    for (int i = 0; i < 4; ++i) scene.add(40, 100, Outcome::Completed, later);
+    for (int i = 0; i < 4; ++i) scene.add(70, 100, Outcome::Completed, {press(800)});
+    const ClickAnalysis analysis = analyzeScene(scene);
+    REQUIRE(analysis.sections.size() == 3);
+
+    const auto whole = placesOf(analysis, 0, inputs);
+    REQUIRE(whole.size() == 6);
+    CHECK(whole[1] == ClickPlace{0, 1, 100});
+    CHECK(whole[2] == ClickPlace{40, 0, 450});
+    CHECK(whole[4] == ClickPlace{40, 2, 450});
+    CHECK(whole[5] == ClickPlace{70, 0, 800});
+    // The clicks that statistics have at those places.
+    CHECK(analysis.sections[1].patterns[0].clicks[2].centerX == 520);
+    CHECK(analysis.sections[2].patterns[0].clicks[0].centerX == 800);
+
+    // A run that began on the second anchor, and one that began inside its
+    // section: what it did before the next anchor has no place.
+    CHECK(placesOf(analysis, 40, later)[0] == ClickPlace{40, 0, 450});
+    const auto inside = placesOf(analysis, 46, std::span(later).subspan(1));
+    CHECK_FALSE(inside[0].has_value());
+    CHECK_FALSE(inside[1].has_value());
+    CHECK(inside[2] == ClickPlace{70, 0, 800});
+
+    CHECK(placesOf(ClickAnalysis{}, 0, inputs) == std::vector<std::optional<ClickPlace>>(6));
+}
+
+TEST_CASE("an outcome has its run's place among all of the section's entries") {
+    ClickScene scene;
+    scene.pass({press(100)}, 3);
+    scene.pass({press(100), release(130)}, 3);
+    scene.pass({press(100)}, 1);
+    const SectionClicks section = analyzeScene(scene).sections[0];
+
+    REQUIRE(section.patterns.size() == 2);
+    CHECK(section.patterns[0].outcomes.back().entry == 6);
+    CHECK(section.patterns[1].outcomes.front().entry == 3);
 }

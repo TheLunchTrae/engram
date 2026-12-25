@@ -289,7 +289,10 @@ struct Followed {
     std::vector<std::pair<const Entry*, std::uint32_t>> runs;
 };
 
-void finish(ClickPattern& pattern, Followed& followed, int sectionDeaths, const Config& config) {
+void finish(
+    ClickPattern& pattern, Followed& followed, const std::vector<Entry>& entries, int sectionDeaths,
+    const Config& config
+) {
     for (std::size_t i = 0; i < pattern.clicks.size(); ++i) {
         ClickStat& stat = pattern.clicks[i];
         stat.samples = static_cast<int>(followed.xs[i].size());
@@ -321,7 +324,9 @@ void finish(ClickPattern& pattern, Followed& followed, int sectionDeaths, const 
         return std::less<const Entry*>()(a.first, b.first);
     });
     pattern.outcomes.reserve(followed.runs.size());
-    for (const auto& [entry, sharedWith] : followed.runs) pattern.outcomes.push_back({entry->passed, sharedWith});
+    for (const auto& [entry, sharedWith] : followed.runs) {
+        pattern.outcomes.push_back({entry->passed, static_cast<int>(entry - entries.data()), sharedWith});
+    }
 }
 
 SectionClicks analyzeSection(const std::vector<Entry>& entries, const Config& config) {
@@ -382,7 +387,7 @@ SectionClicks analyzeSection(const std::vector<Entry>& entries, const Config& co
     for (const auto* group : others) {
         result.otherPatterns.push_back(describe(*group));
         Followed alone = follow(*group);
-        finish(result.otherPatterns.back(), alone, result.deaths, config);
+        finish(result.otherPatterns.back(), alone, entries, result.deaths, config);
     }
 
     // The clicks each pattern has in common with every pattern of the
@@ -456,12 +461,69 @@ SectionClicks analyzeSection(const std::vector<Entry>& entries, const Config& co
     }
 
     for (std::size_t i = 0; i < result.patterns.size(); ++i) {
-        finish(result.patterns[i], followed[i], result.deaths, config);
+        finish(result.patterns[i], followed[i], entries, result.deaths, config);
+    }
+    return result;
+}
+
+// The inputs of a run that belong to one section it entered.
+struct SectionInputs {
+    int section = 0;
+    std::size_t first = 0;
+    std::size_t count = 0;
+};
+
+// A run's inputs by section, for the sections that `traversal` passed or
+// died in. `boundaryPct` gives where a section starts.
+template <class BoundaryPct>
+std::vector<SectionInputs> bySection(
+    Inputs inputs, const Traversal& traversal, int sectionCount, BoundaryPct&& boundaryPct
+) {
+    std::vector<SectionInputs> result;
+    if (!traversal.entered()) return result;
+    std::size_t next = 0;
+    // An attempt that ran in to its first section played the stretch before
+    // the anchor too; one that started on the anchor spawned within a
+    // tolerance of it, and all it did belongs to the section.
+    if (traversal.firstKind == EntryKind::RanIn) {
+        const double from = boundaryPct(traversal.firstSection);
+        while (next < inputs.size() && inputs[next].pct < from) ++next;
+    }
+    for (int section = traversal.firstSection; section < sectionCount; ++section) {
+        const bool passed = section <= traversal.lastPassed;
+        if (!passed && section != traversal.failed) break;
+
+        const std::size_t first = next;
+        const bool toTheEnd = !passed || section + 1 == sectionCount;
+        const double to = boundaryPct(section + 1);
+        while (next < inputs.size() && (toTheEnd || inputs[next].pct < to)) ++next;
+        result.push_back({section, first, next - first});
     }
     return result;
 }
 
 } // namespace
+
+std::vector<std::optional<ClickPlace>> placesOf(
+    const ClickAnalysis& analysis, double startPct, std::span<const Click> inputs
+) {
+    std::vector<Anchor> anchors(analysis.sections.size());
+    for (std::size_t i = 0; i < anchors.size(); ++i) anchors[i].pct = analysis.sections[i].fromPct;
+    // How far the run got does not matter: an input is in the section that
+    // the run was in when it made it.
+    const Traversal traversal = classify(startPct, 100, 0, Outcome::Completed, anchors, analysis.tolerancePct);
+    const auto boundaryPct = [&](int index) {
+        return static_cast<std::size_t>(index) < anchors.size() ? anchors[static_cast<std::size_t>(index)].pct : 100.0;
+    };
+
+    std::vector<std::optional<ClickPlace>> places(inputs.size());
+    for (const SectionInputs& own : bySection(inputs, traversal, static_cast<int>(anchors.size()), boundaryPct)) {
+        for (std::size_t i = 0; i < own.count; ++i) {
+            places[own.first + i] = {boundaryPct(own.section), static_cast<int>(i), inputs[own.first].x};
+        }
+    }
+    return places;
+}
 
 ClickAnalysis analyzeClicks(
     const LevelLog& log, const ClickLog& clicks, const Analysis& analysis, const Config& config, const CaseKey* only
@@ -490,33 +552,16 @@ ClickAnalysis analyzeClicks(
             attempt.startPct, attempt.endPct, attempt.pctResolution, attempt.outcome, analysis.anchors,
             config.anchorTolerancePct
         );
-        if (!traversal.entered()) continue;
-
         const Inputs inputs = found->second->clicks;
-        std::size_t next = 0;
-        // An attempt that ran in to its first section played the stretch
-        // before the anchor too; one that started on the anchor spawned
-        // within a tolerance of it, and all it did belongs to the section.
-        if (traversal.firstKind == EntryKind::RanIn) {
-            const double from = analysis.boundaryPct(traversal.firstSection);
-            while (next < inputs.size() && inputs[next].pct < from) ++next;
-        }
-        for (int section = traversal.firstSection; section < sectionCount; ++section) {
-            const bool passed = section <= traversal.lastPassed;
-            if (!passed && section != traversal.failed) break;
-
-            const std::size_t first = next;
-            const bool toTheEnd = !passed || section + 1 == sectionCount;
-            const double to = analysis.boundaryPct(section + 1);
-            while (next < inputs.size() && (toTheEnd || inputs[next].pct < to)) ++next;
-
+        const auto boundaryPct = [&](int index) { return analysis.boundaryPct(index); };
+        for (const SectionInputs& own : bySection(inputs, traversal, sectionCount, boundaryPct)) {
             Entry entry;
-            entry.inputs = inputs.subspan(first, next - first);
-            entry.passed = passed;
-            if (!passed) {
+            entry.inputs = inputs.subspan(own.first, own.count);
+            entry.passed = own.section <= traversal.lastPassed;
+            if (!entry.passed) {
                 entry.deathX = attempt.endX ? *attempt.endX : (inputs.empty() ? 0 : inputs.back().x);
             }
-            entries[static_cast<std::size_t>(section)].push_back(entry);
+            entries[static_cast<std::size_t>(own.section)].push_back(entry);
         }
     }
 

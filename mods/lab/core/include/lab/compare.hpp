@@ -58,8 +58,9 @@ struct Weights {
     double timingNoise = 0.05;
     // The latest attempts on a pattern that its pass rate is read from.
     int recentAttempts = 50;
-    // Fewer attempts than this on a pattern say nothing by themselves, and
-    // neither do fewer samples of a click.
+    // Fewer attempts than this on a pattern say nothing by themselves. The
+    // same goes for the samples of a click, and for attempts on a pattern in
+    // the stretch of play that both patterns were played in.
     int minAttempts = 10;
     // From this many attempts on each pattern, a difference that still does
     // not show is a close call, and one that shows can be confident.
@@ -83,10 +84,10 @@ std::vector<Habit> habitsOf(const ClickAnalysis& analysis, const Weights& weight
 
 // What the comparison reads besides the section's click statistics.
 struct Evidence {
+    // The lab's timings and the player's cue tags for the level, of every
+    // section, and how near an anchor is to a section's start for them to be
+    // the section's: the click statistics' `tolerancePct`.
     std::span<const LabTiming> timings;
-    // The level's cue tags, of every section, and how near a tag's anchor
-    // is to a section's start for the tag to be the section's: the click
-    // statistics' `tolerancePct`.
     std::span<const CueTag> tags;
     double tolerancePct = 0;
     std::span<const Habit> habits;
@@ -107,6 +108,8 @@ struct ClickRating {
     // between the two.
     bool chained = false;
     double roomX = 0;           // 0 when unmarked
+    // The sweep found no end of the room on one side or on both.
+    bool open = false;
     double spreadX = 0;         // the spread the rating used
     int samples = 0;            // of the player's own, behind that spread
     CueSense cue = CueSense::Unset;
@@ -155,7 +158,7 @@ struct Side {
     // its clicks has a sweep or enough samples.
     bool measured = false;
     // The room of the click with the least of it, as a time. Nothing where
-    // no click has a marked room at a known speed.
+    // no click has a room with its ends marked at a known speed.
     std::optional<double> leastRoomMs;
 
     // Runs that tell this pattern from the other: all of them, and the
@@ -223,6 +226,10 @@ struct Duel {
     // What would settle it. The patterns have had different amounts of
     // practice, and that may be what they differ by.
     Split split = Split::None;
+    // The leader's latest attempts came after the other's, with too few on
+    // both in between: what it is ahead by may be that the player got better
+    // at the section. It is a leaning then, however large the lead.
+    bool apart = false;
     // Attempts to add on each pattern until there is enough to judge by.
     int leaderAttempts = 0;
     int otherAttempts = 0;
@@ -268,8 +275,8 @@ inline constexpr std::size_t kMaxCompared = 6;
 
 // One pattern's part against another's. `shared` is how many leading clicks
 // the two have in common, which are left out. The runs are not read, and
-// every cue tag of the evidence is read as a tag of the pattern's own
-// section.
+// every timing and cue tag of the evidence is read as one of the pattern's
+// own section.
 Side rate(const ClickPattern& pattern, int shared, const Evidence& evidence, const Weights& weights);
 
 // Nothing for a section that is not ready, or has only one pattern the
