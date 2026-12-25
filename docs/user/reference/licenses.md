@@ -8,7 +8,7 @@ This site contains the work below.
 
 ## Zensical
 
-[Zensical](https://zensical.org) builds this site, and its scripts, style sheets and favicon are part of it.
+[Zensical](https://zensical.org) builds this site, and its scripts, style sheets and favicon are part of it. Its scripts contain clipboard, escape-html, focus-visible and RxJS, whose authors and licenses are in [this site's license file](https://engram.traejks.dev/assets/javascripts/LICENSE).
 
 > Copyright (c) 2025-2026 Zensical and contributors
 >

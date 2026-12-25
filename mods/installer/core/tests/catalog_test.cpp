@@ -120,6 +120,12 @@ TEST_CASE("each mod's about.md has the licenses of the libraries that every mod 
     }
 }
 
+TEST_CASE("the lab's about.md has the license of the code it takes from Click Between Frames") {
+    for (const ManagedMod& mod : catalog()) {
+        if (mod.slug == "lab") CHECK(aboutText(mod).find("Copyright (c) 2025 theyareonit") != std::string::npos);
+    }
+}
+
 // Geode loads a mod only when its required dependencies are loaded. Engram
 // requires the installer and the lab requires Engram, so neither runs without
 // the installer, and no mod has code of its own for that.
