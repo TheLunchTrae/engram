@@ -273,8 +273,9 @@ void LabPopup::refreshBoard() {
 
 void LabPopup::cycleCue() {
     Lab* lab = Lab::active();
+    const SectionClicks* section = this->shownSection();
     const std::vector<ShownClick> clicks = this->shownClicks();
-    if (!lab || m_click >= clicks.size()) return;
+    if (!lab || !section || m_click >= clicks.size()) return;
     const ShownClick& chosen = clicks[m_click];
     const auto place = static_cast<std::size_t>(std::max(0, chosen.rating.click));
     if (place >= chosen.pattern->clicks.size()) return;
@@ -282,7 +283,8 @@ void LabPopup::cycleCue() {
     // as they are, and its comparisons are replaced.
     const Which which = chosen.which;
     const int tagged = chosen.rating.click;
-    m_message = lab->tagCue(m_board, chosen.pattern->clicks, tagged, nextSense(chosen.rating.cue));
+    m_message =
+        lab->tagCue(m_board, section->fromPct, chosen.pattern->clicks, tagged, nextSense(chosen.rating.cue));
     // The tag can change the order of the patterns, and the tagged click
     // stays the selected one. With three patterns or more it can also
     // change which clicks the leading pattern shares with the pattern it is

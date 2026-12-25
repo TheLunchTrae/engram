@@ -170,6 +170,11 @@ struct ClickRef {
 
 struct ClickAnalysis {
     std::vector<SectionClicks> sections;    // one per section, in level order
+    // The tolerance the sections' anchors were found with, in percent: a
+    // start belongs to an anchor that is this near. A cue tag is kept by
+    // where its section starts, and is matched to a section by the same
+    // distance.
+    double tolerancePct = 0;
     // Every click a death was put down to, most deaths first.
     std::vector<ClickRef> ranked;
 

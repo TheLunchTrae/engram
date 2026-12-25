@@ -90,9 +90,10 @@ public:
     // is off, a timing is unusable, or the file could not be written; the
     // usable ones then last until the level is left.
     bool addLabTimings(const std::vector<LabTiming>& timings);
-    // Keeps the player's cue tag for a click, or removes it when the tag is
-    // unset, and writes the tags out. False under the same conditions.
-    bool tagCue(std::span<const ClickStat> clicks, std::size_t click, CueSense sense);
+    // Keeps the player's cue tag for a click of the section that starts at
+    // `anchorPct`, or removes it when the tag is unset, and writes the tags
+    // out. False under the same conditions.
+    bool tagCue(double anchorPct, std::span<const ClickStat> clicks, std::size_t click, CueSense sense);
     // Appends the records of a history import to the log.
     bool appendImport(const ImportResult& result, const ImportMarker& marker);
     // Attempts that could not be written since the log was opened.

@@ -86,7 +86,11 @@ std::vector<Habit> habitsOf(const ClickAnalysis& analysis, const Weights& weight
 // What the comparison reads besides the section's click statistics.
 struct Evidence {
     std::span<const LabTiming> timings;
+    // The level's cue tags, of every section, and how near a tag's anchor
+    // is to a section's start for the tag to be the section's: the click
+    // statistics' `tolerancePct`.
     std::span<const CueTag> tags;
+    double tolerancePct = 0;
     std::span<const Habit> habits;
 };
 
@@ -259,7 +263,9 @@ struct Comparison {
 inline constexpr std::size_t kMaxCompared = 6;
 
 // One pattern's part against another's. `shared` is how many leading clicks
-// the two have in common, which are left out. The runs are not read.
+// the two have in common, which are left out. The runs are not read, and
+// every cue tag of the evidence is read as a tag of the pattern's own
+// section.
 Side rate(const ClickPattern& pattern, int shared, const Evidence& evidence, const Weights& weights);
 
 // Nothing for a section that is not ready, or has only one pattern the

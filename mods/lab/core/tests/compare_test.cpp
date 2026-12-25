@@ -587,7 +587,7 @@ TEST_CASE("a less practiced pattern that already passes more often is recommende
 TEST_CASE("a cue tag moves the spread assumed for a click, and hardly one that is measured") {
     const auto hitOf = [](int samples, CueSense sense) {
         const ClickPattern pattern = patternOf({marked(made(press(), 100, 5, 4.8, samples))});
-        const std::vector<CueTag> tags = {{press(), 0, 99, 101, 99, 101, sense}};
+        const std::vector<CueTag> tags = {{press(), 0, 0, 99, 101, 99, 101, sense}};
         Evidence evidence;
         if (sense != CueSense::Unset) evidence.tags = tags;
         return rate(pattern, 0, evidence, {}).clicks[0].hit;
@@ -609,7 +609,7 @@ TEST_CASE("a cue tag is read for its own click of a pattern") {
     // Two presses with a release between them. The tag is for the second
     // press, and the first press is one the patterns share.
     const ClickPattern pattern = patternOf({easy(press(), 100), easy(release(), 130), easy(press(), 160)});
-    const std::vector<CueTag> tags = {{press(), 2, 155, 165, 95, 105, CueSense::Audio}};
+    const std::vector<CueTag> tags = {{press(), 0, 2, 155, 165, 95, 105, CueSense::Audio}};
     Evidence evidence;
     evidence.tags = tags;
 
@@ -619,6 +619,30 @@ TEST_CASE("a cue tag is read for its own click of a pattern") {
     CHECK(side.clicks[0].cue == CueSense::Unset);
     CHECK(side.clicks[1].click == 2);
     CHECK(side.clicks[1].cue == CueSense::Audio);
+}
+
+TEST_CASE("a comparison reads the cue tags of its own section, and of no other") {
+    // Two ways on from the clicks a section's patterns share: a tap, or a
+    // later hold. The section starts at 40%.
+    SectionClicks section = sectionOf({patternOf(after(tap(200))), patternOf(after(hold(260)))});
+    section.fromPct = 40;
+    // The cue of the tap's press, with a tag that is for the click at its
+    // place, set in a section that starts at `anchorPct`.
+    const auto cueOf = [&](double anchorPct) {
+        const std::vector<CueTag> tags = {{press(), anchorPct, 2, 195, 205, 95, 105, CueSense::Audio}};
+        Evidence evidence;
+        evidence.tags = tags;
+        evidence.tolerancePct = 0.3;
+        const Side tapped = compared(section, evidence).duels[0].of({true, 0});
+        REQUIRE(tapped.clicks.size() == 2);
+        return tapped.clicks[0].cue;
+    };
+
+    CHECK(cueOf(40) == CueSense::Audio);
+    // The section's anchor has moved among its starts since.
+    CHECK(cueOf(40.2) == CueSense::Audio);
+    // The tag of a section that starts at another anchor.
+    CHECK(cueOf(41) == CueSense::Unset);
 }
 
 TEST_CASE("a click is rated by its room only where a death marks an end of it") {

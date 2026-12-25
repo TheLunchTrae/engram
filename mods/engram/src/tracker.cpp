@@ -175,9 +175,12 @@ bool Tracker::addLabTimings(const std::vector<LabTiming>& timings) {
     return kept && saved;
 }
 
-bool Tracker::tagCue(std::span<const ClickStat> clicks, std::size_t click, CueSense sense) {
+bool Tracker::tagCue(double anchorPct, std::span<const ClickStat> clicks, std::size_t click, CueSense sense) {
     if (!tracking()) return false;
-    const bool kept = m_lab.tag(clicks, click, sense);
+    // The tolerance the click statistics are analyzed with, so that the tag
+    // takes the place of the tags the lab read for the click.
+    const double tolerancePct = readConfig(m_levelLength).anchorTolerancePct;
+    const bool kept = m_lab.tag(anchorPct, tolerancePct, clicks, click, sense);
     const bool saved = m_lab.save();
     if (!saved) log::error("Could not write the cue tags of level {}", m_level.key);
     return kept && saved;
