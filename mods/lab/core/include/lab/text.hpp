@@ -3,6 +3,8 @@
 #include "lab/compare.hpp"
 #include "lab/session.hpp"
 
+#include <engram/seeds.hpp>
+
 #include <string>
 #include <string_view>
 #include <vector>
@@ -40,12 +42,17 @@ struct FindingText {
     // "Press at 43.2%: 3.1 ms early to 1.0 ms late, best 1.0 ms early" for a
     // recording with inputs inside steps.
     std::string title;
-    // "Window 25 ms. Sent to Engram.", or "Window 4.2 ms." for a window whose
+    // "Window 25 ms. Sent to Engram.", "... for this case only." for a
+    // recording that is of one case, or "Window 4.2 ms." for a window whose
     // ends were found inside steps.
     std::string detail;
 };
 
 std::vector<FindingText> describe(const Recording& recording, const Finding& finding);
+
+// What the panel's Patterns view says once the player has put the case on
+// show in use: where an attempt has to start to be on it.
+std::string caseInUseText(const SavedCase& used);
 
 // A pattern by name: "pattern 2", numbered as Engram numbers a section's
 // patterns, and "new pattern 1" for one with too few passes to be numbered.

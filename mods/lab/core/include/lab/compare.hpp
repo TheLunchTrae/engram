@@ -283,4 +283,13 @@ Side rate(const ClickPattern& pattern, int shared, const Evidence& evidence, con
 // player has passed with.
 std::optional<Comparison> compare(const SectionClicks& section, const Evidence& evidence, const Weights& weights);
 
+// Every section's comparison, in level order. The statistics are of the level
+// as the game deals it or of one case, and only the timings that go with them
+// are read, so that no comparison mixes cases. A cue tag is the player's note
+// on a click and no measurement, and is read whatever case it was set on.
+std::vector<Comparison> compareAll(
+    const ClickAnalysis& analysis, std::span<const LabTiming> timings, std::span<const CueTag> tags,
+    const Weights& weights
+);
+
 } // namespace engram::lab

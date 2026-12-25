@@ -20,6 +20,8 @@ std::string_view indicatorNotice(Notice notice) {
         case Notice::None: return "";
         case Notice::Done: return "Done. The results are in the lab's panel";
         case Notice::NotReproduced: return "Stopped: the run did not repeat";
+        case Notice::LayoutChanged: return "Stopped: the level itself changed";
+        case Notice::SeedLost: return "Stopped: a replay lost the run's seed";
         case Notice::WrongStart: return "Stopped: a replay began elsewhere";
         case Notice::Interrupted: return "Stopped: you took over";
         case Notice::Restarted: return "Stopped: the level restarted";
@@ -145,9 +147,15 @@ std::string_view noticeText(Notice notice, Timing timing) {
                        "swept. Record again. If it happens again, turn on Click on Steps in Click Between "
                        "Frames' settings: the lab then replays inputs on whole steps.";
             }
-            return "The run did not replay the same way twice, so nothing was swept. A level with random "
-                   "triggers does not repeat, and neither does a run under a mod that changes physics or "
-                   "input timing.";
+            return "The run did not replay the same way twice, so nothing was swept. A run under a mod that "
+                   "changes physics or input timing does not repeat.";
+        case Notice::LayoutChanged:
+            return "The level did something else in a replay than in your run, although it started from the "
+                   "same seed, so nothing was swept. A level that makes its own randomness does not repeat, "
+                   "and neither does one whose seed another mod sets.";
+        case Notice::SeedLost:
+            return "A replay did not start from your run's seed, so the lab stopped. Check that the level is "
+                   "tracked in Engram, and record again.";
         case Notice::WrongStart:
             return "A replay did not respawn where the recording began, so the lab stopped. Keep the same "
                    "checkpoint while the lab plays, and turn off automatic checkpoints.";
@@ -249,15 +257,20 @@ std::vector<FindingText> describe(const Recording& recording, const Finding& fin
         if (!result.complete) text.detail += " The sweep stopped at its replay limit.";
         if (!result.trusted()) {
             text.detail += " Not trusted: " + count(result.untrustedRuns, "replay", "replays")
-                + " left the run's course before the moved click.";
+                + " left the run's course before the moved click or met another layout.";
         } else if (finding.handover == Handover::Sent) {
-            text.detail += " Sent to Engram.";
+            text.detail += recording.ofCase() ? " Sent to Engram for this case only." : " Sent to Engram.";
         } else if (finding.handover == Handover::Refused) {
             text.detail += " Engram did not save it.";
         }
         lines.push_back(std::move(text));
     }
     return lines;
+}
+
+std::string caseInUseText(const SavedCase& used) {
+    return "In use: every attempt that starts at " + formatPct(used.startPct) + " is on this case. Pass the section in "
+           "more than one way, or sweep a run on it. Engram's Seeds page takes it out of use.";
 }
 
 std::string patternName(const Which& which) {

@@ -31,7 +31,7 @@ constexpr int kLength = 40;
 Refusal recordAndStart(Bench& bench, Scope scope = Scope::Every, const ClickAnalysis& analysis = {}) {
     bench.session.arm();
     bench.play(kHold, kLength);
-    return bench.session.start(bench.track, analysis, scope, {}, bench.timing);
+    return bench.start(scope, {}, analysis);
 }
 
 // The hold's press swept one step early and one step late, with `spoil`
@@ -47,7 +47,7 @@ int untrustedOf(bool late, int count, const std::function<void(Bench&)>& spoil) 
     bench.play(kHold, kLength);
     Limits limits;
     limits.radius = 1;
-    REQUIRE(bench.session.start(bench.track, {}, Scope::Every, limits, bench.timing) == Refusal::None);
+    REQUIRE(bench.session.start(bench.track, {}, Scope::Every, limits, bench.timing, bench.seed) == Refusal::None);
     bench.replay();
     REQUIRE(bench.session.findings().size() == 1);
     return bench.session.findings()[0].result.untrustedRuns;
@@ -293,7 +293,7 @@ TEST_CASE("the lab starts only from a run recorded since its respawn") {
     mid.play(kHold, 20);
     mid.session.arm();
     for (int i = 0; i < 20; ++i) mid.step();
-    CHECK(mid.session.start(mid.track, {}, Scope::Every, {}, mid.timing) == Refusal::NotRecording);
+    CHECK(mid.session.start(mid.track, {}, Scope::Every, {}, mid.timing, mid.seed) == Refusal::NotRecording);
     CHECK(mid.session.progress().state == State::Armed);
 
     // A run that died is not one to repeat.
@@ -301,7 +301,7 @@ TEST_CASE("the lab starts only from a run recorded since its respawn") {
     died.session.arm();
     died.play(kHold, kLength);
     REQUIRE(died.dead);
-    CHECK(died.session.start(died.track, {}, Scope::Every, {}, died.timing) == Refusal::NotRecording);
+    CHECK(died.session.start(died.track, {}, Scope::Every, {}, died.timing, died.seed) == Refusal::NotRecording);
 
     Bench whole = holdLevel();
     CHECK(recordAndStart(whole) == Refusal::None);
@@ -311,12 +311,12 @@ TEST_CASE("a run longer than a recording holds is not recorded") {
     Bench fits;
     fits.session.arm();
     fits.play(kHold, kMaxSteps);
-    CHECK(fits.session.start(fits.track, {}, Scope::Every, {}, fits.timing) == Refusal::None);
+    CHECK(fits.session.start(fits.track, {}, Scope::Every, {}, fits.timing, fits.seed) == Refusal::None);
 
     Bench longer;
     longer.session.arm();
     longer.play(kHold, kMaxSteps + 1);
-    CHECK(longer.session.start(longer.track, {}, Scope::Every, {}, longer.timing) == Refusal::NotRecording);
+    CHECK(longer.session.start(longer.track, {}, Scope::Every, {}, longer.timing, longer.seed) == Refusal::NotRecording);
 }
 
 TEST_CASE("without a flagged click in the run the lab does not start") {
@@ -338,7 +338,7 @@ TEST_CASE("a flagged chain is swept jointly and gives a timing for each of its c
     bench.session.arm();
     bench.play({{press(), 10}, {release(), 20}}, kLength);
     const ClickAnalysis analysis = analysisOf({stat(press(), 8, 12), stat(release(), 18, 22)}, {{0, 1}});
-    REQUIRE(bench.session.start(bench.track, analysis, Scope::Flagged, {}, bench.timing) == Refusal::None);
+    REQUIRE(bench.session.start(bench.track, analysis, Scope::Flagged, {}, bench.timing, bench.seed) == Refusal::None);
     bench.replay();
 
     REQUIRE(bench.session.progress().notice == Notice::Done);
@@ -384,7 +384,7 @@ TEST_CASE("the progress names the sweep and the replay in hand") {
     bench.play(kHold, kLength);
     CHECK(bench.session.progress().recording);
 
-    REQUIRE(bench.session.start(bench.track, {}, Scope::Every, {}, bench.timing) == Refusal::None);
+    REQUIRE(bench.session.start(bench.track, {}, Scope::Every, {}, bench.timing, bench.seed) == Refusal::None);
     CHECK(bench.session.progress().state == State::Verifying);
     // Two unchanged replays, then one replay of the sweep.
     for (int run = 0; run < 3; ++run) {
@@ -545,7 +545,7 @@ TEST_CASE("an input made after the recording's last step is replayed after it") 
     bench.play({{press(), 10}, {release(), 20}}, kLength);
     // Pressed between the last step and the pause.
     bench.own(press());
-    REQUIRE(bench.session.start(bench.track, {}, Scope::Every, {}, bench.timing) == Refusal::None);
+    REQUIRE(bench.session.start(bench.track, {}, Scope::Every, {}, bench.timing, bench.seed) == Refusal::None);
     REQUIRE(bench.session.takeReset());
     bench.respawn();
     for (int i = 0; i <= kLength; ++i) bench.step();
@@ -564,7 +564,7 @@ TEST_CASE("a moved click's position is read where the replay made it, also when 
     Bench bench = holdLevel();
     bench.session.arm();
     bench.play({{press(), 10}, {press(2), 12}}, kLength);
-    REQUIRE(bench.session.start(bench.track, {}, Scope::Every, {}, bench.timing) == Refusal::None);
+    REQUIRE(bench.session.start(bench.track, {}, Scope::Every, {}, bench.timing, bench.seed) == Refusal::None);
     bench.replay();
 
     REQUIRE(bench.session.findings().size() == 2);
@@ -655,7 +655,7 @@ TEST_CASE("a click on its own is moved as far as the single limit, and a chain a
     Bench single;
     single.session.arm();
     single.play(tap, kLength);
-    REQUIRE(single.session.start(single.track, {}, Scope::Every, limits, single.timing) == Refusal::None);
+    REQUIRE(single.session.start(single.track, {}, Scope::Every, limits, single.timing, single.seed) == Refusal::None);
     single.replay();
     REQUIRE(single.session.findings().size() == 2);
     CHECK(single.session.findings()[0].result.clicks[0].high == 3);
@@ -665,7 +665,7 @@ TEST_CASE("a click on its own is moved as far as the single limit, and a chain a
     chain.session.arm();
     chain.play(tap, kLength);
     const ClickAnalysis analysis = analysisOf({stat(press(), 8, 12), stat(release(), 18, 22)}, {{0, 1}});
-    REQUIRE(chain.session.start(chain.track, analysis, Scope::Flagged, limits, chain.timing) == Refusal::None);
+    REQUIRE(chain.session.start(chain.track, analysis, Scope::Flagged, limits, chain.timing, chain.seed) == Refusal::None);
     chain.replay();
     REQUIRE(chain.session.findings().size() == 1);
     CHECK(chain.session.findings()[0].result.clicks[0].high == 1);
@@ -679,7 +679,7 @@ TEST_CASE("a run with more inputs than a recording holds is not recorded") {
         bench.respawn();
         for (int i = 0; i < inputs; ++i) bench.own(i % 2 == 0 ? press() : release());
         for (int i = 0; i < 10; ++i) bench.step();
-        return bench.session.start(bench.track, {}, Scope::Every, {}, bench.timing);
+        return bench.session.start(bench.track, {}, Scope::Every, {}, bench.timing, bench.seed);
     };
 
     CHECK(tapped(static_cast<int>(kMaxInputs)) == Refusal::None);
@@ -705,6 +705,16 @@ TEST_CASE("timings Engram did not keep are not offered again, and the finding sa
 }
 
 namespace {
+
+// The hold's level with a random trigger that picks before step `at`, and
+// everything the lab made of a run on it.
+Bench randomLevel(int at) {
+    Bench bench = holdLevel();
+    bench.level = [at](Bench& game) {
+        if (game.steps == at) game.pick(3);
+    };
+    return bench;
+}
 
 // Runs of a level that is a hundred units long, as Engram logs them: its
 // attempts, and the clicks of each at `xs`, press and release in turn.
@@ -752,7 +762,7 @@ LabNotes swept(Played& played, Bench& bench, const std::vector<Input>& script, i
     bench.play(script, pausedAt);
     Limits limits;
     limits.radius = 4;
-    REQUIRE(bench.session.start(bench.track, played.analysis(), Scope::Every, limits, bench.timing, 0) == Refusal::None);
+    REQUIRE(bench.session.start(bench.track, played.analysis(), Scope::Every, limits, bench.timing, bench.seed) == Refusal::None);
     // The restart for the replays ends the run where it was paused.
     played.add(Outcome::Aborted, pausedAt, bench.track);
     bench.replay();
@@ -764,6 +774,150 @@ LabNotes swept(Played& played, Bench& bench, const std::vector<Input>& script, i
 }
 
 } // namespace
+
+TEST_CASE("a random level whose replays pick the same is swept, and what is found is of its case") {
+    for (const int at : {5, 20}) {
+        Bench bench = randomLevel(at);
+        REQUIRE(recordAndStart(bench) == Refusal::None);
+        bench.replay();
+        CHECK(bench.session.progress().notice == Notice::Done);
+        REQUIRE(bench.session.findings().size() == 1);
+        CHECK(bench.session.findings()[0].result.trusted());
+        const auto timings = handOver(bench.session);
+        REQUIRE(timings.size() == 1);
+        REQUIRE(timings[0].ofCase);
+        CHECK(timings[0].ofCase->seed == 5);
+    }
+}
+
+TEST_CASE("a finding is of one case when the seed is fixed or the level picked, and otherwise of none") {
+    const auto ofCase = [](bool fixed, bool picks) {
+        Bench bench = picks ? randomLevel(5) : holdLevel();
+        bench.seed.fixed = fixed;
+        bench.session.arm();
+        bench.play(kHold, kLength);
+        REQUIRE(bench.start() == Refusal::None);
+        bench.replay();
+        const auto timings = handOver(bench.session);
+        REQUIRE(timings.size() == 1);
+        return timings[0].ofCase.has_value();
+    };
+    CHECK_FALSE(ofCase(false, false));
+    CHECK(ofCase(true, false));
+    CHECK(ofCase(false, true));
+}
+
+TEST_CASE("a run played on from a sweep is of one case only when the swept run was") {
+    for (const bool fixed : {false, true}) {
+        Bench bench = holdLevel();
+        bench.seed.fixed = fixed;
+        REQUIRE(recordAndStart(bench) == Refusal::None);
+        bench.replay();
+        REQUIRE(bench.session.progress().notice == Notice::Done);
+        // The attempt that begins as the sweep ends has the seed still.
+        CHECK(bench.session.runSeed(bench.seed.key, {SeedSource::Lab, 5, {}}).fixed == fixed);
+        CHECK(bench.session.runSeed(bench.seed.key, {SeedSource::Case, 5, "one"}).fixed);
+        CHECK_FALSE(bench.session.runSeed(bench.seed.key, {SeedSource::Game, 5, {}}).fixed);
+    }
+}
+
+TEST_CASE("a replay that starts from another seed stops the lab") {
+    Bench bench = randomLevel(5);
+    bench.replaySeed = 6;
+    REQUIRE(recordAndStart(bench) == Refusal::None);
+    bench.replay();
+    CHECK(bench.session.progress().notice == Notice::SeedLost);
+    CHECK(bench.paused);
+    CHECK(bench.session.findings().empty());
+}
+
+TEST_CASE("a level that does something else in an unchanged replay is not swept, though the player's path is the same") {
+    // Another mod drew from the generator before the level did.
+    Bench drawn = randomLevel(20);
+    drawn.duringReplay = [](Bench& game, int step) {
+        if (step == 15) game.random += 1;
+    };
+    REQUIRE(recordAndStart(drawn) == Refusal::None);
+    drawn.replay();
+    CHECK(drawn.session.progress().notice == Notice::LayoutChanged);
+    CHECK(drawn.session.findings().empty());
+
+    // The level toggles another group without a random trigger.
+    Bench toggled = holdLevel();
+    toggled.level = [](Bench& game) {
+        if (game.steps == 20) game.session.acted(game.session.playing() ? 1 : 2);
+    };
+    REQUIRE(recordAndStart(toggled) == Refusal::None);
+    toggled.replay();
+    CHECK(toggled.session.progress().notice == Notice::LayoutChanged);
+    CHECK(toggled.session.findings().empty());
+
+    // The same two without a difference are swept.
+    toggled = holdLevel();
+    toggled.level = [](Bench& game) {
+        if (game.steps == 20) game.session.acted(2);
+    };
+    REQUIRE(recordAndStart(toggled) == Refusal::None);
+    toggled.replay();
+    CHECK(toggled.session.progress().notice == Notice::Done);
+}
+
+TEST_CASE("a sweep's replay that picks something else after the moved click is not trusted, passed or died") {
+    const auto untrusted = [](bool dies, const std::function<void(Bench&)>& spoil) {
+        Bench bench = randomLevel(20);
+        return [&, dies] {
+            bench.duringReplay = [&](Bench& game, int step) {
+                if (game.session.progress().state != State::Sweeping) return;
+                if (step == 15) spoil(game);
+                if (step == 25 && dies) game.y = 100;
+            };
+            bench.session.arm();
+            bench.play(kHold, kLength);
+            Limits limits;
+            limits.radius = 1;
+            REQUIRE(bench.start(Scope::Every, limits) == Refusal::None);
+            bench.replay();
+            REQUIRE(bench.session.findings().size() == 1);
+            return bench.session.findings()[0].result.untrustedRuns;
+        }();
+    };
+    const auto nothing = [](Bench&) {};
+    const auto otherState = [](Bench& game) { game.random += 1; };
+    const auto extraPick = [](Bench& game) { game.pick(4); };
+    for (const bool dies : {false, true}) {
+        CHECK(untrusted(dies, nothing) == 0);
+        CHECK(untrusted(dies, otherState) == 2);
+        CHECK(untrusted(dies, extraPick) == 2);
+    }
+}
+
+TEST_CASE("a pick that a sweep's replay leaves out makes a pass untrusted") {
+    Bench bench = holdLevel();
+    bench.level = [](Bench& game) {
+        if (game.steps == 20 && game.session.progress().state != State::Sweeping) game.pick(3);
+    };
+    REQUIRE(recordAndStart(bench) == Refusal::None);
+    bench.replay();
+    REQUIRE(bench.session.findings().size() == 1);
+    CHECK_FALSE(bench.session.findings()[0].result.trusted());
+}
+
+TEST_CASE("a moved click may move the moment of a pick and the groups after it") {
+    Bench bench = holdLevel();
+    // The trigger is where the player's height meets it.
+    bool picked = false;
+    bench.onSpawn = [&](Bench&, int) { picked = false; };
+    bench.level = [&](Bench& game) {
+        if (game.y < 10 || picked) return;
+        picked = true;
+        game.pick(3);
+    };
+    REQUIRE(recordAndStart(bench) == Refusal::None);
+    bench.replay();
+    CHECK(bench.session.progress().notice == Notice::Done);
+    REQUIRE(bench.session.findings().size() == 1);
+    CHECK(bench.session.findings()[0].result.trusted());
+}
 
 TEST_CASE("the timings of a run paused inside the section are used for its clicks") {
     // Three passes with the clicks in the same places each time, and a run

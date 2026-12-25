@@ -46,7 +46,7 @@ TEST_CASE("a shift reads as steps early or late") {
 TEST_CASE("a finding reads as a window in steps and in time") {
     // The recording's clicks are logged at 240 units a second, so one unit
     // of x is a little over four milliseconds.
-    const Recording recording = recordingOf({{press(), 20}, {release(), 40}}, 80);
+    Recording recording = recordingOf({{press(), 20}, {release(), 40}}, 80);
     Finding finding;
     ClickWindow window;
     window.input = 0;
@@ -62,6 +62,9 @@ TEST_CASE("a finding reads as a window in steps and in time") {
     REQUIRE(lines.size() == 1);
     CHECK(lines[0].title == "Press at 20%: 2 steps early to 4 steps late, best 1 step late");
     CHECK(lines[0].detail == "Window 25 ms. Sent to Engram.");
+    recording.seed.fixed = true;
+    CHECK(describe(recording, finding)[0].detail == "Window 25 ms. Sent to Engram for this case only.");
+    recording.seed.fixed = false;
 
     finding.handover = Handover::Refused;
     CHECK(describe(recording, finding)[0].detail == "Window 25 ms. Engram did not save it.");
@@ -73,7 +76,10 @@ TEST_CASE("a finding reads as a window in steps and in time") {
     finding.result.untrustedRuns = 2;
     lines = describe(recording, finding);
     CHECK(lines[0].title == "Press at 20%: 2 steps early to 4 steps late or more, best 1 step late");
-    CHECK(lines[0].detail == "Window 25 ms. Not trusted: 2 replays left the run's course before the moved click.");
+    CHECK(
+        lines[0].detail
+        == "Window 25 ms. Not trusted: 2 replays left the run's course before the moved click or met another layout."
+    );
 }
 
 TEST_CASE("a finding for a click inside a step reads in time to a tenth of a millisecond") {
@@ -127,7 +133,7 @@ TEST_CASE("a refusal over a setting names the setting to change") {
 }
 
 TEST_CASE("a finding for a chain names the clicks moved together and their room") {
-    const Recording recording = recordingOf({{press(), 20}, {release(), 40}}, 80);
+    Recording recording = recordingOf({{press(), 20}, {release(), 40}}, 80);
     Finding finding;
     ClickWindow first;
     first.input = 0;

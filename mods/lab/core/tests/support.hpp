@@ -6,8 +6,10 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <limits>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -123,6 +125,15 @@ struct Bench {
     int key = 1;
     // The game leaves out the player's update in this step of a replay.
     int stallAt = -1;
+    // What the run starts from, and what Engram reads of a replay's start
+    // instead of the same seed.
+    RunSeed seed{{0, 5}, false};
+    std::optional<std::uint64_t> replaySeed;
+    // What the level does by itself before each step, in a run and in a
+    // replay.
+    std::function<void(Bench&)> level;
+    // The game's random state.
+    std::uint64_t random = 0;
 
     int x = 0;
     float y = 0;
@@ -166,6 +177,21 @@ struct Bench {
     void inject(const ClickKind& kind) {
         if (!marked) ++unmarkedInputs;
         this->apply(kind);
+    }
+
+    // Engram marks the attempt and says what it started from.
+    void mark() {
+        if (!session.takeMark()) return;
+        marked = true;
+        session.seeded(replaySeed ? replaySeed : seed.key.seed);
+    }
+
+    // A random trigger picks, the way the game's generator does, and
+    // toggles the group it picked.
+    void pick(int trigger) {
+        session.picked(trigger, random);
+        random = random * 214013 + 2531011;
+        session.acted((random >> 16) & 1);
     }
 
     void applyAll(std::span<const Planned> inputs) {
@@ -212,6 +238,7 @@ struct Bench {
         down = false;
         dead = false;
         steps = 0;
+        random = session.playing() && replaySeed ? *replaySeed : seed.key.seed;
         marked = false;
         ++attempts;
         if (onSpawn) onSpawn(*this, attempts);
@@ -256,7 +283,7 @@ struct Bench {
     // player makes inside it. It does what the game, Click Between Frames
     // and the lab's hooks around the update do between them.
     void update(const std::vector<Input>& own) {
-        if (session.takeMark()) marked = true;
+        this->mark();
         session.updateBegan(kWholeUpdate);
         passed = 0;
         if (own.empty() || this->buffers()) {
@@ -314,6 +341,7 @@ struct Bench {
     // inside the step's update.
     void step(const std::vector<Input>& inputs = {}) {
         if (duringReplay && session.playing()) duringReplay(*this, steps);
+        if (level && !dead) level(*this);
         if (updateFirst) this->work(inputs);
         const auto onStep = [&] {
             for (const Input& input : inputs) {
@@ -321,7 +349,7 @@ struct Bench {
             }
         };
         if (!lateInputs) onStep();
-        if (session.takeMark()) marked = true;
+        this->mark();
         this->applyAll(session.beforeStep());
         this->settle();
         this->applyAll(session.afterStep(this->frame()));
@@ -349,7 +377,7 @@ struct Bench {
     }
 
     Refusal start(Scope scope = Scope::Every, const Limits& limits = {}, const ClickAnalysis& analysis = {}) {
-        return session.start(track, analysis, scope, limits, timing);
+        return session.start(track, analysis, scope, limits, timing, seed);
     }
 
     // One frame of the game: it carries out the session's requests, then

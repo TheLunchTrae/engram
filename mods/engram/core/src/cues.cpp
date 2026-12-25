@@ -33,7 +33,8 @@ bool usable(const LabTiming& timing) {
     return std::isfinite(timing.baselineX) && std::isfinite(timing.x) && std::isfinite(timing.lowX)
         && std::isfinite(timing.highX) && timing.lowX <= timing.highX && timing.grain > 0
         && timing.grain <= 1 && timing.clicks >= 1 && timing.clicks <= kMaxTimingClicks
-        && usable(timing.kind) && (!timing.place || usable(*timing.place));
+        && usable(timing.kind) && (!timing.place || usable(*timing.place))
+        && (!timing.ofCase || (timing.ofCase->startPct >= 0 && timing.ofCase->startPct <= 100));
 }
 
 bool usable(const CueTag& tag) {
@@ -71,7 +72,7 @@ bool isTimingOf(const LabTiming& timing, std::span<const ClickStat> clicks, std:
 
 // Whether two timings are for the same click of the same section.
 bool sameClick(const LabTiming& a, const LabTiming& b, double tolerancePct) {
-    if (a.kind != b.kind || std::abs(a.baselineX - b.baselineX) > kClickReach) return false;
+    if (a.kind != b.kind || a.ofCase != b.ofCase || std::abs(a.baselineX - b.baselineX) > kClickReach) return false;
     if (!a.place || !b.place) return !a.place && !b.place;
     return a.place->place == b.place->place && std::abs(a.place->firstX - b.place->firstX) <= kClickReach
         && sameStart(a.place->anchorPct, b.place->anchorPct, tolerancePct);
@@ -154,6 +155,17 @@ bool readTiming(const Json& json, LabTiming& out) {
     return usable(out);
 }
 
+bool readCaseTiming(const Json& json, LabTiming& out) {
+    if (!json.is_object()) return false;
+    const auto start = json.find("case_start_pct");
+    const auto seed = json.find("case_seed");
+    if (start == json.end() || !start->is_number() || seed == json.end() || !seed->is_string()) return false;
+    const auto state = seedFromText(seed->get_ref<const std::string&>());
+    if (!state) return false;
+    out.ofCase = CaseKey{start->get<double>(), *state};
+    return readTiming(json, out);
+}
+
 bool readCueTag(const Json& json, CueTag& out) {
     if (!json.is_object() || !readKind(json, out.kind)) return false;
     const auto place = json.find("place");
@@ -223,6 +235,10 @@ Json toJson(const LabTiming& timing) {
     json["grain"] = timing.grain;
     json["clicks"] = timing.clicks;
     json["time_ms"] = timing.timeMs;
+    if (timing.ofCase) {
+        json["case_start_pct"] = timing.ofCase->startPct;
+        json["case_seed"] = seedText(timing.ofCase->seed);
+    }
     return json;
 }
 
@@ -255,6 +271,15 @@ LabNotes LabNotes::load(const std::filesystem::path& path) {
     for (const Json& entry : *timings) {
         LabTiming timing;
         if (readTiming(entry, timing)) store.m_timings.push_back(timing);
+    }
+    // Timings of one case have a list of their own, so that an Engram that
+    // does not know of cases takes none of them for the whole level's.
+    const auto ofCases = root.find("case_timings");
+    if (ofCases != root.end() && ofCases->is_array()) {
+        for (const Json& entry : *ofCases) {
+            LabTiming timing;
+            if (readCaseTiming(entry, timing)) store.m_timings.push_back(timing);
+        }
     }
     // Written only when the player has tagged a click.
     const auto tags = root.find("cue_tags");
@@ -297,16 +322,32 @@ bool LabNotes::tag(
 bool LabNotes::save() const {
     if (m_path.empty()) return false;
     Json timings = Json::array();
-    for (const LabTiming& timing : m_timings) timings.push_back(toJson(timing));
+    Json ofCases = Json::array();
+    for (const LabTiming& timing : m_timings) (timing.ofCase ? ofCases : timings).push_back(toJson(timing));
     Json root = Json::object();
     root["v"] = kLabNotesVersion;
     root["timings"] = std::move(timings);
+    if (!ofCases.empty()) root["case_timings"] = std::move(ofCases);
     if (!m_cueTags.empty()) {
         Json tags = Json::array();
         for (const CueTag& tag : m_cueTags) tags.push_back(toJson(tag));
         root["cue_tags"] = std::move(tags);
     }
     return replaceFile(m_path, root.dump(2) + '\n');
+}
+
+std::vector<LabTiming> timingsOf(
+    std::span<const LabTiming> timings, const std::optional<CaseKey>& ofCase, double tolerancePct
+) {
+    std::vector<LabTiming> own;
+    for (const LabTiming& timing : timings) {
+        const bool same = ofCase
+            ? timing.ofCase && timing.ofCase->seed == ofCase->seed
+                && std::abs(timing.ofCase->startPct - ofCase->startPct) <= tolerancePct
+            : !timing.ofCase;
+        if (same) own.push_back(timing);
+    }
+    return own;
 }
 
 std::vector<LabTiming> sectionTimings(std::span<const LabTiming> timings, double anchorPct, double tolerancePct) {
@@ -349,10 +390,11 @@ CueSense cueSenseOf(std::span<const ClickStat> clicks, std::size_t click, std::s
 
 std::vector<Cue> planCues(const ClickAnalysis& clicks, const std::vector<LabTiming>& timings) {
     std::vector<Cue> cues;
+    const std::vector<LabTiming> ofCase = timingsOf(timings, clicks.ofCase, clicks.tolerancePct);
     for (const SectionClicks& section : clicks.sections) {
         if (section.state != ClickState::Ready) continue;
         const std::vector<ClickStat>& pattern = section.patterns.front().clicks;
-        const std::vector<LabTiming> own = sectionTimings(timings, section.fromPct, clicks.tolerancePct);
+        const std::vector<LabTiming> own = sectionTimings(ofCase, section.fromPct, clicks.tolerancePct);
         for (std::size_t i = 0; i < pattern.size(); ++i) {
             const ClickStat& click = pattern[i];
             if (!click.killer) continue;

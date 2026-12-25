@@ -73,6 +73,9 @@ private:
     // Reads the patterns from Engram and compares them, for the Patterns
     // view as it opens.
     void refreshBoard();
+    // Shows the patterns of the next saved case, and after the last one
+    // those of the level as the game deals it.
+    void nextCase();
     // Gives the selected click the next cue tag: visual, audio, none, and
     // back to not set.
     void cycleCue();
@@ -82,6 +85,9 @@ private:
 
     View m_view = View::Sweeps;
     PatternBoard m_board;
+    // The saved case whose patterns are on show, by name. Empty for the
+    // level as the game deals it.
+    std::string m_caseName;
     std::size_t m_comparison = 0;
     std::size_t m_click = 0;
     // Why the lab did not start or a tag was not kept, until the next press

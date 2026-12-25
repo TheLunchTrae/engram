@@ -18,6 +18,8 @@
 #include <Geode/loader/EventExport.hpp>
 
 #include <cstdint>
+#include <optional>
+#include <string>
 #include <vector>
 
 #ifndef MY_MOD_ID
@@ -28,7 +30,7 @@ namespace engram::api {
 
 // Changes whenever a function below changes meaning or a type it passes
 // changes layout.
-inline constexpr int kVersion = 6;
+inline constexpr int kVersion = 7;
 
 // kVersion as the loaded Engram was built with.
 GEODE_EVENT_EXPORT(geode::Result<int>, version, (), ());
@@ -59,7 +61,8 @@ GEODE_EVENT_EXPORT(geode::Result<>, markPlayback, (), ());
 // places its cues at them.
 GEODE_EVENT_EXPORT(geode::Result<>, submitTimings, (std::vector<engram::LabTiming> timings), (timings));
 
-// The timings Engram keeps for the level.
+// The timings Engram keeps for the level, of every case and of none.
+// `timingsOf` takes the ones that go with some click statistics from them.
 GEODE_EVENT_EXPORT(geode::Result<std::vector<engram::LabTiming>>, labTimings, (), ());
 
 // The cue tags the player has given the level's clicks, of every section.
@@ -99,6 +102,16 @@ GEODE_EVENT_EXPORT(geode::Result<>, releaseSeed, (), ());
 // The cases the player saved for the level: each has a name, the place an
 // attempt on it starts from, and its seed.
 GEODE_EVENT_EXPORT(geode::Result<std::vector<engram::SavedCase>>, savedCases, (), ());
+
+// Puts the saved case of that name in use, as the player does on Engram's
+// seeds page: from the next attempt on, one that starts at the case's
+// starting point starts from its seed. For a press of a button by the
+// player. Fails when the level has no such case or the choice could not be
+// saved, and is then in effect until the level is left.
+GEODE_EVENT_EXPORT(geode::Result<>, useCase, (std::string name), (name));
+
+// The saved case in use, or nothing when the player's seed option is another.
+GEODE_EVENT_EXPORT(geode::Result<std::optional<engram::SavedCase>>, caseInUse, (), ());
 
 // Tags click number `click` of the `clicks` of a pattern of the level's
 // click statistics, in place of every tag it has. `anchorPct` is where the

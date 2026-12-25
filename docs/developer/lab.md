@@ -43,13 +43,17 @@ Every hook calls the original with the arguments it received and returns what th
 | `PauseLayer::customSetup` | after the original | In practice mode, on a level that is not a platformer: adds the lab button to `left-button-menu`. |
 | `PauseLayer::onNormalMode` | before the original | Disarms the lab: the pause menu's button is turning practice mode off. |
 | `UILayer::handleAction` | before the original | In practice mode, on the game's action for turning practice mode on and off: disarms the lab. |
+| `RandTriggerGameObject::triggerObject` | before the original | On the play layer, while armed: tells the session that a random trigger is about to pick, and from what random state. |
+| `SpawnTriggerGameObject::triggerObject` | before the original | On the play layer, while armed: the same for a spawn trigger that has a range for its delay. |
+| `GJBaseGameLayer::spawnGroup`, `GJBaseGameLayer::toggleGroupTriggered` | before the original | On the play layer, while armed: tells the session which group the level spawns or toggles, and the delay of a spawn. |
+| `GJBaseGameLayer::processAdvancedFollowAction`, `GJBaseGameLayer::triggerAdvancedFollowEditCommand` | around the original | On the play layer, while armed: tells the session of a pick when the trigger has a variance and the random state is another one afterward. |
 | `PlayerObject::update`, before Click Between Frames' hook | around the original | On the level's first player: tells the session that the game's own update of the players begins and ends, and by how much it moves them. |
 | `PlayerObject::update`, after Click Between Frames' hook | around the original | On the level's players: tells the session of each part a player is updated by. During a replay, updates the players in parts around the replay's inputs for this step. |
 | `PlayerObject::updateRotation`, `PlayerObject::updateShipRotation`, and the game's function at `0x84c80` | around the original | In a step that the lab split: what Click Between Frames does in a step that it split. |
 
 The hooks on `PlayerObject` and the one at `0x84c80` are for Click Between Frames. Geode does not turn them on with the mod: the lab turns them on when Click Between Frames is loaded, at once or when Geode loads it later. While Click Between Frames is not loaded they stay off, and where it is not installed the one at `0x84c80` is not made.
 
-While the lab is disarmed, each hook on `GJBaseGameLayer` compares one pointer and one flag and goes on, and each hook on `PlayerObject` a few more. While it is armed, a step reads four positions and appends to a buffer that was reserved when the lab was armed.
+While the lab is disarmed, each hook on `GJBaseGameLayer` and on the random and spawn triggers compares one pointer and one flag and goes on, and each hook on `PlayerObject` a few more. While it is armed, a step reads four positions and appends to a buffer that was reserved when the lab was armed.
 
 The lab applies an input by calling `GJBaseGameLayer::handleButton` on the play layer, the function the game itself applies inputs through. Every hook on it runs, so Engram logs a played-back input like any other. The one call that does not start at the first hook is the release of playback's buttons when the player takes over: the lab makes it from inside its own hook on `handleButton`, and such a call goes on to the hooks after the lab's only ([What must hold](#what-must-hold)). The lab therefore asks Geode for a priority just ahead of Engram's hook on the function, by Engram's ID, so that Engram logs those releases too, ahead of the player's input. A hook of another mod that runs before the lab's does not see them.
 
@@ -143,11 +147,34 @@ Before any sweep the lab replays the recording unchanged. A replay repeats the r
 - Two replays in a row must repeat the run. Then the sweeps start.
 - When the first replay does not, the lab applies inputs at the other place in the step and asks for two again.
 - When neither place repeats the run twice, the lab stops and says that the level does not replay the same way. Nothing is swept.
+- When the level itself did something else in one of these replays, its activity or its picks ([One case at a time](#one-case-at-a-time)), the replay does not repeat the run, also where the players' course is the same. The lab stops and says so.
 - A replay that respawns on another frame than the recording began on stops the lab: the checkpoint changed under it.
 
 An input inside a step has one place, so a run with every input inside a step is tried once: when its first replay does not repeat it, the lab stops. A replay in which the game never updated the players in a step that has an input inside it did not apply that input, and does not repeat the run.
 
 Frames are compared after whole steps. With inputs inside steps the comparison is as strict as without: the parts are the recording's to the last bit, so a replay that the lab split as Click Between Frames split the run lands on the same frames, and one that it split differently does not.
+
+## One case at a time
+
+A level can be random: its random triggers pick groups, and the groups decide what the player meets. What they pick follows from the game's random state, so a run is a run of one **case**, a starting point together with a seed ([Architecture](architecture.md#the-seed)).
+
+**The seed.** At capture the lab asks Engram what the attempt in progress started from and keeps it with the recording. Before the first restart it has Engram hold that seed (`holdSeed`), which goes before the player's own seed option, and at every restart in between the hold stays. Before the first step of each replay the lab reads back what the replay started from, and stops when that is not the recording's seed. It releases the hold at the first respawn or frame at which no replay is due, and Engram gives the next attempt that is not on a fixed seed a new random one. The attempt that begins when the last replay is over still starts from the held seed. The player can play on in it, and it counts toward no statistic. A run recorded in it is on a fixed seed only when the swept run was (`Session::runSeed`): nobody chose that case.
+
+**What the level does.** The same seed does not promise the same layout: a mod can draw from the generator in between, and a level can choose by item counters and collisions instead of random triggers. The lab therefore follows the level itself, in two ways.
+
+- **Activity**: every group that a trigger spawns or toggles goes into one number for the attempt, in order. It is recorded after every step and must be equal after every step until a moved input can act, like the frames. After that a moved click can rightly make the level do something else, so it is not compared any more.
+- **Picks**: every random pick, with the trigger that picks and the low 31 bits of the random state before it. Only those bits reach a draw. The picks of a replay must be the recording's, in the same order, through the whole replay. A moved click can change when a trigger picks, and that is no difference. A replay in which something else was picked, or a pick more or fewer, met another layout.
+
+**What a result is of.** When the attempt was on a fixed seed, or the level picked at random in the recorded run, the timings of a sweep are of that case, and Engram keeps them as such ([Formats](formats.md#the-lab-timings-file)). Any other run says something about the level however it is dealt. **Sweep flagged clicks** reads the click statistics of the case for a run on a fixed seed, and those of the level as dealt otherwise.
+
+**What this does not cover.**
+
+- A level that makes its own randomness from item counters, and first does so after the moved click, can deal a sweep's replays another layout by the moment of the click. The two unchanged replays agree, the picks do not differ because there are none, and the sweep's result is trusted. It then says when the click works together with the layout that it brings about.
+- A random trigger that fires before the checkpoint has done its work when the recording begins. Its pick is not in the recording, and what it did is in the checkpoint. A run in which nothing else is picked is not taken for a run of one case, unless its seed is fixed.
+- When a run begins at a start position, the game sets the level up to that point in the reset, and Engram sets the seed after the reset. The bindings do not show whether random triggers before the start position pick then. If they do, a replay can have another layout from its first step, and the lab notices only what that changes in its activity, its picks or the players' course. From a checkpoint this does not arise, because the checkpoint has the state.
+- A group that is moved, rotated or recolored is not followed by itself. Those follow from a group that was spawned or toggled, or from the players' positions, which are compared.
+
+The hooks were chosen from the bindings for 2.2091. `RandTriggerGameObject::getRandomGroupID` is the one place there that draws for a random trigger, and `triggerObject` is where that trigger runs. A spawn trigger's `m_delayRange` is the range of its delay. The bindings do not show the draw of the delay, or which generator it comes from. If that is not the seeded one, two unchanged replays get different delays, and the lab stops before it sweeps. `GJBaseGameLayer::modifyObjectPhysics` draws for an advanced follow trigger. It draws without a variance too and multiplies the draw by it, so only a trigger with a variance counts as a pick. The bindings leave six of the trigger's values without a name, `m_property310` to `m_property315`. If one of them is a variance, a trigger with only that one is taken for a trigger that decides nothing at random. It is inline on Windows, where a hook on it would not run, so the lab watches the two functions it is called for. All the hooked functions have addresses for Windows and for macOS on Intel and on Apple Silicon. That the game calls them for every random trigger and every group is an [in-game check](in-game-checks.md#random-levels-and-cases).
 
 ## Sweeps
 
@@ -190,6 +217,8 @@ With T the earliest step of a moved click, in the recording or in the replay, th
 
 A replay that has an input left for inside a step that the game did not update the players in is untrusted too.
 
+A replay whose picks are not the recording's is untrusted, whether it passed or died, and so is one whose activity differs before the moved click can act ([One case at a time](#one-case-at-a-time)).
+
 A sweep with an untrusted replay has an untrusted result. The panel shows it as such, and Engram is not given its timings.
 
 Trust does not cover noclip. A replay passes when the players are alive, so under a mod's noclip or the game's ignore-damage option a replay that goes through an obstacle passes, and it stays on the recording's course when the recorded run was made the same way. Engram flags such an attempt in its own log ([Architecture](architecture.md#flags)), but its interface does not tell the lab, so the lab hands that window over like any other. The user guide tells the player to turn noclip off.
@@ -201,7 +230,7 @@ Trust does not cover noclip. A replay passes when the players are alive, so unde
 - A restart in the middle of a replay that the lab did not ask for stops the lab. The game lets go of every button in a restart, so the lab releases nothing afterward.
 - When a replay ends, the lab releases every button it still holds.
 - A level that ends during a replay stops the lab: `m_levelEndAnimationStarted` or `m_hasCompletedLevel` is set on the play layer, the game shows its own end screen, and there is no run to restart into. A recording must end before the level does. The two members are the ones the game's own `PlayLayer::canPauseGame` reads, which is inline in the bindings. That a restart clears them is an [in-game check](in-game-checks.md#sweeps).
-- When the sweeps are done, and when the lab stops because the run does not repeat, a replay respawns elsewhere, or Engram does not mark a replay, it pauses the game through `PlayLayer::pauseGame`, and the panel shows why. It does not pause when the player takes over or restarts the level, or when the level ends: the game is theirs then.
+- When the sweeps are done, and when the lab stops because the run does not repeat, the level does something else, a replay starts from another seed or respawns elsewhere, or Engram does not mark a replay, it pauses the game through `PlayLayer::pauseGame`, and the panel shows why. It does not pause when the player takes over or restarts the level, or when the level ends: the game is theirs then.
 
 ## Engram
 
@@ -210,7 +239,8 @@ The lab calls Engram through `engram/api.hpp` ([Architecture](architecture.md#th
 - **Click track.** At capture, and after every replay that passed, the lab takes the attempt's click track. A passing replay's track gives the x of each moved click, which becomes the timing's position and its window in the coordinate Engram's own click statistics use.
 - **Playback attempts.** Before the first step of every replay the lab asks Engram to mark the attempt in progress. Engram opens an attempt in its own hook on `resetLevel`, which may run after the lab's, so the mark waits for the first step. If Engram does not confirm it, the lab applies nothing and stops. An attempt the player took over before its first step has no input of the lab's in it and is not marked.
 - **Timings.** At the respawn after a sweep has finished, the lab hands the timings of a trusted result to Engram: for each click its kind, where it was in the recording, its place in its section, the recommended x, the window with which of its ends are open, the share of a step the window's ends are known to, and how many clicks were moved together. The place is worked out when the sweep starts, from where the recorded run began and Engram's sections, and a click before the first section that the run entered has none. The restart for the replays ends the recorded run, so Engram counts it as a pass only of the sections it got through, and [finds the click](architecture.md#the-cue-helper) without it. The lab offers a result once. The panel says whether Engram kept it: **Sent to Engram** or **Engram did not save it**. [Formats](formats.md#the-lab-timings-file) describes the file Engram keeps them in.
-- **Patterns and cue tags.** For the comparison the lab reads the click statistics, the timings Engram keeps, and the player's cue tags. A cue tag the player sets in the lab's panel is saved by Engram, in the same file as the timings.
+- **The seed.** The lab reads the seed and the case of the attempt in progress at capture, has Engram hold the seed for its replays, and reads the seed back at each of them ([One case at a time](#one-case-at-a-time)).
+- **Patterns and cue tags.** For the comparison the lab reads the click statistics, of the level as dealt or of one saved case, the timings Engram keeps, and the player's cue tags. A cue tag the player sets in the lab's panel is saved by Engram, in the same file as the timings.
 
 ## Comparing click patterns
 
@@ -339,6 +369,7 @@ Each of these is a judgment call unless it says otherwise. None is measured, and
 ### What the comparison cannot know
 
 - **The same inputs in other places.** Passes that make the same inputs in the same order are one pattern to Engram, wherever the clicks are. Two ways through a section that differ only in where a click is made show as one pattern with a wide surviving range and a wide spread, and the lab does not compare them. Telling them apart is a change to how Engram groups passes.
+- **Which case a tag was set on.** A comparison reads the statistics and the timings of one case, or of the level as dealt. A cue tag is the player's note on a click, and the same tag is read for every case in which the click comes at that place of its pattern.
 - **Room without a sweep is a floor.** A surviving range is where the player's passes were, and the real room can be wider. The lab uses the range only where a death marks an end, and a sweep is the measurement.
 - **Whole steps without a sweep.** Engram's click log does not say whether a click landed inside a step. A surviving range's room and the least spread that counts stay at one step, also for a player whose inputs land inside steps. Only a sweep's window is known finer.
 - **A sweep's window and mistimed deaths.** Engram counts a death as mistimed when the click was outside its surviving range. A sweep's window can be wider than that range, and such a death may have had the click inside the window. The lab still takes it for mistimed, which leaves it out of the click's lost runs.
@@ -367,7 +398,7 @@ Each of these is a judgment call unless it says otherwise. None is measured, and
 The panel has three views. The button beside the title switches between Sweeps and Patterns, and **Cue tags** in the Patterns view opens the third, which **Back** leaves.
 
 - **Sweeps** shows what the lab is doing, its buttons and what the sweeps found.
-- **Patterns** shows one section that the player has passed in more than one way: the verdict and its reason at the top, then the leading pattern and every other pattern with its pass rate, its estimate, its clicks, its fastest second and its hardest click, and for each other pattern where it stands and what would settle it. The arrows step through the sections.
+- **Patterns** shows one section that the player has passed in more than one way: the verdict and its reason at the top, then the leading pattern and every other pattern with its pass rate, its estimate, its clicks, its fastest second and its hardest click, and for each other pattern where it stands and what would settle it. The arrows step through the sections. On a level with saved cases, a button switches between the patterns of all cases and those of each saved case, and **Use case** puts the case on show in use.
 - **Cue tags** lists the clicks of the patterns on show, each with its room, where the room is known from, the spread and the chance. The arrows move the selection, and **Cue** gives the selected click the next tag: visual, audio, none, and back to not set.
 
 The patterns are read from Engram and compared when the Patterns view opens, which includes the search for a beat. That search takes tens of milliseconds, so it runs once for each visit. A tag compares the patterns again with what was read then, and reads only the tags afresh. The panel is the only place the comparison shows: nothing of it is drawn during play.

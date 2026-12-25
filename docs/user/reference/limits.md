@@ -32,7 +32,7 @@ What the mods do not do, and where their numbers stop being exact.
 
 ## Engram Lab
 
-- The lab measures only a run that replays exactly. A level with random triggers cannot be swept.
+- The lab measures only a run that replays exactly. On a level with random triggers, it measures the case of your run and no other. A level that makes its own randomness, as Limbo does, may not repeat, and then it cannot be swept.
 - A recorded run can be up to a minute long and must end before the level does.
 - A sweep finds one window around the timing you recorded. It does not find a second window further away.
 - The pattern comparison rates what you have played, and its estimate is built from starting values that have not been tuned on real play. [What the comparison does not know](../lab/patterns.md#what-the-comparison-does-not-know) has the full list.

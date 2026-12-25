@@ -1,6 +1,81 @@
 # In-game checks
 
-The game does not run in CI or in the Linux build container. The cores' behavior is covered by tests; everything on this page depends on the running game and needs a person with Geometry Dash 2.2091 and Geode 6, on Windows or on a Mac. The checks are written for Windows, and each platform needs its own pass: [On a Mac](#on-a-mac) says how to start there, which checks come first, and what a Mac does not show for Windows.
+The game does not run in CI or in the Linux build container. The cores' behavior is covered by tests; everything on this page depends on the running game and needs a person with Geometry Dash 2.2091 and Geode 6, on Windows or on a Mac. The checks are written for Windows, and each platform needs its own pass: [On a Mac](#on-a-mac) says how to start there and what a Mac does not show for Windows. [The test pass](#the-test-pass) is the place to start: it covers the three mods in one sitting. The sections after it hold every check, for a change to one part and for looking into a failure.
+
+## The test pass
+
+Do the steps in order, once on Windows and once on a Mac. The most important ones come first, and each rests on the ones before it. The pass takes about an hour and a half on each platform.
+
+**When a step fails**, note its number, what you saw, and the platform, and copy the files of its **Send** column before you go on: the log starts afresh with every start of the game. Then do what its **If it fails** column says. **Stop** means that the later steps would show nothing: send what you have. **Go on** means that the later steps still count.
+
+Have ready:
+
+- the packages of one build, all three mods from the same one: the beta set, or the `packages` artifact of a `Build` run ([Make a test build](README.md#make-a-test-build));
+- **level A**: a short, easy level without random parts that you can pass, with a gap or a spike you jump over with room to spare;
+- **level B**: a level with random triggers soon after a place you can start from. Boobawamba is one;
+- the game's **Click Between Steps** off, Click Between Frames disabled, and noclip, speedhack and every macro bot off;
+- on Windows, **Practice Checkpoint Permanence** disabled until step 17. On a Mac, leave it out if it does not load.
+
+The files to send:
+
+| Name | Where it is |
+| --- | --- |
+| Log | The newest file in `geode/logs`, in the game's folder on Windows and in `Contents/geode/logs` of the application on a Mac. |
+| Level files | The folder of the level under `levels` in Engram's save folder: `%LOCALAPPDATA%\GeometryDash\geode\mods\thelunchtrae.engram` on Windows, `~/Library/Application Support/GeometryDash/geode/mods/thelunchtrae.engram` on a Mac. Send the whole folder: it has `attempts.jsonl`, `clicks.jsonl`, `lab.json` and `seeds.json`, as far as they exist. |
+| `levels.json` | In Engram's save folder. |
+| Crash log | The newest file in `geode/crashlogs`, beside `geode/logs`, if the game crashed. Send it with every other file of the step. |
+
+### Part 1: the mods load and stay out of the way
+
+| # | Do this | It passes when | Send | If it fails |
+| --- | --- | --- | --- | --- |
+| 1 | Put only the installer's package in `geode/mods`, with `geode.node-ids` not installed, and start the game. | The installer loads, and its round **E** button is on the main menu. | Log, crash log | Put all three packages and Node IDs in `geode/mods` by hand, and go on. If the mods still do not load, stop. |
+| 2 | Turn **Install betas** on in the installer's settings, open its list, install Engram and the lab, install Node IDs from Geode's mod list, and select **Restart**. With a test build, put its other two packages in the folder by hand instead of installing them from the list. | The game starts again. Geode's mod list shows the three mods at one build's versions, without a problem. | Log, a picture of the installer's list | Install the packages by hand and go on. If Engram does not load, stop. If only the lab does not load, go on and skip parts 4 and 5. |
+| 3 | On level A, select **E** on the level page, turn **Track this level** on, and play in normal mode: die three times, then pause. | The game plays as always. Nothing of the mods is on screen during play and on the end screen. The pause menu has **E** and no **L**. | Log, level files, crash log | Stop. |
+
+### Part 2: Engram records
+
+| # | Do this | It passes when | Send | If it fails |
+| --- | --- | --- | --- | --- |
+| 4 | Open `attempts.jsonl` of level A. | It has three lines with `"mode":"normal"`, and each `end_pct` is the percent you died at. | Log, level files, `levels.json` | Stop. |
+| 5 | Turn practice mode on, place a checkpoint shortly before the gap, and die once. Then die five times from the checkpoint. | The last five lines have `"mode":"practice"` and the same `start_pct`, the checkpoint's percent. None has `speedhack` or `noclip` `true`. The practice label is in the bottom-left corner. | Log, level files | Stop when lines or the mode are wrong. Go on when only the label or a flag is. |
+| 6 | From the checkpoint, tap five times, hold once, and die. Open `clicks.jsonl`. | Its last line has six presses and six releases, and their `x` rises. | Log, level files | Go on, but skip parts 4 and 5: the lab cannot start without it. |
+| 7 | Turn practice mode off in the pause menu, and die once. Turn it on again, turn it off with the game's own key during play, and die once. | The label goes at once each time, and both attempts have `"mode":"normal"`. | Log, level files | Stop: nothing below may run outside practice mode. |
+
+### Part 3: seeds, on level B
+
+| # | Do this | It passes when | Send | If it fails |
+| --- | --- | --- | --- | --- |
+| 8 | Turn tracking on. In practice mode with a checkpoint before the random part, start ten attempts. | The cases differ, as without the mods. Every line with `"mode":"practice"` has a `seed`, and none has `seed_from`. | Log, level files | Stop on a crash. Otherwise go on. |
+| 9 | While a case you know again is on screen, pause, open **E** > **Seeds**, and select **Keep seed**. Start five attempts. | All five deal that case, and the label ends in **kept seed**. | Log, level files | Skip steps 10 and 11 and part 5. |
+| 10 | Turn practice mode off in the pause menu and start five attempts in normal mode. | The cases differ, the first one included. No normal-mode line has a `seed`. The log has the line **A fixed seed ends: the game has a new random seed**. | Log, level files | Send this first: it is the most serious failure of the pass. Turn **Game's own** on, and skip part 5. |
+| 11 | Back in practice mode, place the checkpoint again, select **Game's own**, start two attempts, then save the case of the second as `one`, and the case of a later attempt as `two`. Select **Use** on `one` and start three attempts. | The kept case is gone after **Game's own**. With `one` in use, all three attempts deal it, and the label names it. | Log, level files | Go on. |
+
+### Part 4: the lab, on level A
+
+| # | Do this | It passes when | Send | If it fails |
+| --- | --- | --- | --- | --- |
+| 12 | In practice mode, place a checkpoint before the gap, pause, select **L**, then **Arm**. Respawn at the checkpoint, jump the gap, and pause while alive. Select **L** > **Sweep every click**, and let go of everything. | The level plays your run back by itself, two or three times as you played it, then with the click moved. The game pauses at the end, and the panel lists a press and a release with windows that fit the level. | Log, level files, a picture of the panel | Go on, but skip the rest of part 4 and part 5, when the lab says that the run did not repeat or that the level itself changed, or plays nothing. |
+| 13 | Open `attempts.jsonl`. | Every replay's line has `"playback":true`. Attempts of your own have none. | Log, level files | Do not use the lab until this is fixed. Skip the rest of part 4 and part 5. |
+| 14 | Record and sweep again, and press jump during a replay. | The lab stops at once with **Stopped: you took over**. Your press works, and no button stays down. | Log, level files | Go on. |
+| 15 | Record a run with a hold of a second or more and sweep it. While a replay holds the button, turn practice mode off in the pause menu. Do it again with the game's own key during play. | The label is gone, and the icon does nothing by itself in normal mode. | Log, level files | Do not arm the lab outside a test until this is fixed. Go on. |
+
+### Part 5: the lab on a random level, on level B
+
+| # | Do this | It passes when | Send | If it fails |
+| --- | --- | --- | --- | --- |
+| 16 | In practice mode with **Game's own**, arm, place a checkpoint where you had it in step 11, respawn at it, play into the random part, and pause. Put the case `one` in use in **E** > **Seeds**, and sweep every click. Then select **Game's own** and respawn twice. | Every replay deals the case of your run, not `one`. The results say **Sent to Engram for this case only**. After the sweep, the cases differ again. | Log, level files, a picture of the panel | Go on. |
+
+### Part 6: the rest
+
+| # | Do this | It passes when | Send | If it fails |
+| --- | --- | --- | --- | --- |
+| 17 | Turn Click Between Frames on and restart the game. On level A, record and sweep a click as in step 12. If you use Practice Checkpoint Permanence, do the same from one of its checkpoints. | The sweep finishes, and the windows show tenths of a millisecond. | Log, level files, the two mods' versions | Go on. Turn Click Between Frames off for the next steps. |
+| 18 | Turn on the cue helper's marker line and tick in Engram's settings. Play a section of level A until it has 20 passes and a few deaths at one click. | The **Clicks** view names the click. A line and a tick come at it in practice mode, and never in normal mode. | Log, level files | Go on. |
+| 19 | Pass the same section in a second way a few times, then open **L** > **Patterns**. Look through every page of both panels. | The view compares the two ways. No text overlaps or leaves a panel. | Level files, a picture of the page | Go on. |
+| 20 | In Engram's panel, select **Export level** and **Open folder**. | The folder opens and holds the file. | Log | Go on. |
+
+After the pass, go through the sections below for whatever you use most. [Seeds](#seeds) and [Random levels and cases](#random-levels-and-cases) hold the facts about the game that the docs still name as not known.
 
 To watch what is recorded, open `levels/<level key>/attempts.jsonl` in the mod's save folder (**Open folder** in the panel) and read the lines added last. [Formats](formats.md) explains the fields.
 
@@ -20,19 +95,11 @@ A mod's save folder is `~/Library/Application Support/GeometryDash/geode/mods/<m
 
 ### What to check first
 
-Each line names the checks of another section. They are in order: a failure near the top makes the ones below it worthless.
+Do [the test pass](#the-test-pass). For a Mac, its steps are the first proof that the addresses and the member offsets in the bindings are right: a hook that does not run or a member read from the wrong place shows as a step that fails without an error. Three more checks are worth making there early:
 
-1. **The mods load.** [Loading](#loading), the first check of [Arming](#arming), and the first two of [Loading and the button](#loading-and-the-button). A mod that does not load is named in Geode's mod list, and the log says why.
-2. **Nothing shows outside practice mode.** [Nothing changes the game](#nothing-changes-the-game) and the lab's [Normal mode](#normal-mode). Every gate on practice mode reads `m_isPracticeMode`, whose place in the play layer is taken from the bindings.
-3. **Attempts are recorded.** In [Recording](#recording): normal mode from 0, a completion, a start position, a vanilla practice checkpoint, a restart, and leaving the level. The `mode` values show that the hooks on `PlayLayer` run and that `m_isPracticeMode` and `m_isTestMode` are read from the right places.
-4. **Clicks are logged.** In [Click log](#click-log): every input is there, the timestamp, the step, the position and the x speed. `time_ms` shows whether the hook on `processQueuedButtons` runs and whether the game's inputs carry Geode's input clock on a Mac.
-5. **Clean play is not flagged.** The first check of [Flags](#flags), also on a display that refreshes at 120 Hz.
-6. **The lab arms in practice mode only.** [Arming](#arming), with a key set for **Arm or disarm the lab**.
-7. **The lab replays a run.** In [Steps and recording](#steps-and-recording): one call a step, verification, and no phantom inputs. In [Sweeps](#sweeps): a known window, taking over, and the level's end. In [Engram](#engram): the first two checks.
-8. **Cues.** The first two checks of [Cue helper](#cue-helper).
-9. **The installer installs and updates.** [First install](#first-install) or the first-install check of [Betas](#betas), then an update. Both replace packages in the application while the game runs, and **Restart** starts the game again.
-10. **Safe mode.** [Safe mode](#safe-mode). Geode asks with a dialog of macOS that says the Shift key was held down.
-11. **The panel.** [Buttons and panel](#buttons-and-panel) without the checks that lock a file, then [Export](#export). **Open folder** opens Finder.
+- **Timestamps.** In [Click log](#click-log), `time_ms` shows whether the hook on `processQueuedButtons` runs and whether the game's inputs carry Geode's input clock on a Mac.
+- **Clean play is not flagged.** The first check of [Flags](#flags), also on a display that refreshes at 120 Hz.
+- **Safe mode.** [Safe mode](#safe-mode). Geode asks with a dialog of macOS that says the Shift key was held down.
 
 ### Checks that differ
 
@@ -174,7 +241,7 @@ These checks need a tracked level whose random triggers decide something you can
 - **From a checkpoint**: the same from a practice checkpoint that stands before the random part, and from a start position with practice mode on.
 - **Another starting point**: with a seed kept, move the checkpoint past a random trigger. The label still ends in **kept seed**, and the case from the new place need not be the one from the old.
 - **New every attempt**: the cases vary from attempt to attempt, the lines have `"seed_from":"fresh"`, and no two have the same `seed`.
-- **Back to the game's own seed**: with **Keep seed** on, die before the first random part, select **Game's own**, and die there twice more. The next line in `attempts.jsonl` has another `seed` than the kept one and no `seed_from`, and the kept case does not go on.
+- **Back to the game's own seed**: with **Keep seed** on, die before the first random part, select **Game's own**, and die there twice more. The line of the next attempt that starts has another `seed` than the kept one and no `seed_from`, and the kept case does not go on.
 - **Saved cases**: in an attempt with one case on screen, type a name and select **Save case**: the case is listed with the attempt's starting percent and seed. Save a second case from another attempt at the same place. **Use** on the first: the label ends in **case** and the name, and every attempt from that place deals the first case, with `"seed_from":"case"` and `"case"` in its line. **Use** on the second deals the second. **In use** goes back to the game's own.
 - **A case keeps to its starting point**: with a case in use, respawn at a checkpoint elsewhere in the level. The label has no ending, and the line has no `seed_from`.
 - **Across visits**: with a case in use, leave the level, restart the game, enter the level, turn practice mode on, and respawn at the same start position or saved checkpoint. The page shows the case in use, and the attempt deals the same case as before the restart. So does the first attempt of a visit that starts in practice mode, where a checkpoint mod makes one: the game spawns that attempt while the level loads, and whether it seeds it afterward is not known.
@@ -317,7 +384,7 @@ When a run does not repeat, the panel says that the run did not replay the same 
 - **One call a step**: arm the lab, record a run with one click, and sweep every click. In `clicks.jsonl`, compare the `step` of a click moved one step later with the `step` of the same click in the recorded run. A difference of one unit of the game's step counter for each step moved confirms that `processCommands` runs once for each step. Note the result in [The lab](lab.md#steps).
 - **Verification passes**: on a level without random triggers, record a run of a few seconds with several clicks from a checkpoint and sweep every click. The label reads **Lab playing back** in red with **Checking that the run repeats**, the level plays itself twice exactly as you played it, and the sweeps start. Note whether two or three unchanged replays ran: three means that the game applies inputs after `processCommands`, and the page says which.
 - The same from a start position in practice mode, from a vanilla practice checkpoint, and from a Practice Checkpoint Permanence checkpoint, also one loaded in a later session and one PCP marks as degraded. For each, note in [The lab](lab.md#verification) whether the run repeats.
-- **A run that cannot repeat**: on a level with a random trigger in the recorded part, record and start a sweep. The lab stops after the unchanged replays, pauses the game, and its panel says that the run did not replay the same way twice.
+- **A run that cannot repeat**: with a mod that changes the physics rate during play, or with another checkpoint behavior that does not restore a run, start a sweep. The lab stops after the unchanged replays, pauses the game, and its panel says that the run did not replay the same way twice. Without such a mod, skip it.
 - **Click Between Steps on**: **Arm** shows a notice that names the option, and the lab stays disarmed.
 - **A button held at the respawn**: hold the jump button through the respawn, play on, pause and start a sweep. The panel says that a button was already down when the run began.
 - **An untracked level**: the panel says that Engram's click log does not match the recorded run.
@@ -342,6 +409,24 @@ When a run does not repeat, the panel says that the run did not replay the same 
 - **After the level's end**: finish a level in practice mode, restart it from the end screen, arm the lab, record a run and sweep it. The sweep runs, and the lab does not stop with **Stopped: a replay reached the level's end**. This confirms that a restart clears both members.
 - **Automatic checkpoints** on, with one placed during the recorded run: the lab stops and says that a replay did not respawn where the recording began.
 - No stall at a respawn between replays, and no visible slowdown while armed.
+
+### Random levels and cases
+
+These checks need a tracked level whose random triggers decide something soon after a place you can start from, such as Boobawamba. Where one fails, send the level's `attempts.jsonl`, `lab.json` and `seeds.json`, Geode's log, and what the lab's panel says.
+
+- **Replays meet your case**: with Engram's **Game's own**, arm, respawn before the random part, play through it, and sweep a click that comes before it and one that comes after. Every replay deals the case of your run, and the lab finishes. The replays' lines in `attempts.jsonl` have your run's `seed`, `"seed_from":"lab"` and `"playback":true`. This confirms that the hold is there for the first replay as well as for the last.
+- **Your seed option does not matter**: the same with **New every attempt**, and with a saved case: record a run on **Game's own**, pause, put a case with another seed in use, then sweep. After the sweep, the next respawn is on your own option again.
+- **After the sweep**: with **Game's own**, the first respawn after a finished sweep has a new `seed`, and so has the first after a sweep that you stop by clicking. The case of the run does not go on.
+- **For this case only**: the results say **Sent to Engram for this case only**, `lab.json` has them under `case_timings` with the run's seed, and the cue helper does not move to them. On a level without random triggers and with **Game's own**, the results say **Sent to Engram**. If they say **for this case only** there, something else than a random trigger was taken for a pick: note the level.
+- **A second sweep**: on a level without random triggers, resume after a finished sweep, play on, and sweep again. The results say **Sent to Engram**, not **for this case only**.
+- **Random delays**: on a level with a spawn trigger that has a range for its delay, sweep a run through it with **Game's own**. The results say **for this case only**. If the lab stops with **Stopped: the level itself changed**, the delay does not come from the seed: note it.
+- **From a start position**: on a level with random triggers before a start position, start from it in practice mode without a checkpoint and sweep. Note whether any replay shows another layout than your run had.
+- **Another layout is noticed**: turn on the seed option of a bot or a mod menu that sets a new seed at every attempt, if you have one, and sweep a run through the random part. The lab stops with **Stopped: the level itself changed** or **Stopped: a replay lost the run's seed**, and nothing is sent. This is the check that the hook on random triggers runs. Without such a mod, skip it and say so.
+- **A level with its own randomness**: record a run on a level like Limbo from before its random part to after it, with **Sweep every click**. Note whether the lab stops, and whether replays that show another layout were counted: the lab does not promise either for a layout that is chosen after the moved click.
+- **Sweep flagged clicks on a case**: with a saved case in use and 20 passes of a section on it, the clicks that are swept are those that your attempts on the case die at.
+- **Patterns of a case**: with a saved case, the Patterns view has the button **All cases**. It goes through the saved cases and back, the title names the case, long names fit their button, and no button lies over another or over the arrows. **Use case** puts the case in use, says from where, and goes away. Engram's **Seeds** page then shows the case in use. On a level without a saved case, neither button is there.
+- **Nothing outside practice mode**: with the lab armed in practice mode, switch to normal mode and play the random part ten times. The cases vary, and no line has a `seed`.
+- **Frame rate**: on a level with many triggers, armed and not armed feel the same.
 
 ### Engram
 

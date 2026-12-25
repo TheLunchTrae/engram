@@ -61,13 +61,7 @@ void compareBoard(PatternBoard& board, const std::vector<CueTag>& tags) {
     board.comparisons.clear();
     board.message.clear();
     try {
-        const Weights weights = readWeights();
-        const std::vector<Habit> habits = habitsOf(board.analysis, weights);
-        const Evidence evidence{board.timings, tags, board.analysis.tolerancePct, habits};
-        for (const SectionClicks& section : board.analysis.sections) {
-            auto comparison = compare(section, evidence, weights);
-            if (comparison) board.comparisons.push_back(std::move(*comparison));
-        }
+        board.comparisons = compareAll(board.analysis, board.timings, tags, readWeights());
     } catch (const std::exception& error) {
         log::error("The pattern comparison failed: {}", error.what());
         board.comparisons.clear();
@@ -75,8 +69,10 @@ void compareBoard(PatternBoard& board, const std::vector<CueTag>& tags) {
         return;
     }
     if (board.comparisons.empty()) {
-        board.message =
-            "No section has two click patterns yet. Pass a section in another way, and the lab compares the two.";
+        board.message = board.ofCase
+            ? "No section has two click patterns on this case yet. Use the case, pass a section in more than one "
+              "way, and the lab compares them."
+            : "No section has two click patterns yet. Pass a section in another way, and the lab compares the two.";
     }
 }
 
@@ -198,15 +194,25 @@ std::string Lab::start(Scope scope) {
         log::warn("Engram gave no click track: {}", track.unwrapErr());
         return std::string(refusalText(Refusal::TrackMismatch));
     }
+    // What the run started from, which every replay starts from again.
+    const auto spawned = engram::api::attemptSeed();
+    const auto ran = engram::api::attemptCase();
+    if (spawned.isErr() || ran.isErr()) {
+        log::warn("Engram gave no seed: {}", spawned.isErr() ? spawned.unwrapErr() : ran.unwrapErr());
+        return std::string(refusalText(Refusal::TrackMismatch));
+    }
+    const RunSeed seed = m_session.runSeed(ran.unwrap(), spawned.unwrap());
+
     ClickAnalysis analysis;
-    if (auto clicks = engram::api::clickAnalysis(); clicks.isOk()) {
+    // A run on a fixed seed is practice of one case, whose attempts are in
+    // that case's statistics and in no others.
+    auto clicks = seed.fixed ? engram::api::caseClickAnalysis(seed.key) : engram::api::clickAnalysis();
+    if (clicks.isOk()) {
         analysis = std::move(clicks).unwrap();
     } else {
         log::warn("Engram gave no click statistics: {}", clicks.unwrapErr());
         if (scope == Scope::Flagged) return std::string(refusalText(Refusal::NothingFlagged));
     }
-    std::optional<double> startPct;
-    if (const auto run = engram::api::attemptCase(); run.isOk()) startPct = run.unwrap().startPct;
 
     // How inputs reach the game is read when the replays begin: a setting can
     // have changed since the lab was armed.
@@ -215,12 +221,25 @@ std::string Lab::start(Scope scope) {
         return std::string(refusalText(refusal));
     }
 
-    const Refusal refusal = m_session.start(std::move(track).unwrap(), analysis, scope, readLimits(), timing, startPct);
+    const Refusal refusal = m_session.start(std::move(track).unwrap(), analysis, scope, readLimits(), timing, seed);
+    if (refusal == Refusal::None) {
+        // Before the restart that begins the first replay. The seed goes
+        // ahead of the player's own seed option in Engram for as long as the
+        // lab holds it.
+        const auto held = engram::api::holdSeed(seed.key.seed);
+        if (held.isErr()) {
+            log::error("Engram did not hold the run's seed: {}", held.unwrapErr());
+            m_session.stop(Notice::None);
+            this->refresh();
+            return std::string(noticeText(Notice::SeedLost, timing));
+        }
+        m_seedHeld = true;
+    }
     this->refresh();
     return std::string(refusalText(refusal));
 }
 
-PatternBoard Lab::comparePatterns() const {
+PatternBoard Lab::comparePatterns(const std::string& caseName) const {
     PatternBoard board;
     if (!this->inPractice()) return board;
     const auto version = engram::api::version();
@@ -228,7 +247,14 @@ PatternBoard Lab::comparePatterns() const {
         board.message = kVersionsDiffer;
         return board;
     }
-    auto clicks = engram::api::clickAnalysis();
+    auto cases = engram::api::savedCases();
+    auto inUse = engram::api::caseInUse();
+    if (cases.isOk()) board.cases = std::move(cases).unwrap();
+    if (inUse.isOk() && inUse.unwrap()) board.caseInUse = inUse.unwrap()->name;
+    for (const SavedCase& saved : board.cases) {
+        if (saved.name == caseName) board.ofCase = saved;
+    }
+    auto clicks = board.ofCase ? engram::api::caseClickAnalysis(board.ofCase->key()) : engram::api::clickAnalysis();
     auto timings = engram::api::labTimings();
     auto tags = engram::api::cueTags();
     if (clicks.isErr() || timings.isErr() || tags.isErr()) {
@@ -245,6 +271,15 @@ PatternBoard Lab::comparePatterns() const {
     }
     compareBoard(board, std::move(tags).unwrap());
     return board;
+}
+
+std::string Lab::useCase(const SavedCase& chosen) const {
+    if (!this->inPractice()) return "The lab works in practice mode.";
+    if (const auto used = engram::api::useCase(chosen.name); used.isErr()) {
+        log::error("Engram did not put the case in use: {}", used.unwrapErr());
+        return "Engram could not save the choice of the case.";
+    }
+    return caseInUseText(chosen);
 }
 
 std::string Lab::tagCue(
@@ -265,10 +300,28 @@ std::string Lab::tagCue(
     return "";
 }
 
+void Lab::acted(std::uint64_t what) {
+    if (this->watching()) m_session.acted(what);
+}
+
+void Lab::picked(int trigger, std::uint64_t state) {
+    if (this->watching()) m_session.picked(trigger, state);
+}
+
+void Lab::releaseSeed() {
+    if (!m_seedHeld || m_session.playing()) return;
+    m_seedHeld = false;
+    if (const auto released = engram::api::releaseSeed(); released.isErr()) {
+        log::error("Engram did not release the seed: {}", released.unwrapErr());
+    }
+}
+
 void Lab::beforeReset() {
     // A mod that respawns from inside the death never lets the death be
     // seen after it.
     if (m_destroying > 0) this->noteDeath();
+    // An attempt that is not a replay is the player's own seed option's.
+    this->releaseSeed();
     m_resetting = true;
     // A replay starts from the respawn alone, whatever the attempt before
     // it ended in.
@@ -343,7 +396,13 @@ void Lab::beforeStep() {
 bool Lab::mark() {
     if (!m_session.takeMark()) return true;
     const auto marked = engram::api::markPlayback();
-    if (marked.isOk()) return true;
+    if (marked.isOk()) {
+        const auto spawned = engram::api::attemptSeed();
+        m_session.seeded(spawned.isOk() ? spawned.unwrap().state : std::nullopt);
+        if (m_session.replaying()) return true;
+        this->letGo();
+        return false;
+    }
     // An attempt that Engram would count must not be played in.
     log::error("Engram did not mark the playback attempt: {}", marked.unwrapErr());
     m_session.stop(Notice::NotFlagged);
@@ -450,6 +509,7 @@ void Lab::noteDeath() {
 }
 
 void Lab::refresh() {
+    this->releaseSeed();
     const Progress progress = m_session.progress();
     if (progress == m_shown) return;
     m_shown = progress;

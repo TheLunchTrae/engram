@@ -55,6 +55,12 @@ Attempts on a kept seed or a saved case tell how one case goes, not how the leve
 
 Attempts under **New every attempt** are the level as it is dealt, and count like any others.
 
+## With Engram Lab
+
+Engram Lab can [measure the clicks of a case](../lab/measure.md#levels-with-random-parts) and [compare the click patterns](../lab/patterns.md#compare-on-one-case-of-a-random-level) you have passed it with. While the lab plays your run back, the seed is the one of that run, whatever you selected here.
+
+The attempt you are in after a sweep is still on the seed of your run. You can save it as a case.
+
 ## Where a seed cannot be relied on
 
 - **From another starting point.** The seed stands for a case only together with the place the attempt starts from.

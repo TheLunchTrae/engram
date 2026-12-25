@@ -98,6 +98,19 @@ Result<std::vector<engram::SavedCase>> engram::api::savedCases() {
     return Ok(tracker->seeds().cases());
 }
 
+Result<> engram::api::useCase(std::string name) {
+    GEODE_UNWRAP_INTO(Tracker* tracker, trackedLevel());
+    if (!tracker->seeds().useCase(name)) return Err("The level has no saved case of that name");
+    if (!tracker->seeds().save()) return Err("The seed choice could not be saved");
+    return Ok();
+}
+
+Result<std::optional<engram::SavedCase>> engram::api::caseInUse() {
+    GEODE_UNWRAP_INTO(Tracker* tracker, trackedLevel());
+    const SavedCase* selected = tracker->seeds().selectedCase();
+    return Ok(selected ? std::optional(*selected) : std::nullopt);
+}
+
 Result<> engram::api::tagCue(
     double anchorPct, std::vector<engram::ClickStat> clicks, int click, engram::CueSense sense
 ) {

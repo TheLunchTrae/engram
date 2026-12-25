@@ -477,6 +477,7 @@ std::vector<LabTiming> toTimings(const Recording& recording, const SweepResult& 
         timing.grain = window.fine ? 1.0 / result.unitsInStep : 1.0;
         timing.clicks = static_cast<int>(result.clicks.size());
         timing.timeMs = nowMs;
+        timing.ofCase = recording.ofCase();
         timings.push_back(timing);
     }
     return timings;

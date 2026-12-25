@@ -8,6 +8,7 @@ Engram Lab is an add-on for Engram and works in practice mode only.
 - **Record a run.** Respawn at a checkpoint and play the part you want to test without dying.
 - **Sweep.** Pause and choose the clicks Engram flags, or every click. The lab first replays your run unchanged, twice, and refuses a level that does not replay the same way. Then it replays the run with one click a step earlier or later at a time, and with chained clicks moved together, and notes which replays survive.
 - **Click Between Frames.** With it on, the lab plays each click back at the point inside its step where you made it, and measures windows to about half a millisecond.
+- **Random levels.** Every replay starts from the seed of your run, so that it meets the same random picks, and what the lab finds is kept for that case.
 - **Results.** Each click gets its window and a recommended timing. Engram's cue helper places its marker and tick there.
 - **Patterns.** Where you have passed a section in more than one way, the lab compares the click patterns by your real pass rates and says which to play, how sure it is, and what would settle it. The room of each click against how much your timing varies, the number of clicks and how fast they come say why, and break a close call.
 
