@@ -519,7 +519,7 @@ These need a beta set on the beta site, which a push to `main` publishes.
 - The release of each mod on GitHub has the tag `<mod>-<version>`, the mod's name and version as its title, the mod's package, and the changelog section as its text.
 - The text of a release of Engram ends with a **Requires** heading and a line that names the installer's ID and a requirement. A release of the lab has one that names Engram's ID. A release of the installer has no such heading.
 - A release run for Engram while the installer has no release that meets Engram's requirement fails, names the installer, and tags nothing.
-- The latest-release link leads to the installer's newest release, also right after a release of Engram.
+- The latest-release link leads to the installer's highest version, also right after a release of Engram.
 
 ### Publishing the site
 

@@ -318,6 +318,9 @@ jobs:
           # Each mod has its own tags, so two mods can be at the same version.
           tag="$MOD-$version"
           tags=$(git ls-remote --tags origin | sed 's|.*refs/tags/||; s|\^{}$||')
+          newest_release() {
+            { grep -E "^$1-v[0-9]+\.[0-9]+\.[0-9]+$" <<<"$tags" || true; } | sed "s|^$1-||" | sort -V | tail -n 1
+          }
           if grep -qxF "$tag" <<<"$tags"; then
             echo "::error file=$manifest::The tag $tag exists already. Set the next version in $manifest."
             exit 1
@@ -344,7 +347,7 @@ jobs:
               exit 1
             fi
             slug=$(basename "$(dirname "$other")")
-            newest=$({ grep -E "^$slug-v[0-9]+\.[0-9]+\.[0-9]+$" <<<"$tags" || true; } | sed "s|^$slug-||" | sort -V | tail -n 1)
+            newest=$(newest_release "$slug")
             needed=${requirement#>=}
             # Geode meets a requirement only with a version of the same major
             # number.
@@ -358,11 +361,11 @@ jobs:
             printf '\n## Requires\n\n%s' "$requires" >> "$RUNNER_TEMP/notes.md"
           fi
           # The installer is the package a player downloads by hand, so the
-          # repository's latest release is always one of the installer's.
-          if [ "$MOD" = installer ]; then
+          # repository's latest release is always the installer's highest
+          # version.
+          latest=false
+          if [ "$MOD" = installer ] && [ "$(printf '%s\n' "$(newest_release installer)" "$version" | sort -V | tail -n 1)" = "$version" ]; then
             latest=true
-          else
-            latest=false
           fi
           gh release create "$tag" "$package" \
             --target "$GITHUB_SHA" \

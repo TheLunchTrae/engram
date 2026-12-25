@@ -145,7 +145,7 @@ The run takes the commit at the tip of `main`, so check first that it is still t
 
 Release a mod after the mods it requires: the installer first, then Engram, then the lab. The installer installs a mod only together with releases of what it requires, so the job refuses a release whose requirement no release meets.
 
-The repository's latest release is always the newest release of the installer: it is the package a player downloads by hand, and the link in the README leads to it. A release of any other mod is never marked as the latest.
+The repository's latest release is always the installer's release with the highest version: it is the package a player downloads by hand, and the link in the README leads to it. A release of any other mod, or of an installer version below one that is released already, is never marked as the latest.
 
 The installer finds a mod's releases by their tags and by the name of the package, both of which the workflow takes from the mod's directory and `mod.json`. [The installer](installer.md#releases) lists what it needs of a release.
 
