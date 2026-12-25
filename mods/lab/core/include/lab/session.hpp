@@ -130,8 +130,11 @@ public:
     // Which players the caller moves in parts around the inputs `updating`
     // just returned. A player that buffers inputs gets them before one
     // whole update, and where inside the step such an input is makes no
-    // difference to that player.
-    void splitting(bool first, bool second);
+    // difference to that player. `twoPlayerDual` is a two-player level in
+    // dual mode, the one place where an input of the second player's key
+    // moves the second player and Engram logs it there. Everywhere else
+    // the input is the first player's, whichever key made it.
+    void splitting(bool first, bool second, bool twoPlayerDual);
 
     // A player died.
     void died();
@@ -239,8 +242,8 @@ private:
     std::size_t m_nextInStep = 0;   // into its inputs inside steps
     // The first of the inputs inside a step that were last handed out.
     std::size_t m_handed = 0;
-    // For each input of the recording, whether its player buffered it in
-    // this replay.
+    // For each input of the recording, whether the player it is logged at
+    // buffered it in this replay.
     std::vector<std::uint8_t> m_buffered;
     // The recording's inputs in the order the replay has applied them.
     std::vector<int> m_order;

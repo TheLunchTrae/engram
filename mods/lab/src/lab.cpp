@@ -392,7 +392,9 @@ std::span<const Planned> Lab::updating(int player, float dt) {
 }
 
 void Lab::splitting(bool first, bool second) {
-    m_session.splitting(first, second);
+    const bool twoPlayerDual = m_layer->m_gameState.m_isDualMode && m_layer->m_levelSettings
+        && m_layer->m_levelSettings->m_twoPlayerMode;
+    m_session.splitting(first, second, twoPlayerDual);
 }
 
 void Lab::applyInStep(const Planned& input) {

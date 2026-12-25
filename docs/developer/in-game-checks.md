@@ -239,6 +239,7 @@ When a run does not repeat, the panel says that the run did not replay the same 
 - **Replays**: a sweep of one click takes at most seven replays more than the same sweep with **Click on Steps** on.
 - **A chain**: **Sweep flagged clicks** on a section with a flagged chain gives each click a window in milliseconds, and the recommended timings are whole steps from where you clicked.
 - **A click in the first frame**: respawn with the button up and press within the first frame, then sweep. That click's window is a whole number of steps wide, shown in milliseconds.
+- **The second player's key**: in a level without two-player mode, record a single cube jump over a spike made with a key bound to the second player's jump, the Up arrow unless it was rebound, and sweep it. The window is in milliseconds to a tenth, as it is for the same jump made with the first player's key.
 - **The comparison**: after a sweep, the Patterns view's Cue tags list shows the swept click's room from the sweep, and `lab.json` has the timing with `"grain": 0.125`.
 
 **Settings**

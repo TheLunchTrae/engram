@@ -116,6 +116,11 @@ struct Bench {
     // Dual mode in which the first player buffers and only the second is
     // moved in parts. The second is then the player this level moves.
     bool secondInParts = false;
+    // A two-player level in dual mode, where the second player's key moves
+    // the second player alone.
+    bool twoPlayerDual = false;
+    // The key that moves this level's player.
+    int key = 1;
     // The game leaves out the player's update in this step of a replay.
     int stallAt = -1;
 
@@ -154,7 +159,7 @@ struct Bench {
         click.pct = x;
         click.speed = 240;
         track.clicks.push_back(click);
-        if (kind.player == 1 && kind.button == 1) down = kind.push;
+        if (kind.player == key && kind.button == 1) down = kind.push;
     }
 
     // An input the session makes, as opposed to the player.
@@ -234,7 +239,7 @@ struct Bench {
             return;
         }
         const bool inParts = !this->buffers();
-        session.splitting(inParts && !secondInParts, inParts && secondInParts);
+        session.splitting(inParts && !secondInParts, inParts && secondInParts, twoPlayerDual);
         if (!inParts) {
             for (const Planned& input : mine) this->inject(input.kind);
             this->move(by);

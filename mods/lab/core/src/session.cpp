@@ -213,11 +213,14 @@ std::span<const Planned> Session::updating(int player, float by) {
     return {inputs.data() + m_handed, m_nextInStep - m_handed};
 }
 
-void Session::splitting(bool first, bool second) {
+void Session::splitting(bool first, bool second, bool twoPlayerDual) {
     if (!m_running) return;
     for (std::size_t i = m_handed; i < m_nextInStep; ++i) {
         const Planned& input = m_schedule.inStep[i];
-        m_buffered[static_cast<std::size_t>(input.source)] = !(input.kind.player == 1 ? first : second);
+        // A kind's player is the key's. The click's x says where inside the
+        // step it was only when the player it is logged at moves in parts.
+        const bool atSecond = input.kind.player == 2 && twoPlayerDual;
+        m_buffered[static_cast<std::size_t>(input.source)] = !(atSecond ? second : first);
     }
 }
 
