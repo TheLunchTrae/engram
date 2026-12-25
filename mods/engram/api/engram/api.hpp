@@ -84,11 +84,12 @@ GEODE_EVENT_EXPORT(geode::Result<engram::CaseKey>, attemptCase, (), ());
 
 // Starts every coming attempt of the level from `seed`, whatever the
 // player's seed option says, until releaseSeed. The hold also ends when the
-// level or practice mode is left and when tracking is turned off. Fails
-// outside practice mode. No mod but Engram writes the game's random state,
-// and Engram writes it as an attempt starts: ask before the level restarts.
-// An attempt under the hold is on a fixed seed and counts toward no
-// statistic, and toward nothing once it is marked as a playback attempt.
+// level or practice mode is left, at the latest on the first frame outside
+// practice mode, and when tracking is turned off. Fails outside practice
+// mode. No mod but Engram writes the game's random state, and Engram writes
+// it as an attempt starts: ask before the level restarts. An attempt under
+// the hold is on a fixed seed and counts toward no statistic, and toward
+// nothing once it is marked as a playback attempt.
 GEODE_EVENT_EXPORT(geode::Result<>, holdSeed, (std::uint64_t seed), (seed));
 
 // Ends holdSeed: from the next attempt on, the player's option decides

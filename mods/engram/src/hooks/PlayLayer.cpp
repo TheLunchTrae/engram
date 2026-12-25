@@ -344,6 +344,8 @@ class $modify(EngramPlayLayer, PlayLayer) {
         if (fields.cues.active() && !(m_isPracticeMode && tracker && tracker->tracking())) {
             fields.cues.clear();
         }
+        // And for the seed the lab holds for its replays.
+        if (!m_isPracticeMode && tracker && tracker->seedHeld()) tracker->releaseSeed();
         if (!tracker || !tracker->attemptOpen()) return;
 
         // Kept for the ways out of a level that end the layer without a call

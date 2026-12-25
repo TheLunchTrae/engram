@@ -31,7 +31,7 @@ Every hook calls the original with the arguments it received and returns what th
 | `PlayLayer::onQuit` | before the original | Ends an attempt in progress the same way `resetLevel` does. In practice mode, leaves no fixed seed behind. |
 | `PlayLayer::togglePracticeMode` | before the original | When practice mode is turned off: ends the lab's hold on the seed and leaves no fixed seed behind. |
 | `PlayLayer::updateTimeWarp` | after the original | Remembers the level's time warp for the speed monitor. |
-| `PlayLayer::postUpdate` | after the original | Samples frame timing and the x speed, tells the tracker where the player is, flags the game's own ignore-damage option, lets the cue helper tick, hides the label and the cues outside practice mode. |
+| `PlayLayer::postUpdate` | after the original | Samples frame timing and the x speed, tells the tracker where the player is, flags the game's own ignore-damage option, lets the cue helper tick, hides the label and the cues outside practice mode, and ends the lab's hold on the seed there. |
 | `GJBaseGameLayer::processQueuedButtons` | before the original | On the play layer, while the attempt logs clicks: notes the timestamps of the queued inputs. |
 | `GJBaseGameLayer::handleButton` | before the original | On the play layer: records the input when the attempt logs clicks. |
 | `PauseLayer::customSetup` | after the original | Adds the Engram button to `left-button-menu`. |
@@ -328,7 +328,7 @@ Engram can give an attempt its seed. It does so in practice mode on a tracked le
 
 A saved case is bound to the percent its attempt started at, not to an anchor: anchors are found again at every analysis, and a place does not move. The seed of a case is not given to an attempt from another place, where it would be a case the player never saw.
 
-The lab can ask for a seed too, through `holdSeed`: every coming attempt in practice mode then starts from that seed, whatever the player's option says, until the lab releases it, practice mode is left, tracking is turned off or the level is left. A request outside practice mode is refused. The lab holds a seed for its replays, whose attempts are playback attempts.
+The lab can ask for a seed too, through `holdSeed`: every coming attempt in practice mode then starts from that seed, whatever the player's option says, until the lab releases it, practice mode is left, tracking is turned off or the level is left. The hold ends at the latest on the first frame outside practice mode. A request outside practice mode is refused. The lab holds a seed for its replays, whose attempts are playback attempts.
 
 ### Where it happens
 
@@ -347,7 +347,7 @@ What a hook on a way out adds is promptness: the lab's hold ends at once, and `l
 
 | Way out of practice mode | Nothing is written outside it | A fixed seed is not left behind |
 | --- | --- | --- |
-| The pause menu's button for normal mode | The mode is read at the respawn that follows, where a spawn outside practice mode also ends the lab's hold. | The hook on `PauseLayer::onNormalMode`, before the original, and the hook on `PlayLayer::togglePracticeMode` where the game calls that function. Where both run, the second finds nothing to do. |
+| The pause menu's button for normal mode | The mode is read at the respawn that follows. The lab's hold ends at the first frame or spawn outside practice mode, whatever led there. | The hook on `PauseLayer::onNormalMode`, before the original, and the hook on `PlayLayer::togglePracticeMode` where the game calls that function. Where both run, the second finds nothing to do. |
 | A mod that calls `PlayLayer::togglePracticeMode`, as Practice Checkpoint Permanence's Integrated Normal Mode does | The same. | The hook on `PlayLayer::togglePracticeMode`, before the original. |
 | Leaving the level, from the pause menu or the end screen | The tracker and its hold go with the play layer, and the next level's first spawn reads its own mode. | The hook on `PlayLayer::onQuit`, before the original. |
 | A mod that clears `m_isPracticeMode` itself, or a play layer that goes away without `onQuit` | The mode is read at the respawn that follows. | Not covered. The fixed seed stays in the generator until the game or a seed option writes it again, because Engram writes nothing outside practice mode. |
