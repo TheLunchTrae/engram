@@ -150,8 +150,8 @@ std::string trackingOffNote(const PrefsStore& prefs) {
                "again.";
     }
     if (prefs.movedAside()) {
-        return "Engram could not understand levels.json, its file of tracked levels, and kept it as "
-               "levels.json.corrupt. Tracking is off for every level until you turn it on again. What was "
+        return "Engram could not understand levels.json, its file of tracked levels, and kept it beside "
+               "the new one, with .corrupt after its name. Tracking is off for every level until you turn it on again. What was "
                "recorded is still there.";
     }
     return "Tracking is off for this level.\nEngram logs nothing and shows nothing while you play it.";
@@ -213,8 +213,8 @@ std::string seedNote(const SeedBook& book) {
         return "Engram could not read this level's seeds file. What you choose here is not saved.";
     }
     if (book.movedAside()) {
-        return "Engram could not understand this level's seeds file and kept it as seeds.json.corrupt. "
-               "The list starts empty.";
+        return "Engram could not understand this level's seeds.json and kept it beside the new one, with "
+               ".corrupt after its name. The list starts empty.";
     }
     if (book.option() == SeedOption::Kept || book.option() == SeedOption::Case) {
         return "A seed repeats a case only from the same starting point, and may not where random triggers "

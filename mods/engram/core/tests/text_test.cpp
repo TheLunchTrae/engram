@@ -224,7 +224,7 @@ TEST_CASE("the seeds page says first that a level's seeds file was not taken in"
 
     std::filesystem::create_directories(dir);
     std::ofstream(dir / "seeds.json", std::ios::binary) << "not a seeds file";
-    CHECK(seedNote(SeedBook::load(dir / "seeds.json")).find("seeds.json.corrupt") != std::string::npos);
+    CHECK(seedNote(SeedBook::load(dir / "seeds.json")).starts_with("Engram could not understand"));
 }
 
 TEST_CASE("a death breakdown names only what happened") {

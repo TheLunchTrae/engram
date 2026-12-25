@@ -91,7 +91,6 @@ bool SeedBook::read(const std::string& content) {
             || addCase(name->get<std::string>(), start->get<double>(), *seed) != CaseError::None
             // A name the book would have to change was not written by it.
             || m_cases.back().name != name->get<std::string>()) {
-            m_cases.clear();
             return false;
         }
     }
@@ -119,6 +118,7 @@ bool SeedBook::read(const std::string& content) {
 SeedBook SeedBook::load(const std::filesystem::path& path) {
     SeedBook book;
     const Intake intake = takeIn(path, [&](const std::string& content) { return book.read(content); });
+    if (intake != Intake::Whole) book = {};
     book.m_movedAside = intake == Intake::MovedAside;
     if (intake != Intake::LeftInPlace) book.m_path = path;
     return book;
