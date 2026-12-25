@@ -51,20 +51,18 @@ struct Weights {
     double burstRatio = 1.5;
     double burstPerCps = 0.03;
 
-    // Samples of a click that make its measured spread count in full.
-    int fullSamples = 20;
-    // How many attempts the estimate is worth against real results, when
-    // every click it rates is measured in full and neither pattern has an
-    // attempt. It is worth less with every attempt, and nothing from
-    // `settledAttempts` on each pattern.
-    double estimateAttempts = 8;
+    // Samples of a click that make its spread one of the player's habits.
+    int habitSamples = 20;
+    // Two estimates' timing parts closer than this, as a share, are as good
+    // as equal: samples say no more than that of a spread.
+    double timingNoise = 0.05;
     // The latest attempts on a pattern that its pass rate is read from.
     int recentAttempts = 50;
-    // Fewer attempts than this on a pattern say nothing by themselves.
+    // Fewer attempts than this on a pattern say nothing by themselves, and
+    // neither do fewer samples of a click.
     int minAttempts = 10;
-    // From this many attempts on each pattern, the pass rates stand alone:
-    // a difference that still does not show is a close call, and one that
-    // shows can be confident.
+    // From this many attempts on each pattern, a difference that still does
+    // not show is a close call, and one that shows can be confident.
     int settledAttempts = 30;
     // How likely the leading pattern must be the easier one for the lab to
     // lean toward it, and to be confident.
@@ -153,35 +151,31 @@ struct Side {
     double slips = 1;
     double strain = 1;
     double estimate = 1;
-    // How far the estimate rests on measurement, from 0 to 1. In a
-    // comparison the two estimates count by the lower of the two.
-    double quality = 0;
+    // The estimate rests on measurement: the part has a click, and each of
+    // its clicks has a sweep or enough samples.
+    bool measured = false;
+    // The room of the click with the least of it, as a time. Nothing where
+    // no click has a marked room at a known speed.
+    std::optional<double> leastRoomMs;
 
     // Runs that tell this pattern from the other: all of them, and the
     // latest ones with their passes.
     int practice = 0;
     int attempts = 0;
     int passed = 0;
-    // The pass rate the lab expects: the estimate, corrected by the latest
-    // attempts.
+    // The pass rate the latest attempts lead to expect.
     double expected = 0;
 };
 
 enum class Confidence {
-    TooEarly,   // more play or a sweep can still turn it
+    TooEarly,   // more play can still turn it
     CloseCall,  // enough play, and no difference that shows
     Leaning,
     Confident,
 };
 
-enum class Basis {
-    Estimate,   // room, spread, clicks and strain
-    Results,    // pass rates
-};
-
-// The part the leading pattern is ahead by.
-enum class Reason {
-    PassRate,
+// A part of the estimate that one pattern is ahead by.
+enum class Part {
     Timing,
     Clicks,
     // The rate of presses it keeps up for a second.
@@ -190,14 +184,13 @@ enum class Reason {
     Burst,
 };
 
-// A part it is behind by all the same.
-enum class Concession {
-    None,
-    LessRoom,       // its tightest click has less room
-    Timing,         // its clicks are harder to time
-    MoreClicks,
-    MoreStrain,
-    LessPractice,
+// The pattern of a duel that the estimate is for, and the part that it is
+// furthest ahead by.
+struct Favorite {
+    Which which;
+    Part part = Part::Timing;
+
+    bool operator==(const Favorite&) const = default;
 };
 
 // How a difference in practice leaves a duel open. Only pass rates from
@@ -213,28 +206,35 @@ enum class Split {
 };
 
 // Two patterns against each other. The leader is the one the lab expects to
-// pass more often, by however little.
+// pass more often, by however little, and of equals the estimate's favorite.
 struct Duel {
     Side leader;
     Side other;
+    // By the pass rates alone.
     Confidence confidence = Confidence::TooEarly;
-    Basis basis = Basis::Estimate;
     // How likely the leader is the easier one: by the latest attempts, and
     // for a leader with more practice than the other also by its attempts
     // when it had as little, whichever says less.
     double chance = 0.5;
-    Reason reason = Reason::PassRate;
-    Concession concession = Concession::None;
+    // What the estimate says. Nothing where a side is not measured, or the
+    // two are as good as equal.
+    std::optional<Favorite> favorite;
 
     // What would settle it. The patterns have had different amounts of
     // practice, and that may be what they differ by.
     Split split = Split::None;
-    // Attempts to add on each pattern.
+    // Attempts to add on each pattern until there is enough to judge by.
     int leaderAttempts = 0;
     int otherAttempts = 0;
     // A sweep of the pattern's clicks would measure room that is not known.
     bool sweepLeader = false;
     bool sweepOther = false;
+
+    // A close call that the estimate breaks. It does so only for the leader:
+    // an estimate against the pass rates is as often wrong as right.
+    bool broken() const {
+        return confidence == Confidence::CloseCall && favorite && favorite->which == leader.which;
+    }
 
     // The side of this pattern, which is one of the two, and the side it is
     // up against.
@@ -254,6 +254,10 @@ struct Comparison {
     // to judge: that of the first duel. Too early when there is no such
     // pattern, and then nothing is recommended.
     Confidence confidence = Confidence::TooEarly;
+
+    // A close call that the estimate breaks for the leading pattern, against
+    // every pattern that is level with it.
+    bool broken = false;
 
     bool recommends() const { return confidence >= Confidence::Leaning; }
 };

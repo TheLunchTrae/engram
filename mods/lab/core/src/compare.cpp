@@ -20,6 +20,9 @@ constexpr double kSlowMs = 1000.0;
 // buffered before a landing. It says nothing about the player's timing.
 constexpr double kLeastHabitMs = 1000.0 / kStepsPerSecond / 2.0;
 
+// Less than this share of the chance of a pass is too little to name.
+constexpr double kWorthNaming = 0.01;
+
 double median(std::vector<double>& values) {
     if (values.empty()) return 0;
     std::sort(values.begin(), values.end());
@@ -31,18 +34,6 @@ double median(std::vector<double>& values) {
 // deviations below its mean.
 double tail(double z) {
     return 0.5 * std::erfc(z / std::numbers::sqrt2);
-}
-
-// How many standard deviations a value must lie above the mean of a normal
-// distribution to be above `share` of it.
-double deviations(double share) {
-    double low = 0;
-    double high = 6;
-    for (int i = 0; i < 40; ++i) {
-        const double middle = (low + high) / 2;
-        (1 - tail(middle) < share ? low : high) = middle;
-    }
-    return high;
 }
 
 // How long after the input before it click `i` of the pattern comes.
@@ -171,22 +162,18 @@ ClickRating rateClick(const ClickPattern& pattern, std::size_t i, const Evidence
     // to go wrong, and the click starts out a little short of certain.
     const bool unmarked = rating.room == Room::Unmarked;
     const double timed = unmarked || !(rating.spreadX > 0) ? 1 : 1 - ends * tail(rating.roomX / (2 * rating.spreadX));
-    // The share of the samples inside the room that lived to the next
-    // click. Every sample that did makes it likelier that the next one does.
-    const double count = std::max(0, rating.samples - outside);
+    // The share of the runs that got here, less those that mistimed the
+    // click, that lived to the next one. A run in which the click never
+    // came, or another came in its place, has no sample of it and is lost.
+    // Every run that lived makes it likelier that the next one does.
+    const int unmade = click.deaths.missing + click.deaths.extra;
+    const double count = std::max(0, rating.samples - outside) + unmade;
     const double worth = std::max(0.0, weights.assumedSamples);
-    const double lost = std::clamp(static_cast<double>(unexplained), 0.0, count);
+    const double lost = std::clamp(static_cast<double>(unexplained + unmade), 0.0, count);
     const double start = unmarked ? weights.unmarkedHit : 1;
     const double lived = count + worth > 0 ? (count - lost + worth * start) / (count + worth) : start;
     rating.hit = std::clamp(timed * lived, 0.0, 1.0);
     return rating;
-}
-
-// How far one click's rating rests on measurement.
-double qualityOf(const ClickRating& rating, const Weights& weights) {
-    const double samples = std::max(0, rating.samples);
-    const double sampled = std::min(1.0, samples / std::max(1, weights.fullSamples));
-    return rating.room == Room::Sweep ? std::max(0.5, sampled) : sampled;
 }
 
 // What a side's presses cost by the rate it keeps up for a second, and by
@@ -253,18 +240,6 @@ struct Rate {
     double variance = 0;
 };
 
-// The pass rate after `passed` of `attempts`, starting from knowing nothing
-// but an estimate that is worth `worth` attempts.
-Rate rateAfter(double estimate, double worth, int passed, int attempts) {
-    const double passes = 1 + worth * estimate + passed;
-    const double fails = 1 + worth * (1 - estimate) + (attempts - passed);
-    const double total = passes + fails;
-    Rate rate;
-    rate.mean = passes / total;
-    rate.variance = rate.mean * (1 - rate.mean) / (total + 1);
-    return rate;
-}
-
 // The chance that the first rate is the higher one.
 double ahead(const Rate& a, const Rate& b) {
     const double spread = std::sqrt(a.variance + b.variance);
@@ -275,6 +250,14 @@ double ahead(const Rate& a, const Rate& b) {
 struct Tally {
     int attempts = 0;
     int passed = 0;
+
+    // The pass rate, starting from one pass and one death, which stand for
+    // knowing nothing.
+    Rate rate() const {
+        const double total = attempts + 2;
+        const double mean = (passed + 1) / total;
+        return {mean, mean * (1 - mean) / (total + 1)};
+    }
 };
 
 // The last `window` of the first `upTo` runs.
@@ -311,13 +294,36 @@ std::vector<std::uint8_t> runsOf(const Candidate& candidate, const Candidate& ot
     return runs;
 }
 
-// The room of a side's tightest click as a time, or nothing where none is
-// marked or the speed is not known.
-std::optional<double> tightestMs(const ClickPattern& pattern, const Side& side) {
-    if (side.hardest < 0) return std::nullopt;
-    const ClickRating& rating = side.clicks[static_cast<std::size_t>(side.hardest)];
-    if (rating.room == Room::Unmarked) return std::nullopt;
-    return toMs(rating.roomX, pattern.clicks[static_cast<std::size_t>(rating.click)].speed);
+// The side the estimate is for, and by what. Two timing parts that are
+// nearly equal say nothing, so that what is known exactly decides: how many
+// clicks there are, and how fast they come.
+std::optional<Favorite> favoriteOf(const Side& a, const Side& b, const Weights& weights) {
+    if (!a.measured || !b.measured) return std::nullopt;
+    const auto ahead = [](double mine, double others) {
+        return std::log(std::max(mine, 1e-9)) - std::log(std::max(others, 1e-9));
+    };
+    double timing = ahead(a.timing, b.timing);
+    if (std::abs(timing) < -std::log(1 - std::clamp(weights.timingNoise, 0.0, 0.99))) timing = 0;
+    double clicks = ahead(a.slips, b.slips);
+    double strain = ahead(a.strain, b.strain);
+    const double total = timing + clicks + strain;
+    if (std::abs(total) < kWorthNaming) return std::nullopt;
+
+    const bool first = total > 0;
+    const Side& favored = first ? a : b;
+    const Side& other = first ? b : a;
+    if (!first) {
+        timing = -timing;
+        clicks = -clicks;
+        strain = -strain;
+    }
+    if (timing >= clicks && timing >= strain) return Favorite{favored.which, Part::Timing};
+    if (clicks >= strain) return Favorite{favored.which, Part::Clicks};
+    // The rate kept up for a second, or the fastest two presses, whichever
+    // saves more.
+    const double kept = keptCost(other, weights) - keptCost(favored, weights);
+    const double burst = burstCost(other, weights) - burstCost(favored, weights);
+    return Favorite{favored.which, kept >= burst ? Part::Strain : Part::Burst};
 }
 
 Duel duel(const Candidate& a, const Candidate& b, const Evidence& evidence, const Weights& weights) {
@@ -345,173 +351,69 @@ Duel duel(const Candidate& a, const Candidate& b, const Evidence& evidence, cons
     second.attempts = secondLatest.attempts;
     second.passed = secondLatest.passed;
 
-    // The two estimates count as far as both rest on measurement. A
-    // measured estimate against a guess compares nothing: it would only
-    // pull the one side toward its estimate and leave the other at even
-    // odds.
-    const double measured = std::min(first.quality, second.quality);
-    // Attempts take the estimate's place. Once both sides have enough of
-    // them to be settled, the pass rates stand alone.
-    const int fewest = std::min(first.attempts, second.attempts);
-    const double left = weights.settledAttempts > 0
-        ? std::clamp(1.0 - static_cast<double>(fewest) / weights.settledAttempts, 0.0, 1.0)
-        : 0.0;
-    const double worth = std::max(0.0, weights.estimateAttempts) * measured * left;
-    const auto rated = [&](const Side& side, const Tally& runs, double estimateWorth) {
-        return rateAfter(side.estimate, estimateWorth, runs.passed, runs.attempts);
-    };
-
-    const Rate firstRate = rated(first, firstLatest, worth);
-    const Rate secondRate = rated(second, secondLatest, worth);
+    const Rate firstRate = firstLatest.rate();
+    const Rate secondRate = secondLatest.rate();
     first.expected = firstRate.mean;
     second.expected = secondRate.mean;
-
-    // The chance that the first pattern is the easier one, by each side's
-    // latest attempts and by its attempts at matched practice: with the
-    // estimate, and by the pass rates alone.
-    const bool practiced = matchedAt > 0;
-    const auto chances = [&](double estimateWorth) {
-        const double latest =
-            ahead(rated(first, firstLatest, estimateWorth), rated(second, secondLatest, estimateWorth));
-        const double matched = practiced
-            ? ahead(rated(first, firstMatched, estimateWorth), rated(second, secondMatched, estimateWorth))
-            : latest;
-        return std::pair{latest, matched};
-    };
-    const auto [latest, matched] = chances(worth);
-    const auto [latestResults, matchedResults] = chances(0);
-    // The same by the two estimates alone, at what they still count for.
-    const double estimate = ahead(rated(first, {}, worth), rated(second, {}, worth));
-
-    const bool firstLeads = firstRate.mean >= secondRate.mean;
+    const std::optional<Favorite> favorite = favoriteOf(first, second, weights);
+    const bool firstLeads = firstRate.mean != secondRate.mean ? firstRate.mean > secondRate.mean
+                                                              : !favorite || favorite->which == first.which;
     const auto forLeader = [&](double chance) { return firstLeads ? chance : 1 - chance; };
+    const double latest = forLeader(ahead(firstRate, secondRate));
+    const double matched = forLeader(ahead(firstMatched.rate(), secondMatched.rate()));
 
     Duel result;
+    result.favorite = favorite;
     result.leader = firstLeads ? std::move(first) : std::move(second);
     result.other = firstLeads ? std::move(second) : std::move(first);
-    const ClickPattern& leaderPattern = firstLeads ? *a.pattern : *b.pattern;
-    const ClickPattern& otherPattern = firstLeads ? *b.pattern : *a.pattern;
     Side& leader = result.leader;
     Side& other = result.other;
 
     // A leader with more practice has to lead at matched practice too: the
     // lower chance counts. One with less practice leads in spite of it.
     const bool morePractice = leader.practice > other.practice;
-    const auto lead = [&](double byLatest, double byMatched) {
-        return morePractice ? std::min(forLeader(byLatest), forLeader(byMatched)) : forLeader(byLatest);
-    };
-    result.chance = lead(latest, matched);
-    const double byResults = lead(latestResults, matchedResults);
+    result.chance = morePractice ? std::min(latest, matched) : latest;
 
-    // The parts of the two estimates, each as what the leader is ahead by.
-    const double byTiming = std::log(std::max(leader.timing, 1e-9)) - std::log(std::max(other.timing, 1e-9));
-    const double byClicks = std::log(leader.slips) - std::log(other.slips);
-    const double byStrain = std::log(leader.strain) - std::log(other.strain);
-
-    // The leader is clearly ahead only when the pass rates say so by
-    // themselves, or the two estimates do. Together they can add up to a
-    // lead that neither carries: an estimate moves a side with few attempts
-    // further than one with many.
+    const int fewest = std::min(leader.attempts, other.attempts);
+    const bool enough = fewest >= weights.minAttempts;
     const bool settled = fewest >= weights.settledAttempts;
-    const bool resultsLean = fewest >= weights.minAttempts && byResults >= weights.leaning;
-    const bool estimatesLean = forLeader(estimate) >= weights.leaning;
-    if (result.chance >= weights.confident && settled) {
+    if (settled && result.chance >= weights.confident) {
         result.confidence = Confidence::Confident;
-        result.basis = Basis::Results;
-    } else if (result.chance >= weights.leaning && (resultsLean || estimatesLean)) {
+        return result;
+    }
+    if (enough && result.chance >= weights.leaning) {
         result.confidence = Confidence::Leaning;
-        result.basis = resultsLean ? Basis::Results : Basis::Estimate;
     } else {
-        // What the pass rates differ by may be practice. Each chance is
-        // that the more practiced pattern passes more often, by the pass
-        // rates alone: an estimate says nothing about practice, and neither
-        // do fewer attempts than say anything by themselves.
-        const auto forOlder = [&](double chance) { return morePractice ? forLeader(chance) : 1 - forLeader(chance); };
-        const double olderNow = forOlder(latestResults);
-        const double olderThen = forOlder(matchedResults);
-        if (fewest < weights.minAttempts) {
-            result.split = Split::None;
-        } else if (olderNow >= weights.leaning && olderThen < weights.leaning) {
+        // What the pass rates differ by may be practice, unless there are
+        // fewer attempts than say anything. Each chance is that the more
+        // practiced pattern passes more often.
+        const double olderNow = morePractice ? latest : 1 - latest;
+        const double olderThen = morePractice ? matched : 1 - matched;
+        if (enough && olderNow >= weights.leaning && olderThen < weights.leaning) {
             result.split = Split::AheadByPractice;
-        } else if (1 - olderThen >= weights.leaning && 1 - olderNow < weights.leaning) {
+        } else if (enough && 1 - olderThen >= weights.leaning && 1 - olderNow < weights.leaning) {
             result.split = Split::CatchingUp;
         }
         const bool close = settled && result.split == Split::None;
         result.confidence = close ? Confidence::CloseCall : Confidence::TooEarly;
-        result.basis = Basis::Results;
     }
 
-    // The reason: the pass rates, or the part of the estimate that the
-    // leader is furthest ahead by.
-    const std::optional<double> leaderRoom = tightestMs(leaderPattern, leader);
-    const std::optional<double> otherRoom = tightestMs(otherPattern, other);
-    const bool lessRoom = leaderRoom && otherRoom && *leaderRoom < *otherRoom;
-    // A part the leader is behind by, the largest first. A hundredth of the
-    // chance of a pass is too little to name.
-    constexpr double kWorthNaming = 0.01;
-    const auto behind = [&](bool timing, bool clicks, bool strain) {
-        Concession concession = Concession::None;
-        double most = -kWorthNaming;
-        if (timing && byTiming < most) {
-            most = byTiming;
-            concession = lessRoom ? Concession::LessRoom : Concession::Timing;
-        }
-        if (clicks && byClicks < most) {
-            most = byClicks;
-            concession = Concession::MoreClicks;
-        }
-        if (strain && byStrain < most) concession = Concession::MoreStrain;
-        return concession;
+    result.leaderAttempts = std::max(0, weights.settledAttempts - leader.attempts);
+    result.otherAttempts = std::max(0, weights.settledAttempts - other.attempts);
+    if (result.split != Split::None) {
+        // The less practiced pattern has to catch up before the two
+        // readings can agree.
+        int& less = morePractice ? result.otherAttempts : result.leaderAttempts;
+        less = std::max(less, std::min(std::abs(leader.practice - other.practice), weights.recentAttempts));
+    }
+    const auto unswept = [&](const Side& side) {
+        return side.attempts < weights.settledAttempts
+            && std::any_of(side.clicks.begin(), side.clicks.end(), [](const ClickRating& rating) {
+                   return rating.awaitsSweep;
+               });
     };
-    if (result.basis == Basis::Results) {
-        result.reason = Reason::PassRate;
-        result.concession = behind(true, true, true);
-        if (result.concession == Concession::None && leader.practice < other.practice) {
-            result.concession = Concession::LessPractice;
-        }
-    } else if (byTiming >= byClicks && byTiming >= byStrain) {
-        result.reason = Reason::Timing;
-        result.concession = lessRoom ? Concession::LessRoom : behind(false, true, true);
-    } else if (byClicks >= byStrain) {
-        result.reason = Reason::Clicks;
-        result.concession = behind(true, false, true);
-    } else {
-        // The rate kept up for a second, or the fastest two presses,
-        // whichever the leader saves more by.
-        const double kept = keptCost(other, weights) - keptCost(leader, weights);
-        const double burst = burstCost(other, weights) - burstCost(leader, weights);
-        result.reason = kept >= burst ? Reason::Strain : Reason::Burst;
-        result.concession = behind(true, true, false);
-    }
-
-    if (result.confidence != Confidence::Confident) {
-        // How many attempts on each would make the difference seen a sure
-        // one. Pass rates are read from the latest attempts only, so a
-        // difference that needs more than those is one the lab cannot see.
-        const double gap = std::abs(leader.expected - other.expected);
-        const double noise = leader.expected * (1 - leader.expected) + other.expected * (1 - other.expected);
-        const double sure = deviations(weights.confident);
-        const double needed = gap > 0 ? sure * sure * noise / (gap * gap) : weights.recentAttempts + 1.0;
-        const int target = static_cast<int>(std::clamp(
-            std::ceil(needed), static_cast<double>(weights.settledAttempts), static_cast<double>(weights.recentAttempts)
-        ));
-        result.leaderAttempts = std::max(0, target - leader.attempts);
-        result.otherAttempts = std::max(0, target - other.attempts);
-        if (result.split != Split::None) {
-            // The less practiced pattern has to catch up before the two
-            // readings can agree.
-            int& less = morePractice ? result.otherAttempts : result.leaderAttempts;
-            less = std::max(less, std::min(std::abs(leader.practice - other.practice), weights.recentAttempts));
-        }
-        const auto unswept = [&](const Side& side) {
-            return side.attempts < weights.settledAttempts
-                && std::any_of(side.clicks.begin(), side.clicks.end(), [](const ClickRating& rating) {
-                       return rating.awaitsSweep;
-                   });
-        };
-        result.sweepLeader = unswept(leader);
-        result.sweepOther = unswept(other);
-    }
+    result.sweepLeader = unswept(leader);
+    result.sweepOther = unswept(other);
     return result;
 }
 
@@ -523,7 +425,7 @@ std::vector<Habit> habitsOf(const ClickAnalysis& analysis, const Weights& weight
         for (const ClickPattern& pattern : section.patterns) {
             for (std::size_t i = 0; i < pattern.clicks.size(); ++i) {
                 const ClickStat& click = pattern.clicks[i];
-                if (click.samples < weights.fullSamples) continue;
+                if (click.samples < weights.habitSamples) continue;
                 const auto spread = toMs(click.spreadX, click.speed);
                 if (!spread || *spread < kLeastHabitMs) continue;
                 habits.push_back({intervalMs(pattern, i), *spread});
@@ -539,18 +441,20 @@ Side rate(const ClickPattern& pattern, int shared, const Evidence& evidence, con
     side.totalClicks = static_cast<int>(pattern.clicks.size());
     const std::size_t first = std::min(static_cast<std::size_t>(std::max(0, shared)), pattern.clicks.size());
 
-    double quality = 1;
+    side.measured = first < pattern.clicks.size();
     for (std::size_t i = first; i < pattern.clicks.size(); ++i) {
         ClickRating rating = rateClick(pattern, i, evidence, weights);
         if (side.hardest < 0 || rating.hit < side.clicks[static_cast<std::size_t>(side.hardest)].hit) {
             side.hardest = static_cast<int>(side.clicks.size());
         }
         side.timing *= rating.hit;
-        quality = std::min(quality, qualityOf(rating, weights));
+        side.measured = side.measured && (rating.room == Room::Sweep || rating.samples >= weights.minAttempts);
+        if (rating.room != Room::Unmarked) {
+            const auto room = toMs(rating.roomX, pattern.clicks[i].speed);
+            if (room && (!side.leastRoomMs || *room < *side.leastRoomMs)) side.leastRoomMs = room;
+        }
         side.clicks.push_back(rating);
     }
-    // A part with no click has nothing for the estimate to rate.
-    side.quality = side.clicks.empty() ? 0 : quality;
     side.slips = std::pow(1 - std::clamp(weights.slip, 0.0, 1.0), static_cast<double>(side.clicks.size()));
     rateStrain(pattern, first, weights, side);
     side.estimate = side.timing * side.slips * side.strain;
@@ -584,23 +488,38 @@ std::optional<Comparison> compare(const SectionClicks& section, const Evidence& 
     // Every pattern against every other. duels[i][j] has i before j.
     const std::size_t count = candidates.size();
     std::vector<std::vector<Duel>> duels(count);
-    std::vector<int> wins(count, 0);
-    std::vector<int> losses(count, 0);
+    struct Record {
+        int losses = 0;
+        int wins = 0;
+        // Close calls broken for the pattern, less those broken against it.
+        int favored = 0;
+    };
+    std::vector<Record> records(count);
     for (std::size_t i = 0; i < count; ++i) {
         for (std::size_t j = i + 1; j < count; ++j) {
             duels[i].push_back(duel(candidates[i], candidates[j], own, weights));
             const Duel& fought = duels[i].back();
-            if (fought.confidence < Confidence::Leaning) continue;
-            const bool firstWon = fought.leader.which == candidates[i].which;
-            ++wins[firstWon ? i : j];
-            ++losses[firstWon ? j : i];
+            const bool firstLeads = fought.leader.which == candidates[i].which;
+            if (fought.confidence >= Confidence::Leaning) {
+                ++records[firstLeads ? i : j].wins;
+                ++records[firstLeads ? j : i].losses;
+            } else if (fought.broken()) {
+                ++records[firstLeads ? i : j].favored;
+                --records[firstLeads ? j : i].favored;
+            }
         }
     }
-    // The leading pattern loses to the fewest, then beats the most. Of
-    // equals, the one before the other: the more used.
+    // The leading pattern loses to the fewest, then beats the most, then has
+    // the most close calls broken for it. Of equals, the one before the
+    // other: the more used.
+    const auto better = [](const Record& a, const Record& b) {
+        if (a.losses != b.losses) return a.losses < b.losses;
+        if (a.wins != b.wins) return a.wins > b.wins;
+        return a.favored > b.favored;
+    };
     std::size_t leading = 0;
     for (std::size_t i = 1; i < count; ++i) {
-        if (losses[i] < losses[leading] || (losses[i] == losses[leading] && wins[i] > wins[leading])) leading = i;
+        if (better(records[i], records[leading])) leading = i;
     }
 
     Comparison comparison;
@@ -612,11 +531,15 @@ std::optional<Comparison> compare(const SectionClicks& section, const Evidence& 
         const std::size_t high = std::max(i, leading);
         comparison.duels.push_back(std::move(duels[low][high - low - 1]));
     }
-    const auto decided = [](const Duel& fought) { return fought.confidence != Confidence::TooEarly; };
+    // Too early after enough attempts on both is something to go by: that
+    // no lead shows yet.
+    const auto judged = [&](const Duel& fought) {
+        return std::min(fought.leader.attempts, fought.other.attempts) >= weights.minAttempts;
+    };
     std::stable_sort(comparison.duels.begin(), comparison.duels.end(), [&](const Duel& a, const Duel& b) {
-        if (decided(a) != decided(b)) return decided(a);
+        if (judged(a) != judged(b)) return judged(a);
         if (a.confidence != b.confidence) return a.confidence < b.confidence;
-        return decided(a) && a.chance < b.chance;
+        return judged(a) && a.chance < b.chance;
     });
 
     const Duel& deciding = comparison.duels.front();
@@ -626,6 +549,11 @@ std::optional<Comparison> compare(const SectionClicks& section, const Evidence& 
         return fought.confidence >= Confidence::Leaning && !(fought.leader.which == comparison.leading);
     });
     comparison.confidence = beaten ? Confidence::TooEarly : deciding.confidence;
+    comparison.broken = comparison.confidence == Confidence::CloseCall
+        && std::all_of(comparison.duels.begin(), comparison.duels.end(), [&](const Duel& fought) {
+               return fought.confidence != Confidence::CloseCall
+                   || (fought.broken() && fought.leader.which == comparison.leading);
+           });
     return comparison;
 }
 

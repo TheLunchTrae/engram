@@ -67,12 +67,13 @@ The words this repository uses, in the code, the files the mods write and the do
 - **Untrusted**: a replay that left the recording's course before a moved click could have had an effect. A sweep with such a replay gives an untrusted result, which Engram is not given.
 - **Room**: the length of x, or the time, in which a click passes: a sweep's window, or the surviving range where a death marks an end of it.
 - **Side**: one pattern in a comparison with another: the clicks it has after the shared clicks, and the runs that tell it from the other pattern.
-- **Estimate**: the chance that a side passes, worked out from the room and spread of its clicks, their number, and the strain of its fastest second. Its **quality** is how far it rests on measurement.
+- **Estimate**: the chance that a side passes, worked out from the room and spread of its clicks, their number, and the strain of its fastest second. It is **measured** when every click of the side has a sweep or enough samples.
 - **Strain**: what fast clicking costs: the presses a second a side asks for above the rate the player finds comfortable.
 - **Matched practice**: two patterns read at the same amount of practice: each one's attempts up to the number the less practiced one has.
 - **Split**: a duel that practice leaves open: the more practiced pattern is ahead only by now, or the less practiced one is even with it already and ahead of where the other was after as little practice.
-- **Duel**: two patterns compared. Its **confidence** is too early to tell, close call, leaning or confident, and its **basis** is the estimate or the pass rates.
-- **Leading pattern**: the pattern of a section that loses to the fewest others. It is recommended when it leans ahead of every pattern there is enough to judge.
+- **Duel**: two patterns compared by their pass rates. Its **confidence** is too early to tell, close call, leaning or confident.
+- **Favorite**: the pattern of a duel that the estimate is for, and the part it is ahead by. It explains a verdict, and it **breaks** a close call for the pattern that is ahead by a hair: a preference, not a recommendation.
+- **Leading pattern**: the pattern of a section that loses to the fewest others. It is recommended when it leans ahead of every pattern with enough runs to judge.
 - **New pattern**: a pattern with too few passes for Engram to read deaths against. It has an estimate and no pass rate.
 
 ## The workspace and the installer
