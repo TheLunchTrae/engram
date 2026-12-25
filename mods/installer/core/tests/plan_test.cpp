@@ -115,7 +115,7 @@ TEST_CASE("there is no set when no available version meets a requirement") {
     const Planned planned = planSet(kMods, installed, packages, {&packages[1], 1});
 
     CHECK_FALSE(planned.ok());
-    CHECK(planned.problem == "App v1.1.0 needs Base v1.1.0 or later, and no such version is available.");
+    CHECK(planned.problem == "App v1.1.0 needs Base v1.1.0 or later, and no such version is available for your game.");
 }
 
 // Geode does not load a mod next to another major version of a mod it needs.

@@ -805,6 +805,35 @@ TEST_CASE("a version that does not fit makes way for an earlier one that does") 
     }
 }
 
+TEST_CASE("a version that needs one that does not fit makes way for an earlier one") {
+    Session session(kTrio);
+    session.setInstalled(kApp, has("v1.0.0"));
+    session.setInstalled(kAddon, has("v1.0.0", {need(kApp, ">=v1.0.0")}));
+    std::vector<Package> releases{release(kApp, "v1.2.0"), release(kAddon, "v1.2.0", {need(kApp, ">=v1.2.0")})};
+
+    SUBCASE("when there is an earlier one with a set") {
+        releases.push_back(release(kApp, "v1.1.0"));
+        releases.push_back(release(kAddon, "v1.1.0", {need(kApp, ">=v1.1.0")}));
+        check(session, releases);
+        REQUIRE(requestOffer(session, kAddon));
+        REQUIRE(session.startNext()->mod == kApp);
+        session.addUnfit(kApp, version("v1.2.0"));
+        session.finishDownload("It does not fit.");
+
+        CHECK_FALSE(session.canRetry());
+        CHECK(offered(session, kAddon) == version("v1.1.0"));
+        CHECK(changes(session.entries()[kAddon].plan) == Versions{{kApp, version("v1.1.0")}, {kAddon, version("v1.1.0")}});
+        CHECK(session.startupOffers() == Mods{kApp, kAddon});
+    }
+    SUBCASE("and says why when there is none") {
+        check(session, releases);
+        session.addUnfit(kApp, version("v1.2.0"));
+        CHECK(session.entries()[kAddon].blocked
+            == "Addon v1.2.0 needs App v1.2.0 or later, and no such version is available for your game.");
+        CHECK(session.startupOffers().empty());
+    }
+}
+
 TEST_CASE("a set is tried again only when what was asked for may still fit") {
     Session session(kTrio);
     check(session, {release(kApp, "v1.0.0"), release(kApp, "v1.1.0"), release(kAddon, "v1.0.0", {need(kApp, ">=v1.0.0")})});
@@ -1271,7 +1300,7 @@ TEST_CASE("an offer that needs a version that is not published is blocked, and n
     SUBCASE("the base it needs is not") {
         check(session, {release(kApp, "v1.1.0", {need(kBase, ">=v1.1.0")})});
         CHECK(offered(session, kApp) == version("v1.1.0"));
-        CHECK(session.entries()[kApp].blocked == "App v1.1.0 needs Base v1.1.0 or later, and no such version is available.");
+        CHECK(session.entries()[kApp].blocked == "App v1.1.0 needs Base v1.1.0 or later, and no such version is available for your game.");
         CHECK(session.entries()[kApp].plan.changes.empty());
         CHECK(session.startupOffers().empty());
         CHECK_FALSE(requestOffer(session, kApp));

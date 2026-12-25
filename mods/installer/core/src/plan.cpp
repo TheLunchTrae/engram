@@ -143,7 +143,7 @@ Planned planSet(
                         return need.requirement.metBy(candidate.version);
                     });
                     if (!brought) {
-                        planned.problem = needs + ", and no such version is available.";
+                        planned.problem = needs + ", and no such version is available for your game.";
                         return planned;
                     }
                     draft.choose(*brought);

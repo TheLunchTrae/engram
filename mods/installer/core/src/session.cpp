@@ -180,9 +180,8 @@ Planned Session::retryPlan() const {
 }
 
 bool Session::canRetry() const {
-    return m_failed && std::ranges::none_of(m_failed->asked, [this](const Package& package) {
-        return this->isUnfit(package);
-    });
+    const auto unfit = [this](const Package& package) { return this->isUnfit(package); };
+    return m_failed && std::ranges::none_of(m_failed->asked, unfit) && this->retryPlan().ok();
 }
 
 std::optional<std::size_t> Session::disabledNeed(std::size_t mod) const {
@@ -473,11 +472,14 @@ void Session::refreshOffers() {
         // release.
         const bool leavesBeta = !m_betas && entry.installed && !entry.installed->isFinal();
 
+        const auto offerable = [&](const Package& package) {
+            return package.mod == mod && (!entry.installed || package.version > *entry.installed || leavesBeta);
+        };
+
         const Package* newest = nullptr;
         const Package* newestUnfit = nullptr;
         for (const Package& package : allowed) {
-            if (package.mod != mod) continue;
-            if (entry.installed && package.version <= *entry.installed && !leavesBeta) continue;
+            if (!offerable(package)) continue;
             const Package*& best = this->isUnfit(package) ? newestUnfit : newest;
             if (!best || package.version > best->version) best = &package;
         }
@@ -489,6 +491,17 @@ void Session::refreshOffers() {
         if (!newest) {
             if (newestUnfit) entry.unfit = newestUnfit->version;
             continue;
+        }
+        // A version that needs one that does not fit cannot be installed
+        // either, so it makes way for the newest version that can.
+        const auto hasSet = [&](const Package& package) { return this->planOf({&package, 1}).ok(); };
+        if (!hasSet(*newest) && planSet(m_mods, this->holdings(), allowed, {newest, 1}).ok()) {
+            const Package* best = nullptr;
+            for (const Package& package : allowed) {
+                if (!offerable(package) || this->isUnfit(package) || !hasSet(package)) continue;
+                if (!best || package.version > best->version) best = &package;
+            }
+            if (best) newest = best;
         }
         entry.offer = *newest;
 

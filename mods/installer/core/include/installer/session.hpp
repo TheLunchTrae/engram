@@ -166,7 +166,7 @@ public:
     // The set that failed last, worked out again.
     Planned retryPlan() const;
     // Whether to try it again at all: not when a package it was asked for
-    // turned out not to fit this game.
+    // turned out not to fit this game, or needs one that did not.
     bool canRetry() const;
 
     // A disabled mod that this one needs, itself or through another one it
