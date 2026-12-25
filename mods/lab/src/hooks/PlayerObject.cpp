@@ -234,27 +234,24 @@ class $modify(LabStepPlayer, PlayerObject) {
         // One part before each input and one after the last. Calls to the
         // update from here go on to the original: the game's own update of
         // the first player is this one, in progress.
-        const std::size_t count = inputs.size();
-        for (std::size_t i = 0; i <= count; ++i) {
-            const bool last = i == count;
-            if (i > 0) lab->applyInStep(inputs[i - 1]);
-            const float part = engram::lab::partOf(dt, last ? inputs[count - 1].after : inputs[i].before);
+        const auto move = [&](float part, bool firstPart, bool last) {
             split.lastPart = part;
 
             if (first) {
                 PlayerObject::update(part);
-                if (!last) afterPart(layer, this, part, dt, i == 0, firstOnGround);
+                if (!last) afterPart(layer, this, part, dt, firstPart, firstOnGround);
             } else if (last) {
                 PlayerObject::update(dt);
             }
 
             if (both) {
                 second->update(part);
-                if (!last) afterPart(layer, second, part, dt, i == 0, secondOnGround);
+                if (!last) afterPart(layer, second, part, dt, firstPart, secondOnGround);
             } else if (last) {
                 second->update(dt);
             }
-        }
+        };
+        engram::lab::eachPart(dt, inputs, move, [&](const Planned& input) { lab->applyInStep(input); });
         split.midStep = false;
     }
 

@@ -227,4 +227,17 @@ Move plan(
     const Recording& recording, std::span<const int> clicks, std::span<const int> shifts, Schedule& out
 );
 
+// Goes through one update of the players by `whole` in the parts that a
+// replay's inputs for inside that step split it into: `part` gets each part,
+// and whether it is the first and the last, and `apply` each input, between
+// two parts. There is at least one input.
+template <class Part, class Apply>
+void eachPart(float whole, std::span<const Planned> inputs, Part&& part, Apply&& apply) {
+    for (std::size_t i = 0; i < inputs.size(); ++i) {
+        part(partOf(whole, inputs[i].before), i == 0, false);
+        apply(inputs[i]);
+    }
+    part(partOf(whole, inputs.back().after), false, true);
+}
+
 } // namespace engram::lab
