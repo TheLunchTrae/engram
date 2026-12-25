@@ -42,6 +42,7 @@ bool varies(const AdvancedFollowTriggerObject* trigger) {
              trigger->m_breakAngleVariance, trigger->m_breakSteerForceVariance,
              trigger->m_breakSteerSpeedLimitVariance, trigger->m_nearAccelerationVariance,
              trigger->m_nearDistanceVariance, trigger->m_nearFrictionVariance,
+             trigger->m_frictionVariance, trigger->m_easingVariance,
          }) {
         if (variance != 0) return true;
     }

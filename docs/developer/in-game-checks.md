@@ -46,7 +46,7 @@ The files to send:
 
 | # | Do this | It passes when | Send | If it fails |
 | --- | --- | --- | --- | --- |
-| 8 | Turn tracking on. In practice mode with a checkpoint before the random part, start ten attempts. | The cases differ, as without the mods. Every line has a `seed` and none has `seed_from`. | Log, level files | Stop on a crash. Otherwise go on. |
+| 8 | Turn tracking on. In practice mode with a checkpoint before the random part, start ten attempts. | The cases differ, as without the mods. Every line with `"mode":"practice"` has a `seed`, and none has `seed_from`. | Log, level files | Stop on a crash. Otherwise go on. |
 | 9 | While a case you know again is on screen, pause, open **E** > **Seeds**, and select **Keep seed**. Start five attempts. | All five deal that case, and the label ends in **kept seed**. | Log, level files | Skip steps 10 and 11 and part 5. |
 | 10 | Turn practice mode off in the pause menu and start five attempts in normal mode. | The cases differ, the first one included. No normal-mode line has a `seed`. The log has the line **A fixed seed ends: the game has a new random seed**. | Log, level files | Send this first: it is the most serious failure of the pass. Turn **Game's own** on, and skip part 5. |
 | 11 | Back in practice mode, place the checkpoint again, select **Game's own**, start two attempts, then save the case of the second as `one`, and the case of a later attempt as `two`. Select **Use** on `one` and start three attempts. | The kept case is gone after **Game's own**. With `one` in use, all three attempts deal it, and the label names it. | Log, level files | Go on. |
@@ -64,7 +64,7 @@ The files to send:
 
 | # | Do this | It passes when | Send | If it fails |
 | --- | --- | --- | --- | --- |
-| 16 | In practice mode with **Game's own**, arm, respawn before the random part, play into it, and pause. Put the case `one` in use in **E** > **Seeds**, and sweep every click. Then select **Game's own** and respawn twice. | Every replay deals the case of your run, not `one`. The results say **Sent to Engram for this case only**. After the sweep, the cases differ again. | Log, level files, a picture of the panel | Go on. |
+| 16 | In practice mode with **Game's own**, arm, place a checkpoint where you had it in step 11, respawn at it, play into the random part, and pause. Put the case `one` in use in **E** > **Seeds**, and sweep every click. Then select **Game's own** and respawn twice. | Every replay deals the case of your run, not `one`. The results say **Sent to Engram for this case only**. After the sweep, the cases differ again. | Log, level files, a picture of the panel | Go on. |
 
 ### Part 6: the rest
 
@@ -241,7 +241,7 @@ These checks need a tracked level whose random triggers decide something you can
 - **From a checkpoint**: the same from a practice checkpoint that stands before the random part, and from a start position with practice mode on.
 - **Another starting point**: with a seed kept, move the checkpoint past a random trigger. The label still ends in **kept seed**, and the case from the new place need not be the one from the old.
 - **New every attempt**: the cases vary from attempt to attempt, the lines have `"seed_from":"fresh"`, and no two have the same `seed`.
-- **Back to the game's own seed**: with **Keep seed** on, die before the first random part, select **Game's own**, and die there twice more. The next line in `attempts.jsonl` has another `seed` than the kept one and no `seed_from`, and the kept case does not go on.
+- **Back to the game's own seed**: with **Keep seed** on, die before the first random part, select **Game's own**, and die there twice more. The line of the next attempt that starts has another `seed` than the kept one and no `seed_from`, and the kept case does not go on.
 - **Saved cases**: in an attempt with one case on screen, type a name and select **Save case**: the case is listed with the attempt's starting percent and seed. Save a second case from another attempt at the same place. **Use** on the first: the label ends in **case** and the name, and every attempt from that place deals the first case, with `"seed_from":"case"` and `"case"` in its line. **Use** on the second deals the second. **In use** goes back to the game's own.
 - **A case keeps to its starting point**: with a case in use, respawn at a checkpoint elsewhere in the level. The label has no ending, and the line has no `seed_from`.
 - **Across visits**: with a case in use, leave the level, restart the game, enter the level, turn practice mode on, and respawn at the same start position or saved checkpoint. The page shows the case in use, and the attempt deals the same case as before the restart. So does the first attempt of a visit that starts in practice mode, where a checkpoint mod makes one: the game spawns that attempt while the level loads, and whether it seeds it afterward is not known.
