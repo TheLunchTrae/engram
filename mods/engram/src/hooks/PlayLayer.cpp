@@ -9,6 +9,7 @@
 #include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 
+#include <engram/noclip.hpp>
 #include <engram/seeds.hpp>
 #include <engram/speed.hpp>
 #include <engram/text.hpp>
@@ -56,9 +57,7 @@ class $modify(EngramPlayLayer, PlayLayer) {
         // Whether the last seed Engram gave the game was a fixed one.
         bool fixedSeedWritten = false;
 
-        // Noclip watch. The object is compared by address only.
-        GameObject* firstHit = nullptr;
-        bool sawHit = false;
+        HitWatch hits;
 
         // Counts spawns, so that code on either side of an original call can
         // tell whether the attempt it was watching is still the open one.
@@ -205,8 +204,7 @@ class $modify(EngramPlayLayer, PlayLayer) {
                 fields.speedArmed = false;
                 fields.spawnX = static_cast<float>(at.x);
                 fields.timingDetection = detectSpeedhackByTiming();
-                fields.firstHit = nullptr;
-                fields.sawHit = false;
+                fields.hits.reset();
                 fields.travel.reset();
                 fields.travelFrame.reset();
                 fields.spawnClock = geode::utils::getInputTimestamp();
@@ -274,10 +272,6 @@ class $modify(EngramPlayLayer, PlayLayer) {
         // A respawn inside the call has already ended the attempt that was
         // watched; the one open now has not been hit by anything.
         if (!watching || fields.spawns != spawn) return;
-        if (!fields.sawHit) {
-            fields.sawHit = true;
-            fields.firstHit = object;
-        }
         if ((player && player->m_isDead) || (m_player1 && m_player1->m_isDead)) {
             // A tick for a click the player never reached does not sound.
             // Taken back before the log is written and analyzed, which the
@@ -291,13 +285,10 @@ class $modify(EngramPlayLayer, PlayLayer) {
             }
             return;
         }
-        // The player was hit and lived. The game does that to itself once at
-        // the start of an attempt, with its anti-cheat spike; a hit by any
-        // other object that does not kill is noclip. The first-object rule
-        // follows Blitzkrieg (MIT, see THIRD_PARTY_NOTICES.md).
-        if (object != fields.firstHit && object != m_anticheatSpike && !m_levelEndAnimationStarted) {
-            tracker->flagNoclip();
-        }
+        // No hits of the level's: the game's own, with its anti-cheat spike
+        // at the start of an attempt, and any during the end animation.
+        const bool harmless = object == m_anticheatSpike || m_levelEndAnimationStarted;
+        if (fields.hits.survived(object, harmless)) tracker->flagNoclip();
     }
 
     void levelComplete() {

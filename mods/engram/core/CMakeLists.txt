@@ -5,6 +5,7 @@ add_library(engram_core STATIC
     src/analysis.cpp
     src/anchors.cpp
     src/clicks.cpp
+    src/config.cpp
     src/cues.cpp
     src/export.cpp
     src/file.cpp
@@ -44,6 +45,7 @@ if(ENGRAM_BUILD_TESTS)
         tests/analysis_test.cpp
         tests/anchors_test.cpp
         tests/clicks_test.cpp
+        tests/config_test.cpp
         tests/cues_test.cpp
         tests/export_test.cpp
         tests/file_test.cpp
@@ -51,6 +53,7 @@ if(ENGRAM_BUILD_TESTS)
         tests/import_death_tracker_test.cpp
         tests/import_native_test.cpp
         tests/log_test.cpp
+        tests/noclip_test.cpp
         tests/patterns_test.cpp
         tests/prefs_test.cpp
         tests/recorder_test.cpp

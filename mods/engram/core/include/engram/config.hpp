@@ -83,4 +83,9 @@ struct Config {
     double cueFadeTo = 0.8;
 };
 
+// The thresholds with those that cannot hold together made to: settings are
+// moved one at a time, and nothing keeps a window at least as long as the
+// passes asked of it.
+Config consistent(Config config);
+
 } // namespace engram

@@ -6,7 +6,7 @@ Engram is MIT licensed. It builds on the work below. A mod's package carries the
 
 <https://github.com/ZhulinskiiDanil/blitzkrieg>, MIT License, Copyright (c) 2026 Zhulynskyi Danylo.
 
-Engram reimplements two of Blitzkrieg's detection ideas with its thresholds: the frame-timing speedhack detector (`mods/engram/core/src/speed.cpp`) and the rule that the first object to hit the player without killing is not noclip (`mods/engram/src/hooks/PlayLayer.cpp`). Its staged ranges informed the growing-windows schedule.
+Engram reimplements two of Blitzkrieg's detection ideas with its thresholds: the frame-timing speedhack detector (`mods/engram/core/src/speed.cpp`) and the rule that the first object to hit the player without killing is not noclip (`mods/engram/core/include/engram/noclip.hpp`). Its staged ranges informed the growing-windows schedule.
 
 ## Click Between Frames
 
