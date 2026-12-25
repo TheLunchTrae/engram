@@ -633,7 +633,7 @@ TEST_CASE("in a ship part, a cue tag is not shown on a neighbor when a checkpoin
     CHECK(cueSenseOf(again, 4, own(healed, 1, store)) == CueSense::Unset);
 }
 
-TEST_CASE("a checkpoint placed again one press on, inside the merge distance, starts the same section") {
+TEST_CASE("inside the merge distance, a cue tag shows on a neighbor only where the first presses' ranges meet") {
     // Five presses a second at normal speed are 62 units apart: one press on
     // is 2 blocks on, which is inside the merge distance.
     constexpr double kSpacing = 62;

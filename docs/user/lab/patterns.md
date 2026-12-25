@@ -85,7 +85,7 @@ A cue tag is your own note. It is not a cue of Engram's [cue helper](../engram/c
 
 A tag belongs to a click by its position in the pattern, and to the [section](../engram/anchors.md) it was set in: the one that starts at the same anchor.
 
-- **A new anchor in the section.** When a checkpoint or start position inside the section becomes an anchor, the clicks before it keep their tags. The clicks after it are a section of their own now and show no tags. You can tag them there.
+- **A new anchor in the section.** When a checkpoint or start position inside the section becomes an anchor, the clicks before it keep their tags. The clicks after it are then a section of their own and show no tags. You can tag them there.
 - **The anchor goes away.** The section is whole again, and its clicks have the tags you gave them before. The tags you set for the section that started at the anchor are kept too, and show again if you practice from the same place again.
 - **A checkpoint placed again close by.** Within the **Anchor merge distance (blocks)** of [Engram's settings](../reference/settings.md#anchors) it is the same anchor, and the tags stay.
 
