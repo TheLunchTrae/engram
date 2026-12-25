@@ -36,6 +36,7 @@ Every hook calls the original with the arguments it received and returns what th
 | `GJBaseGameLayer::handleButton` | before the original | On the play layer: records the input when the attempt logs clicks. |
 | `PauseLayer::customSetup` | after the original | Adds the Engram button to `left-button-menu`. |
 | `PauseLayer::onNormalMode` | before the original | The pause menu's way out of practice mode: ends the seed work, as the hook on `togglePracticeMode` does. |
+| `UILayer::handleAction` | before the original | On the game's action for turning practice mode on and off: ends the seed work when the level is in practice mode. |
 | `LevelInfoLayer::init` | after the original | Adds the Engram button to `left-side-menu`. |
 
 `destroyPlayer` runs at `Priority::First`, so the original and every other mod's hook have run by the time Engram looks at the result. A mod that prevents the death is therefore seen as "hit, not dead".
@@ -348,6 +349,7 @@ What a hook on a way out adds is promptness: the lab's hold ends at once, and `e
 | Way out of practice mode | Nothing is written outside it | A fixed seed is not left behind |
 | --- | --- | --- |
 | The pause menu's button for normal mode | The mode is read at the respawn that follows. The lab's hold ends at the first frame or spawn outside practice mode, whatever led there. | The hook on `PauseLayer::onNormalMode`, before the original, and the hook on `PlayLayer::togglePracticeMode` where the game calls that function. Where both run, the second finds nothing to do. |
+| The game's own key for practice mode, during play | The same. | The hook on `UILayer::handleAction` for `GJActionID::TogglePracticeMode`, before the original, and the hook on `PlayLayer::togglePracticeMode` where the game calls that function. A press that turns out not to leave practice mode gives the attempt in progress a new random seed, and the next attempt its own again. |
 | A mod that calls `PlayLayer::togglePracticeMode`, as Practice Checkpoint Permanence's Integrated Normal Mode does | The same. | The hook on `PlayLayer::togglePracticeMode`, before the original. |
 | Leaving the level, from the pause menu or the end screen | The tracker and its hold go with the play layer, and the next level's first spawn reads its own mode. | The hook on `PlayLayer::onQuit`, before the original. |
 | Turning tracking off in the panel, in practice mode | Nothing is planned for an untracked level, and turning tracking off ends the lab's hold. | The panel calls `endSeedWork` before it turns tracking off. |
@@ -390,7 +392,7 @@ Not known from reading, and confirmed only by [the in-game checks](in-game-check
 - What else draws from the generator. The bodies of most triggers are not in the bindings.
 - Whether the game seeds an attempt itself at a full reset. The write in `endSeedWork` exists because this is not known.
 - That the place the Windows bodies write to is the generator's state in this build. Loom's use of the same functions on Windows speaks for it.
-- Which of the game's ways out of practice mode pass `PlayLayer::togglePracticeMode`. The bindings give the function an address on all three platforms, and addresses for `PauseLayer::onPracticeMode` and `onNormalMode`. Practice Checkpoint Permanence's source notes that the build for Windows has `togglePracticeMode` inlined in `PauseLayer::onPracticeMode`, the pause menu's way in, and hooks that function on Windows as well. Whether the same holds for `onNormalMode`, the way out, on any platform is not known, which is why Engram hooks both `onNormalMode` and `togglePracticeMode`.
+- Which of the game's ways out of practice mode pass `PlayLayer::togglePracticeMode`. The bindings give the function an address on all three platforms, and addresses for `PauseLayer::onPracticeMode` and `onNormalMode`. Practice Checkpoint Permanence's source notes that the build for Windows has `togglePracticeMode` inlined in `PauseLayer::onPracticeMode`, the pause menu's way in, and hooks that function on Windows as well. Whether the same holds for `onNormalMode`, the way out, on any platform is not known, and neither is whether it holds for `UILayer::handleAction`, which handles the game's key for practice mode. That is why Engram hooks all three.
 
 A level that makes its own randomness out of item counters, as Limbo does, draws nothing from the generator at the moment that matters, and no seed decides it.
 
