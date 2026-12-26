@@ -42,7 +42,7 @@ Engram cannot tell when a total happened, and every number on the right depends 
 - **Export level** writes everything Engram knows about the level to one JSON file: settings, anchors, sections, ranges, the recommendation, click statistics and every record. Each recorded click carries the song time it happened at, so you can lay your clicks against the music in another program.
 - **Export session** writes one visit: the one you are in, or the most recent one when you export from the level page. The file has the settings, the level's anchors, the sections and ranges with that visit's numbers only, and the visit's attempts and clicks. It has no recommendation, no click statistics and no imported totals, and a state in it describes that visit, not the level.
 
-A notification names the file, as in "Saved exports/12345678/level-…json". Engram does not read an export back: it is for you and for other tools.
+A notification names the file, as in "Saved level-…json". It is in the level's folder under `exports/`. Engram does not read an export back: it is for you and for other tools.
 
 ## Where your data is
 

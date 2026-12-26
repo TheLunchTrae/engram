@@ -154,7 +154,8 @@ std::string Lab::toggle() {
     if (!this->available()) return "";
     const auto version = engram::api::version();
     if (version.isErr() || version.unwrap() != engram::api::kVersion) {
-        Notification::create(kVersionsDiffer, NotificationIcon::Error)->show();
+        // A notification is one line that does not wrap or shrink.
+        Notification::create("Engram and Engram Lab are from different releases", NotificationIcon::Error)->show();
         return kVersionsDiffer;
     }
     // A run made with a setting the lab cannot repeat is not worth

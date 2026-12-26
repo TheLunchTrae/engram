@@ -94,7 +94,7 @@ bool seedsOffered() {
 
 void warnNotSaved() {
     Notification::create(
-        "This choice could not be saved and lasts until the game closes", NotificationIcon::Warning
+        "Not saved: this choice lasts until the game closes", NotificationIcon::Warning
     )->show();
 }
 
@@ -610,13 +610,11 @@ void EngramPopup::buildSeeds(const SeedBook& seeds, Tracker* tracker, double tol
     attempt->setColor(gray);
     this->place(attempt, {kWidth / 2.f, kHeight - 108.f});
 
-    // Wrapped at the panel's width, which is in the label's own units, and
-    // hung from its top edge: it has two lines or three.
-    constexpr float kNoteScale = 0.5f;
-    auto* note = CCLabelBMFont::create(
-        seedNote(seeds).c_str(), "chatFont.fnt", (kWidth - 36.f) / kNoteScale, kCCTextAlignmentCenter
-    );
-    note->setScale(kNoteScale);
+    // Cocos measures a line at the label's scale, so the width is the one on
+    // screen. The note hangs from its top edge: it has one line or two.
+    auto* note =
+        CCLabelBMFont::create(seedNote(seeds).c_str(), "chatFont.fnt", kWidth - 36.f, kCCTextAlignmentCenter);
+    note->setScale(0.5f);
     note->setColor(seeds.savable() && !seeds.movedAside() ? ccColor3B{160, 200, 255} : ccColor3B{255, 130, 130});
     note->setAnchorPoint({0.5f, 1.f});
     this->place(note, {kWidth / 2.f, kHeight - 116.f});
@@ -906,7 +904,7 @@ void EngramPopup::onExport(bool sessionOnly) {
         Notification::create("The export could not be written", NotificationIcon::Error)->show();
         return;
     }
-    Notification::create(fmt::format("Saved exports/{}/{}", m_ref.key, name), NotificationIcon::Success)->show();
+    Notification::create(fmt::format("Saved {}", name), NotificationIcon::Success)->show();
 }
 
 } // namespace engram::gd
