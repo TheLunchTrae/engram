@@ -240,7 +240,7 @@ For each case, play on a tracked level and read the last lines of `levels/<level
 
 These checks need a tracked level whose random triggers decide something you can see soon after a place you can start from. Boobawamba deals one of 3,840 cases near its start. Where a check fails, send the lines the attempts added to `attempts.jsonl`, the level's `seeds.json`, and Geode's log.
 
-- **The page**: the panel has a **Seeds** button beside the title on the level page, and in the pause menu in practice mode. The page has the three options, two lines about what is in effect and about the attempt, a note, the name box with **Save case**, and the saved cases. Nothing overlaps or leaves the panel, with a note of three lines and with a name of 24 characters. **Sections** and **Clicks** lead back, and the buttons respond after the panel has rebuilt.
+- **The page**: the panel has a **Seeds** button beside the title on the level page, and in the pause menu in practice mode. The page has the three options, two lines about what is in effect and about the attempt, a note, the name box with **Save case**, and the saved cases. Nothing overlaps or leaves the panel, with a note of two lines and with a name of 24 characters. **Sections** and **Clicks** lead back, and the buttons respond after the panel has rebuilt.
 - **The game's own**: with **Game's own**, attempts from one starting point in practice mode deal different cases, as without the mod. Each line has a `seed` and no `seed_from`: Engram reads the generator's state at every respawn in practice mode on a tracked level, with any option, so this is also the first check, on each platform, that reading it does no harm. Note whether the seeds of attempts from the level start change from one to the next, and whether those of respawns at a checkpoint do: the game's own seeding is not known from the bindings, and [Architecture](architecture.md#what-is-known-and-how) wants the result.
 - **Keep seed**: pause while the case you want is on screen, and select **Keep seed**. The practice label ends in **kept seed**. Each of the next ten attempts from the same starting point deals that case, after deaths at different places and after a restart from the pause menu. Their lines have the same `seed` and `"seed_from":"kept"`. This is the check that a seed written after `resetLevel` returns decides the attempt. It is also the check that the write reaches the game's generator: on Windows the state is at a place the bindings name, and on a Mac the mod calls the game's own functions at the addresses the bindings name, which differ between Apple Silicon and Intel.
 - **From a checkpoint**: the same from a practice checkpoint that stands before the random part, and from a start position with practice mode on.
@@ -302,7 +302,7 @@ These checks need a tracked level whose random triggers decide something you can
 
 ## Export
 
-- **Export level** and **Export session** each write a JSON file under `exports/<level key>/` and show its name. The files parse as JSON and carry `schema_version` 1. An export of the level with the very long log of [Recording](#recording) also finishes, and is about two and a half times the size of its `clicks.jsonl`.
+- **Export level** and **Export session** each write a JSON file under `exports/<level key>/` and show its name in a notification that fits on screen. The files parse as JSON and carry `schema_version` 1. An export of the level with the very long log of [Recording](#recording) also finishes, and is about two and a half times the size of its `clicks.jsonl`.
 - **Export session** from the pause menu exports the current visit; from the level page it exports the latest one.
 - **Open folder** opens the mod's save folder in Explorer, or in Finder on a Mac.
 
@@ -369,11 +369,11 @@ When a run does not repeat, the panel says that the run did not replay the same 
 
 - Engram Lab loads without an error in Geode's mod list. Without Engram installed, Geode reports the missing dependency and the lab does not load.
 - In practice mode the pause menu shows the pink **L** button in the left menu, beside Engram's. The button opens the lab's panel, which says that the lab is disarmed.
-- **Text stays in its box**: with nothing recorded, the panel's instructions wrap inside the dark list area. With a recorded run in which Engram flags no click, **Sweep flagged clicks** says so on two lines inside the dark box at the top, under the gold line.
+- **Text stays in its box**: with nothing recorded, the panel's instructions wrap inside the dark list area. With a recorded run that has a click and in which Engram flags none, **Sweep flagged clicks** says so on two lines inside the dark box at the top, under the gold line.
 - **Arm** arms the lab. After resuming, the label **Lab armed** is at the top of the screen in orange, clear of the progress bar, with **Recording starts at the next respawn** under it, and after a respawn **Recording this run**.
 - The **Arm or disarm the lab** key, once set in Geode's settings, arms and disarms the lab while playing and while paused. The label appears and disappears with it.
 - **Disarm** removes the label at once. Leaving the level and entering it again starts disarmed.
-- With Engram and Engram Lab from different releases, arming shows a notice that the two do not match and the lab stays disarmed.
+- With Engram and Engram Lab from different releases, arming shows a notice that the two are from different releases, which fits on screen, and the lab stays disarmed.
 - **A platformer level** in practice mode: the pause menu has no **L** button, the key does nothing, and no label shows.
 
 ### Normal mode

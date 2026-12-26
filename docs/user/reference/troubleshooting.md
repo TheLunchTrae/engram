@@ -85,7 +85,7 @@ Engram could not read or open the level's record, so nothing is recorded for the
 
 Those attempts could not be written and are not in any number. Check that the disk is not full and that no other program has the level's files open. The attempts after them are recorded as usual.
 
-### "This choice could not be saved and lasts until the game closes"
+### "Not saved: this choice lasts until the game closes"
 
 Engram could not write its file of tracked levels and schedules. Your choice holds until you close the game. Check that the disk is not full and that `levels.json` in Engram's data folder is not open in another program, then restart the game.
 
