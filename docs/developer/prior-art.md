@@ -14,6 +14,7 @@ Ten mods cover ground near Engram's and the lab's. Each was read at the commit n
 | [Frameing](https://github.com/Misanek2012/Frameing) | None | `78203ad` | None. Read for behavior only. |
 | [Loom](https://github.com/mogyorokremhu/Loom) | MIT | `1d98ead` | None taken. Read for how a mod sets the game's random state. |
 | [GD Mega Overlay](https://github.com/maxnut/GDMegaOverlay) | GPL-3.0 | `e68aad3` | None. Read for behavior only. |
+| [GD-2.2081-Decompiled](https://github.com/iArtie/GD-2.2081-Decompiled) | None | `d08ca95` | None. A reconstruction of the game's code, read for what the game does at a respawn. |
 
 A mod with no license grants no permission to copy, and GPL-3.0 code cannot go into an MIT mod. For those, the code here is written from a description of behavior and of a file format, never from their source text. Practice Checkpoint Permanence was read again at `f9adbde` for the lab.
 
@@ -69,7 +70,7 @@ Three mods that record and judge inputs. None has a license, so they were read f
 - All three record the player's inputs in a hook on `GJBaseGameLayer::handleButton`, for Geometry Dash 2.2081 or 2.2091. That the game applies every live input through that function is what Engram's click log and the lab's recording rely on; [In-game checks](in-game-checks.md) confirms it for this build.
 - gd-click-trainer and Frameing play inputs back by calling `handleButton` around `GJBaseGameLayer::processCommands`, which they treat as running once for each step. The lab counts steps the same way and confirms it in the game.
 - Frameing replays an unchanged run before it changes anything and marks results it does not trust. The lab's verification and trust rules answer the same problem, and were designed from the requirement, in the core, with tests.
-- SYNC notes that the game sends releases through `handleButton` while a level restarts. The lab ignores inputs between the start and the end of `resetLevel` for that reason, and Engram has no attempt open then.
+- SYNC notes that the game sends releases through `handleButton` while a level restarts. The lab ignores inputs between the start and the end of `resetLevel` for that reason, and Engram has no attempt open then. The input that the game [queues in the reset](architecture.md#click-logging) comes after it.
 - Frameing supports Geometry Dash 2.2081 only.
 
 ## Loom, GD Mega Overlay and the seed

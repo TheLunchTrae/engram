@@ -113,6 +113,10 @@ struct RunSeed {
 struct Recording {
     Timing timing = Timing::OnSteps;
     std::vector<Input> inputs;      // in the order the game applied them
+    // The player was holding the jump button at the respawn, and the first
+    // input is the press that the game began the run with. Playback makes it
+    // like any other, and no sweep moves it: the player timed nothing by it.
+    bool heldAtStart = false;
     // Engram's record of the same inputs, index for index: where each was.
     std::vector<Click> clicks;
     // Where each input is among the clicks of its section, index for index.
@@ -140,6 +144,7 @@ struct Recording {
 
     int steps() const { return static_cast<int>(frames.size()) - 1; }
     int unitsInStep() const { return timing == Timing::InSteps ? kUnitsInStep : 1; }
+    bool sweepable(int input) const { return !heldAtStart || input != 0; }
     // Whether the lab moves this input by units finer than a step: one whose
     // place inside its step is known.
     bool fine(int input) const {
@@ -153,7 +158,6 @@ enum class Refusal {
     None,
     NotRecording,       // no run is recorded from a respawn to here
     NoInputs,           // the run has no input to move
-    HeldAtStart,        // a button was already down when the run began
     TrackMismatch,      // Engram's click track is not this run's inputs
     NothingFlagged,     // Engram flags no click that the run contains
     PhysicsBypass,      // Click Between Frames' physics bypass is on
@@ -185,8 +189,7 @@ struct GameSetup {
 Refusal timingOf(const GameSetup& setup, Timing& out);
 
 // The recording of a run with these inputs and frames, whose click track
-// Engram logged as `track`. Playback starts with every button up, so a run
-// whose first input on a button is a release cannot be repeated.
+// Engram logged as `track`.
 Refusal makeRecording(
     Timing timing, std::vector<Input> inputs, std::vector<Frame> frames, int firstUpdate, const ClickTrack& track,
     Recording& out

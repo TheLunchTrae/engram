@@ -61,12 +61,9 @@ Refusal makeRecording(
     if (inputs.empty()) return Refusal::NoInputs;
     if (track.truncated || track.clicks.size() != inputs.size()) return Refusal::TrackMismatch;
 
-    std::array<bool, kButtons> seen{};
     for (std::size_t i = 0; i < inputs.size(); ++i) {
         const ClickKind& kind = inputs[i].kind;
         if (!known(kind) || track.clicks[i].kind != kind) return Refusal::TrackMismatch;
-        if (!seen[buttonOf(kind)] && !kind.push) return Refusal::HeldAtStart;
-        seen[buttonOf(kind)] = true;
         // Nothing would apply it inside a step again.
         if (timing == Timing::OnSteps && inputs[i].place == Place::InStep) return Refusal::TimingChanged;
     }

@@ -83,6 +83,13 @@ Cell cellOf(const Json& value) {
     return {Cell::Type::Integer, value.get<std::int64_t>(), value.get<double>()};
 }
 
+void addTrack(ClickTrack track, ClickLog& log) {
+    if (!track.clicks.empty() && track.clicks.front().kind == kRespawnRelease) {
+        track.clicks.erase(track.clicks.begin());
+    }
+    log.tracks.push_back(std::move(track));
+}
+
 bool decodeTrack(const Json& json, ClickTrack& out) {
     const auto type = json.find("type");
     const auto version = json.find("v");
@@ -281,14 +288,14 @@ std::string encodeLine(const ClickTrack& track) {
 void decodeClickLine(std::string_view line, ClickLog& log) {
     if (line.find_first_not_of(" \t\r\n") == std::string_view::npos) return;
     if (auto plain = PlainLine(line).read()) {
-        log.tracks.push_back(std::move(*plain));
+        addTrack(std::move(*plain), log);
         return;
     }
 
     const Json json = Json::parse(line, nullptr, false);
     ClickTrack track;
     if (json.is_object() && decodeTrack(json, track)) {
-        log.tracks.push_back(std::move(track));
+        addTrack(std::move(track), log);
     } else {
         ++log.malformedLines;
     }

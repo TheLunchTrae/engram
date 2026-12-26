@@ -157,7 +157,8 @@ public:
     // Damage is on. A run then passes whatever its clicks do, so the replays
     // stop, and a run being recorded is none to measure.
     void noclip();
-    // An input of the player's own, not one playback applied.
+    // An input that playback did not apply: one of the player's own, or the
+    // game's first of an attempt.
     void ownInput(const ClickKind& kind);
 
     // What the attempt at hand started from, by Engram's record of it. An
@@ -243,8 +244,12 @@ private:
     // before it.
     int m_liveFirstUpdate = -1;
     bool m_liveNoclip = false;
+    bool m_liveHeld = false;
     std::vector<std::uint64_t> m_liveActivity;
     std::vector<Pick> m_livePicks;
+
+    // The attempt has had an input that playback did not apply.
+    bool m_inputSeen = false;
 
     // What the level has done since the respawn, in the player's run or a
     // replay.

@@ -187,7 +187,7 @@ For each case, play on a tracked level and read the last lines of `levels/<level
 - **Position**: `x` and `pct` of a click made at a recognizable spot match where the player was. A jump made as late as possible before a spike has an `x` just before the spike's.
 - **Song time**: in normal mode, compare `song_ms` of a click made on a clear beat with that beat's time in the song file, for a level without a song offset and for one with an offset. Past a time warp trigger the value is expected to drift.
 - **x speed**: `speed` is about 311.6 at normal speed and changes at a speed portal. It is 0 only for a click in the first frames after a spawn or a pause.
-- **A held button at a respawn**: hold the jump button through a death and the respawn in practice mode, then release. Note whether the new attempt's track starts with a release or with a press and a release.
+- **A held button at a respawn**: hold the jump button through a death and the respawn in practice mode, then release. The new attempt's track starts with a press at the attempt's start and then has the release. The track of an attempt with the button up at the respawn starts with your first press, not with a release. On a Mac the game sent both as [Architecture](architecture.md#click-logging) says. A track that starts with a release at the attempt's start means that the game begins an attempt in another way on that platform: note it there.
 - **Click Between Steps on**: clicks are logged the same way, and `step` values can differ by one from a run with it off.
 - **Click Between Frames installed**: clicks are logged, with `time_ms` `null`.
 - **No stall**: nothing hitches at a death or a respawn after a long attempt with several hundred clicks.
@@ -391,11 +391,12 @@ When a run does not repeat, the panel says that the run did not replay the same 
 - The same from a start position in practice mode, from a vanilla practice checkpoint, and from a Practice Checkpoint Permanence checkpoint, also one loaded in a later session and one PCP marks as degraded. For each, note in [The lab](lab.md#verification) whether the run repeats.
 - **A run that cannot repeat**: with a mod that changes the physics rate during play, or with another checkpoint behavior that does not restore a run, start a sweep. The lab stops after the unchanged replays, pauses the game, and its panel says that the run did not replay the same way twice. Without such a mod, skip it.
 - **Click Between Steps on**: **Arm** shows a notice that names the option, and the lab stays disarmed.
-- **A button held at the respawn**: hold the jump button through the respawn, play on, pause and start a sweep. The panel says that a button was already down when the run began.
+- **A button held at the respawn**: in a part where it matters whether the button is down at once, as in a ship, hold the jump button through the respawn, let go after about half a second, click once more, and pause. Let go of everything and select **Sweep every click**. The level plays itself with the button down from the start, and the panel lists the release first and no press at the run's start.
+- **A press in the first frame**: press the jump button as nearly as you can with the respawn, but not before it, and sweep every click. The unchanged replays repeat the run.
 - **An untracked level**: the panel says that Engram's click log does not match the recorded run.
 - **Armed in the middle of an attempt, or after a death**: starting a sweep says that no run is recorded yet.
 - **Dual mode**: a recorded run through a dual portal repeats.
-- **No phantom inputs**: during a replay that you do not touch, the lab never stops with **Stopped: you took over**. This confirms that the game calls `handleButton` for inputs only.
+- **No phantom inputs**: during a replay that you do not touch, the lab never stops with **Stopped: you took over**. This confirms that the game calls `handleButton` for inputs only, apart from its own first input of an attempt, which comes before the replay's.
 
 ### Sweeps
 

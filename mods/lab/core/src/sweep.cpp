@@ -12,7 +12,8 @@ namespace {
 
 // The recording's input after index `after` that is click number `place` of
 // a pattern of Engram's, whose section starts at `anchorPct`: the input at
-// that place where the recording has one, and otherwise the nearest.
+// that place where the recording has one, and otherwise the nearest. Nothing
+// when that input is not one to sweep.
 int findInput(
     const Recording& recording, const ClickPattern& pattern, int place, double anchorPct, int after
 ) {
@@ -26,7 +27,8 @@ int findInput(
         if (click.x < stat.lowX - kClickReach || click.x > stat.highX + kClickReach) continue;
         if (i < recording.places.size() && recording.places[i] && recording.places[i]->place == order
             && recording.places[i]->anchorPct == anchorPct) {
-            return static_cast<int>(i);
+            found = static_cast<int>(i);
+            break;
         }
         const double distance = std::abs(click.x - stat.centerX);
         if (found < 0 || distance < nearest) {
@@ -34,7 +36,7 @@ int findInput(
             nearest = distance;
         }
     }
-    return found;
+    return found >= 0 && recording.sweepable(found) ? found : -1;
 }
 
 // Calls `visit` with every neighbor of `shifts`: each of the first `dims`
@@ -65,8 +67,8 @@ void eachNeighbor(const Shifts& shifts, std::size_t dims, Visit&& visit) {
 std::vector<Target> planTargets(const Recording& recording, const ClickAnalysis& analysis, Scope scope) {
     std::vector<Target> targets;
     if (scope == Scope::Every) {
-        for (std::size_t i = 0; i < recording.inputs.size(); ++i) {
-            targets.push_back({{static_cast<int>(i)}});
+        for (int i = 0; i < static_cast<int>(recording.inputs.size()); ++i) {
+            if (recording.sweepable(i)) targets.push_back({{i}});
         }
         return targets;
     }

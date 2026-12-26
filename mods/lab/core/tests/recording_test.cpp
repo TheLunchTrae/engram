@@ -74,18 +74,6 @@ TEST_CASE("a run becomes a recording with Engram's clicks beside its inputs") {
     CHECK(recording.unitsInStep() == 1);
 }
 
-TEST_CASE("a run that began with a button down is not a recording") {
-    Recording recording;
-    const std::vector<Input> held = {{release(), 2}, {press(), 5}};
-    CHECK(record(held, trackOf(held), recording) == Refusal::HeldAtStart);
-
-    // The second player's first input is judged on its own button.
-    const std::vector<Input> two = {{press(1), 2}, {release(2), 3}};
-    CHECK(record(two, trackOf(two), recording) == Refusal::HeldAtStart);
-    const std::vector<Input> both = {{press(1), 2}, {press(2), 3}};
-    CHECK(record(both, trackOf(both), recording) == Refusal::None);
-}
-
 TEST_CASE("a click track that is not the run's inputs gives no recording") {
     const std::vector<Input> inputs = {{press(), 2}, {release(), 5}};
     Recording recording;

@@ -140,6 +140,8 @@ struct Bench {
     bool dual = false;
     // A two-player level, where in dual mode each key moves its own player.
     bool twoPlayer = false;
+    // The player holds the jump button at a respawn.
+    bool holding = false;
     // The key that moves the players everywhere else.
     int key = 1;
     // A player that is hit lives.
@@ -176,6 +178,10 @@ struct Bench {
     // Frames until the game respawns a dead player by itself. A restart in
     // between does not call it off.
     int respawnIn = 0;
+    // The game's own first input of the attempt, until the game applies it.
+    std::optional<ClickKind> queued;
+    // The attempt has had an input, whoever made it.
+    bool inputSeen = false;
     // What Engram logs of the attempt in progress, and every finished
     // attempt's inputs.
     ClickTrack track;
@@ -197,7 +203,7 @@ struct Bench {
         click.x = x + (playerMoved(kind, twoPlayer, dual) == 2 ? second : first).passed;
         click.pct = x;
         click.speed = 240;
-        track.clicks.push_back(click);
+        if (std::exchange(inputSeen, true) || kind != kRespawnRelease) track.clicks.push_back(click);
         if (this->moves(kind, 1)) first.down = kind.push;
         if (this->moves(kind, 2)) second.down = kind.push;
     }
@@ -208,11 +214,14 @@ struct Bench {
         this->apply(kind);
     }
 
-    // Engram marks the attempt and says what it started from.
+    // Engram marks the attempt and says what it started from, and what the
+    // game queued at the respawn is applied.
     void mark() {
         if (!session.takeMark()) return;
         marked = true;
         session.seeded(replaySeed ? replaySeed : seed.key.seed);
+        // The game's own first input goes before the replay's.
+        if (session.replaying()) this->applyQueued();
     }
 
     // A random trigger picks, the way the game's generator does, and
@@ -236,6 +245,11 @@ struct Bench {
         session.ownInput(kind);
         this->letGo();
         this->apply(kind);
+    }
+
+    // The game applies what it queued at the respawn.
+    void applyQueued() {
+        if (const auto kind = std::exchange(queued, std::nullopt)) this->own(*kind);
     }
 
     // What the mod layer does once a step's inputs are applied.
@@ -270,6 +284,8 @@ struct Bench {
         marked = false;
         ++attempts;
         if (onSpawn) onSpawn(*this, attempts);
+        inputSeen = false;
+        queued = holding ? press() : kRespawnRelease;
         session.spawned(this->frame());
         if (session.playing()) ++playbackAttempts;
     }
@@ -403,10 +419,12 @@ struct Bench {
                 if (input.place == Place::OnStep) this->own(input.kind);
             }
         };
-        if (!lateInputs) onStep();
         this->mark();
+        if (!session.playing()) this->applyQueued();
+        if (!lateInputs) onStep();
         this->applyAll(session.beforeStep());
         this->settle();
+        this->applyQueued();
         this->applyAll(session.afterStep(this->frame()));
         this->settle();
         if (lateInputs) onStep();

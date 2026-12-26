@@ -6,7 +6,7 @@ A click's **window** is how far early and how far late the click still works. Yo
 
 1. Turn off noclip and, in the game's options, **Ignore Damage** and **Click Between Steps**, and restart the level. The lab does not arm while one of those options is on. Click Between Frames can stay on: see [Click Between Frames](click-between-frames.md).
 2. In practice mode, pause and select the pink **L** button, then **Arm**. You can also set a key for this in the lab's settings. While the lab is armed, a label at the top of the screen says **Lab armed**, or **Lab playing back** during replays.
-3. Respawn at your checkpoint, with every button up, and play the part you want to test without dying. Do not place checkpoints on the way, and stop before the end of the level.
+3. Respawn at your checkpoint and play the part you want to test without dying. Do not place checkpoints on the way, and stop before the end of the level.
 4. A little after the part, pause, open the lab again and choose what to measure:
     - **Sweep flagged clicks** takes the chains and killer clicks that Engram has found in the part you played.
     - **Sweep every click** takes each press and release of your run in turn.
@@ -70,6 +70,8 @@ The lab also watches what the level does in each replay. If the level does somet
 
 **Sweep every click** needs no statistics. It is the way to measure a part you have only just started, and it takes one sweep for every press and release of the run.
 
+If you were already holding the button when you respawned, the lab keeps the hold in every replay and measures from your next click on: the release, and everything after it. Let go of the button before the replays begin, or the lab takes it as you taking over.
+
 ## When the lab refuses or stops
 
 When the lab does not arm, it names the setting to change: see [Before you arm it](index.md#before-you-arm-it). The lab checks the same things again when a sweep starts, so a sweep can be refused with those messages too.
@@ -79,8 +81,7 @@ When a sweep does not start, or stops, the lab's panel says why. A sweep uses up
 | The message begins | What to do |
 | --- | --- |
 | No run is recorded yet | Arm the lab first, then respawn, play the part without dying, and pause while the player is alive. The lab records an attempt only from its respawn, and keeps no run that is longer than a minute. |
-| The recorded run has no input to move | Record a run with at least one click in it. |
-| A button was already down when the run began | Respawn with every button up and record again. |
+| The recorded run has no input to move | Record a run with at least one click in it. A button that you only held from before the respawn is no click. |
 | With the game's Ignore Damage on | Turn it off in the game's options, then respawn and record again. |
 | Noclip or the game's Ignore Damage | You were hit and lived, or Ignore Damage was on. Turn off noclip in your mod menu and Ignore Damage in the game's options, then record again. |
 | An input of this run landed inside a step | A setting of Click Between Frames changed after the recording. Respawn and record again. |

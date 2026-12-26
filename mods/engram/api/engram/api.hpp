@@ -30,7 +30,7 @@ namespace engram::api {
 
 // Changes whenever a function below changes meaning or a type it passes
 // changes layout.
-inline constexpr int kVersion = 7;
+inline constexpr int kVersion = 8;
 
 // kVersion as the loaded Engram was built with.
 GEODE_EVENT_EXPORT(geode::Result<int>, version, (), ());
@@ -50,7 +50,8 @@ GEODE_EVENT_EXPORT(geode::Result<engram::ClickAnalysis>, clickAnalysis, (), ());
 GEODE_EVENT_EXPORT(geode::Result<engram::ClickAnalysis>, caseClickAnalysis, (engram::CaseKey key), (key));
 
 // The inputs of the attempt in progress so far, or of the attempt that ended
-// last when none is. Fails when that attempt logs no clicks.
+// last when none is, without the release that the game begins an attempt with.
+// Fails when that attempt logs no clicks.
 GEODE_EVENT_EXPORT(geode::Result<engram::ClickTrack>, attemptClicks, (), ());
 
 // Marks the attempt in progress as one in which inputs were played back, so

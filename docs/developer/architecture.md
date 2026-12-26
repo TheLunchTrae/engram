@@ -185,6 +185,10 @@ The game queues an input with a timestamp and applies it later. `GJBaseGameLayer
 
 Confirmed in the 2.2091 bindings: `PlayerButtonCommand` has `m_button`, `m_isPush`, `m_isPlayer2`, `m_step` and `m_timestamp`; the inline `queueButton` fills every member but `m_step`; `processQueuedButtons` and `handleButton` have addresses for Windows and for macOS. That the game applies live inputs through `handleButton` is how four other mods for 2.2081 and 2.2091 record them ([Prior art](prior-art.md)), and [In-game checks](in-game-checks.md) confirms it here.
 
+**The game's own first input.** At the end of `PlayLayer::resetLevel` the game queues the state of the jump button, as the first player's and with a timestamp of 0, and applies it in the attempt's first step, before any input of the player's. While the player holds the button it is a press, and the attempt begins with the hold. While the button is up it is a release (`kRespawnRelease` in the core), and it lets go of nothing. That release is no click: the recorder leaves it out of the track, and the reader leaves it out of a track in the log that begins with it. In a click pattern it would be a first click that the player never made, and it would set the runs that start in a section apart from the runs that come in.
+
+This was read in a reconstruction of Geometry Dash 2.2081 ([Prior art](prior-art.md)) and seen in a click log made with 2.2091 on a Mac: each of its 136 attempts begins with that input, 115 with the release and 21 with the press. [In-game checks](in-game-checks.md#click-log) has the check for each platform.
+
 A click records:
 
 | Value | Source |
