@@ -410,3 +410,5 @@ The panel has three views. The button beside the title switches between Sweeps a
 - **Cue tags** lists the clicks of the patterns on show, each with its room, where the room is known from, the spread and the chance. The arrows move the selection, and **Cue** gives the selected click the next tag: visual, audio, none, and back to not set.
 
 The patterns are read from Engram and compared when the Patterns view opens, which includes the search for a beat. That search takes tens of milliseconds, so it runs once for each visit. A tag compares the patterns again with what was read then, and reads only the tags afresh. The panel is the only place the comparison shows: nothing of it is drawn during play.
+
+A paragraph in a panel is a `CCLabelBMFont` with a width, and that width is the one on screen whatever the label's scale is: `setScale` breaks the lines again, and `updateLabel` compares each line with the width at the label's scale. This is read from `CCLabelBMFont.cpp` of cocos2d-x 2.2.3, not from the game's own build of it. In the game, a width divided by the scale gave lines that ran off the screen, which agrees with it.

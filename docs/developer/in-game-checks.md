@@ -369,6 +369,7 @@ When a run does not repeat, the panel says that the run did not replay the same 
 
 - Engram Lab loads without an error in Geode's mod list. Without Engram installed, Geode reports the missing dependency and the lab does not load.
 - In practice mode the pause menu shows the pink **L** button in the left menu, beside Engram's. The button opens the lab's panel, which says that the lab is disarmed.
+- **Text stays in its box**: with nothing recorded, the panel's instructions wrap inside the dark list area. With a recorded run in which Engram flags no click, **Sweep flagged clicks** says so on two lines inside the dark box at the top, under the gold line.
 - **Arm** arms the lab. After resuming, the label **Lab armed** is at the top of the screen in orange, clear of the progress bar, with **Recording starts at the next respawn** under it, and after a respawn **Recording this run**.
 - The **Arm or disarm the lab** key, once set in Geode's settings, arms and disarms the lab while playing and while paused. The label appears and disappears with it.
 - **Disarm** removes the label at once. Leaving the level and entering it again starts disarmed.

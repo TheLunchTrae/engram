@@ -46,8 +46,11 @@ CCLabelBMFont* label(const std::string& text, const char* font, float scale, flo
     return node;
 }
 
-CCLabelBMFont* paragraph(const std::string& text, float width, float scale) {
-    auto* node = CCLabelBMFont::create(text.c_str(), "chatFont.fnt", width / scale, kCCTextAlignmentCenter);
+// Cocos measures a line at the label's scale, so `width` is the one on screen.
+CCLabelBMFont* paragraph(
+    const std::string& text, float width, float scale, CCTextAlignment alignment = kCCTextAlignmentCenter
+) {
+    auto* node = CCLabelBMFont::create(text.c_str(), "chatFont.fnt", width, alignment);
     node->setScale(scale);
     return node;
 }
@@ -181,10 +184,7 @@ void LabPopup::list(const std::vector<Row>& rows, const std::string& empty) {
     float rowsHeight = 0.f;
     for (std::size_t i = 0; i < rows.size(); ++i) {
         if (!rows[i].note.empty()) {
-            notes[i] = CCLabelBMFont::create(
-                rows[i].note.c_str(), "chatFont.fnt", (kListWidth - 16.f) / kNoteScale, kCCTextAlignmentLeft
-            );
-            notes[i]->setScale(kNoteScale);
+            notes[i] = paragraph(rows[i].note, kListWidth - 16.f, kNoteScale, kCCTextAlignmentLeft);
             heights[i] += notes[i]->getContentSize().height * kNoteScale + 3.f;
         }
         rowsHeight += heights[i];
