@@ -244,12 +244,11 @@ private:
     // before it.
     int m_liveFirstUpdate = -1;
     bool m_liveNoclip = false;
+    bool m_liveInputSeen = false;
+    // The run's first input is the press of a hold from before the respawn.
     bool m_liveHeld = false;
     std::vector<std::uint64_t> m_liveActivity;
     std::vector<Pick> m_livePicks;
-
-    // The attempt has had an input that playback did not apply.
-    bool m_inputSeen = false;
 
     // What the level has done since the respawn, in the player's run or a
     // replay.

@@ -180,8 +180,6 @@ struct Bench {
     int respawnIn = 0;
     // The game's own first input of the attempt, until the game applies it.
     std::optional<ClickKind> queued;
-    // The attempt has had an input, whoever made it.
-    bool inputSeen = false;
     // What Engram logs of the attempt in progress, and every finished
     // attempt's inputs.
     ClickTrack track;
@@ -203,7 +201,7 @@ struct Bench {
         click.x = x + (playerMoved(kind, twoPlayer, dual) == 2 ? second : first).passed;
         click.pct = x;
         click.speed = 240;
-        if (std::exchange(inputSeen, true) || kind != kRespawnRelease) track.clicks.push_back(click);
+        if (!track.clicks.empty() || kind != kRespawnRelease) track.clicks.push_back(click);
         if (this->moves(kind, 1)) first.down = kind.push;
         if (this->moves(kind, 2)) second.down = kind.push;
     }
@@ -284,7 +282,6 @@ struct Bench {
         marked = false;
         ++attempts;
         if (onSpawn) onSpawn(*this, attempts);
-        inputSeen = false;
         queued = holding ? press() : kRespawnRelease;
         session.spawned(this->frame());
         if (session.playing()) ++playbackAttempts;

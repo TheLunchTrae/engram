@@ -86,6 +86,7 @@ void Session::beginLive(const Frame& at) {
     m_liveFirstUpdate = -1;
     m_liveNoclip = false;
     m_liveHeld = false;
+    m_liveInputSeen = false;
     m_live = true;
 }
 
@@ -100,7 +101,6 @@ void Session::spawned(const Frame& at) {
     m_dead = false;
     m_resetWanted = false;
     m_inUpdate = false;
-    m_inputSeen = false;
     m_activity = 0;
 
     if (m_state == State::Disarmed) return;
@@ -427,16 +427,16 @@ void Session::noclip() {
 }
 
 void Session::ownInput(const ClickKind& kind) {
-    const bool first = !std::exchange(m_inputSeen, true);
-    const bool atRest = first && kind == kRespawnRelease;
     if (m_state == State::Armed) {
-        if (!m_live || atRest) return;
+        if (!m_live) return;
+        const bool first = !std::exchange(m_liveInputSeen, true);
+        if (m_liveInputs.empty() && kind == kRespawnRelease) return;
         if (!known(kind) || m_liveInputs.size() >= kMaxInputs) {
             m_live = false;
             return;
         }
         Input input{kind, static_cast<int>(m_liveFrames.size()) - 1};
-        if (first && kind == ClickKind{true, 1, 1} && input.step == 0 && !m_inUpdate) m_liveHeld = true;
+        m_liveHeld = m_liveHeld || (first && kind.push && input.step == 0);
         if (m_inUpdate) {
             // The update is split around the input when a player was moved
             // by a part of it first. A player that buffers the input is
@@ -457,7 +457,7 @@ void Session::ownInput(const ClickKind& kind) {
     if (!m_running) return;
     // The game begins a replay's attempt with it too. After an input of the
     // replay's it could let go of a button that playback holds.
-    if (atRest && m_order.empty()) return;
+    if (m_order.empty() && kind == kRespawnRelease) return;
     // The player has taken over, and the run is no longer a replay of
     // anything. Playback lets go of its buttons before the player's input
     // reaches the game, so that the input meets the buttons as the player

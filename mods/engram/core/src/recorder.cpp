@@ -31,7 +31,6 @@ void AttemptRecorder::begin(const Start& start) {
     m_track.attempt = m_current.id;
     m_track.clicks.clear();
     m_track.truncated = false;
-    m_inputSeen = false;
 }
 
 void AttemptRecorder::flagSpeedhack() {
@@ -56,8 +55,7 @@ void AttemptRecorder::click(Click click) {
     if (!m_open || !m_logClicks) {
         return;
     }
-    const bool first = !std::exchange(m_inputSeen, true);
-    if (first && click.kind == kRespawnRelease) {
+    if (m_track.clicks.empty() && click.kind == kRespawnRelease) {
         return;
     }
     if (m_track.clicks.size() >= kMaxTrackClicks) {

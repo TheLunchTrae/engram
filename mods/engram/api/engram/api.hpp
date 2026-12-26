@@ -50,7 +50,7 @@ GEODE_EVENT_EXPORT(geode::Result<engram::ClickAnalysis>, clickAnalysis, (), ());
 GEODE_EVENT_EXPORT(geode::Result<engram::ClickAnalysis>, caseClickAnalysis, (engram::CaseKey key), (key));
 
 // The inputs of the attempt in progress so far, or of the attempt that ended
-// last when none is, without the release that the game begins an attempt with.
+// last when none is, without the respawn releases it begins with.
 // Fails when that attempt logs no clicks.
 GEODE_EVENT_EXPORT(geode::Result<engram::ClickTrack>, attemptClicks, (), ());
 

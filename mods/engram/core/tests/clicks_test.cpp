@@ -77,7 +77,8 @@ TEST_CASE("a click track survives a round trip through the click log") {
 TEST_CASE("a track that begins with the game's own release is read without it") {
     ClickTrack track;
     track.attempt = "s1-1";
-    for (const ClickKind& kind : {ClickKind{false, 1, 1}, ClickKind{true, 1, 1}, ClickKind{false, 1, 1}}) {
+    const ClickKind press{true, 1, 1};
+    for (const ClickKind& kind : {kRespawnRelease, kRespawnRelease, press, kRespawnRelease}) {
         track.clicks.push_back({.kind = kind});
     }
     const std::string line = encodeLine(track);
@@ -87,7 +88,7 @@ TEST_CASE("a track that begins with the game's own release is read without it") 
     REQUIRE(log.tracks.size() == 2);
     for (const ClickTrack& read : log.tracks) {
         REQUIRE(read.clicks.size() == 2);
-        CHECK(read.clicks[0].kind == ClickKind{true, 1, 1});
+        CHECK(read.clicks[0].kind == press);
     }
 }
 

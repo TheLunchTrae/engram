@@ -56,8 +56,8 @@ public:
 
     // An input of the open attempt, kept when the attempt logs clicks. Values
     // the click log cannot hold are brought into its ranges first, so that
-    // one bad reading from the game does not cost the whole track. The release
-    // that the game begins an attempt with is not kept.
+    // one bad reading from the game does not cost the whole track. Respawn
+    // releases that the attempt begins with are not kept.
     void click(Click click);
     // The click track of the open attempt, or of the attempt that closed
     // last, until the next begin(). Null when that attempt logs no clicks.
@@ -78,8 +78,6 @@ private:
     std::string m_session;
     Attempt m_current;
     ClickTrack m_track;
-    // The open attempt has had its first input.
-    bool m_inputSeen = false;
     int m_spawns = 0;
     bool m_logClicks = false;
     bool m_open = false;

@@ -224,8 +224,8 @@ TEST_CASE("the release that the game begins an attempt with is not in the track"
     CHECK(kindsOf({release, press, release}) == Kinds{press, release});
     // With the button held the game begins with a press instead.
     CHECK(kindsOf({press, release}) == Kinds{press, release});
-    // Only the attempt's first input is the game's own.
-    CHECK(kindsOf({release, release}) == Kinds{release});
+    // A key that was down since before a restart is let go of after it.
+    CHECK(kindsOf({release, release, press}) == Kinds{press});
     CHECK(kindsOf({{false, 1, 2}, release}) == Kinds{{false, 1, 2}, release});
 }
 

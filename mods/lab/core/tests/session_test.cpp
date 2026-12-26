@@ -287,7 +287,12 @@ TEST_CASE("the release that the game begins an attempt with is no input of the r
     CHECK_FALSE(bench.session.recording().heldAtStart);
     CHECK(bench.session.replaying());
 
-    // The same release later in a replay is the player's.
+    // So is one that follows from a key that was down since before a restart,
+    // until the replay's first input. From there it is the player's.
+    bench.step({{release(), 0}});
+    CHECK(bench.session.replaying());
+    while (bench.steps <= 10) bench.step();
+    REQUIRE(bench.first.down);
     bench.step({{release(), 0}});
     CHECK(bench.session.progress().notice == Notice::Interrupted);
 }
@@ -330,6 +335,30 @@ TEST_CASE("a run that begins with the button held is replayed with the hold and 
     CHECK(held.clicks[0].low == -1);
     CHECK(held.clicks[0].high == 0);
     CHECK(bench.session.findings()[1].result.clicks[0].input == 2);
+}
+
+TEST_CASE("only the press that the game begins a run with is a hold from before it") {
+    const auto heldAtStart = [](Bench& bench, const std::vector<Input>& script) {
+        bench.play(script, kLength);
+        Bench copy = bench;
+        REQUIRE(copy.start() == Refusal::None);
+        return copy.session.recording().heldAtStart;
+    };
+    Bench bench;
+    bench.session.arm();
+    bench.holding = true;
+    CHECK(heldAtStart(bench, kHold));
+    bench.holding = false;
+    CHECK_FALSE(heldAtStart(bench, kHold));
+    CHECK_FALSE(heldAtStart(bench, {{press(), 0}}));
+
+    // Where the game sent no input of its own, the first press is a click.
+    bench.respawn();
+    bench.queued.reset();
+    for (int i = 0; i < 5; ++i) bench.step();
+    bench.step({{press(), 5}});
+    REQUIRE(bench.start() == Refusal::None);
+    CHECK_FALSE(bench.session.recording().heldAtStart);
 }
 
 TEST_CASE("a run of nothing but a hold from before it has no input to sweep") {

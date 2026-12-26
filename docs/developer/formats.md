@@ -139,7 +139,7 @@ An import is one write: its attempts, its aggregates and then the marker. If the
 
 `attempt` is the `id` of the attempt the inputs belong to. An attempt that logs clicks and has no inputs still has a line, with an empty `clicks`. `truncated` is `true` when the attempt had more than 20,000 inputs and the rest are missing; it is written only when true, and such a track is left out of click statistics.
 
-An attempt's track does not have the release that [the game itself begins an attempt with](architecture.md#click-logging) while the jump button is up. A line whose first click is a release of button 1 by player 1 is read without that click.
+An attempt's track does not have the release that [the game itself begins an attempt with](architecture.md#click-logging) while the jump button is up. A line that begins with releases of button 1 by player 1 is read without them.
 
 The log is read whole on the main thread, when a tracked level is entered and when its panel is opened on the level page, so its reader is quick with the lines that Engram writes: `PlainLine` in `clicks.cpp` reads a line spelled exactly as `encodeLine` spells it, without a JSON document. Any other line goes through the JSON parser, by the same rules. On a shared 4-core Linux machine, 20,000 attempts of 49 inputs (63 MB) took about 0.25 seconds to read, and 50,000 of them (158 MB) about 0.7 seconds.
 

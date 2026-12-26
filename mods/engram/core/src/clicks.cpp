@@ -84,9 +84,10 @@ Cell cellOf(const Json& value) {
 }
 
 void addTrack(ClickTrack track, ClickLog& log) {
-    if (!track.clicks.empty() && track.clicks.front().kind == kRespawnRelease) {
-        track.clicks.erase(track.clicks.begin());
-    }
+    const auto first = std::find_if(track.clicks.begin(), track.clicks.end(), [](const Click& click) {
+        return click.kind != kRespawnRelease;
+    });
+    track.clicks.erase(track.clicks.begin(), first);
     log.tracks.push_back(std::move(track));
 }
 
