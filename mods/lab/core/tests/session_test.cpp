@@ -281,6 +281,107 @@ TEST_CASE("an input of the player's own goes in place of one of the replay's tha
     CHECK(bench.track.clicks[0].kind == release(2));
 }
 
+TEST_CASE("the release that the game begins an attempt with is no input of the run or of the player") {
+    Bench bench = replaying(kTaps, 1);
+    CHECK(bench.session.recording().inputs == kTaps);
+    CHECK_FALSE(bench.session.recording().heldAtStart);
+    CHECK(bench.session.replaying());
+
+    // So is one that follows from a key that was down since before a restart,
+    // until the replay's first input. From there it is the player's.
+    bench.step({{release(), 0}});
+    CHECK(bench.session.replaying());
+    while (bench.steps <= 10) bench.step();
+    REQUIRE(bench.first.down);
+    bench.step({{release(), 0}});
+    CHECK(bench.session.progress().notice == Notice::Interrupted);
+}
+
+TEST_CASE("a press in a run's first step stays down in its replays") {
+    // The player dies at the gate unless the button is down from the start.
+    Bench bench;
+    bench.gates.push_back({30, 30, 30});
+    bench.session.arm();
+    bench.play({{press(), 0}}, kLength);
+    REQUIRE_FALSE(bench.dead);
+    REQUIRE(bench.start() == Refusal::None);
+    bench.replay();
+    CHECK(bench.session.progress().notice == Notice::Done);
+    REQUIRE(bench.session.findings().size() == 1);
+    CHECK(bench.session.findings()[0].result.clicks[0].high == 0);
+}
+
+TEST_CASE("a run that begins with the button held is replayed with the hold and swept from the next click on") {
+    // The player passes the gates only when the hold ends at step 10 or one
+    // step earlier.
+    Bench bench;
+    bench.gates.push_back({10, 8, 10});
+    bench.gates.push_back({15, 3, 6});
+    bench.holding = true;
+    bench.session.arm();
+    bench.play({{release(), 10}, {press(), 20}}, kLength);
+    REQUIRE_FALSE(bench.dead);
+    REQUIRE(bench.start() == Refusal::None);
+    REQUIRE(bench.session.recording().heldAtStart);
+
+    bench.holding = false;
+    bench.replay();
+    CHECK(bench.session.progress().notice == Notice::Done);
+    REQUIRE(bench.session.findings().size() == 2);
+    const SweepResult& held = bench.session.findings()[0].result;
+    CHECK(held.trusted());
+    REQUIRE(held.clicks.size() == 1);
+    CHECK(held.clicks[0].input == 1);
+    CHECK(held.clicks[0].low == -1);
+    CHECK(held.clicks[0].high == 0);
+    CHECK(bench.session.findings()[1].result.clicks[0].input == 2);
+}
+
+TEST_CASE("only the press that the game begins a run with is a hold from before it") {
+    const auto heldAtStart = [](Bench& bench, const std::vector<Input>& script) {
+        bench.play(script, kLength);
+        Bench copy = bench;
+        REQUIRE(copy.start() == Refusal::None);
+        return copy.session.recording().heldAtStart;
+    };
+    Bench bench;
+    bench.session.arm();
+    bench.holding = true;
+    CHECK(heldAtStart(bench, kHold));
+    bench.holding = false;
+    CHECK_FALSE(heldAtStart(bench, kHold));
+    CHECK_FALSE(heldAtStart(bench, {{press(), 0}}));
+
+    // Where the game sent no input of its own, the first press is a click.
+    bench.respawn();
+    bench.queued.reset();
+    for (int i = 0; i < 5; ++i) bench.step();
+    bench.step({{press(), 5}});
+    REQUIRE(bench.start() == Refusal::None);
+    CHECK_FALSE(bench.session.recording().heldAtStart);
+}
+
+TEST_CASE("a run of nothing but a hold from before it has no input to sweep") {
+    Bench bench;
+    bench.holding = true;
+    bench.session.arm();
+    bench.play({}, kLength);
+    CHECK(bench.start() == Refusal::NoInputs);
+}
+
+TEST_CASE("a button that the player holds at a replay's respawn takes the level over") {
+    Bench bench;
+    bench.session.arm();
+    bench.play(kTaps, kLength);
+    REQUIRE(bench.start() == Refusal::None);
+    bench.holding = true;
+    bench.tick();
+    CHECK(bench.session.progress().notice == Notice::Interrupted);
+    CHECK(bench.first.down);
+    for (int i = 0; i < kLength; ++i) bench.step();
+    CHECK(bench.track.clicks.size() == 1);
+}
+
 TEST_CASE("playback lets go of the second player's button too") {
     Bench bench = replaying({{press(2), 10}}, 15);
     bench.step({{press(), 0}});
@@ -823,6 +924,7 @@ TEST_CASE("a run with more inputs than a recording holds is not recorded") {
         Bench bench;
         bench.session.arm();
         bench.respawn();
+        bench.applyQueued();
         for (int i = 0; i < inputs; ++i) bench.own(i % 2 == 0 ? press() : release());
         for (int i = 0; i < 10; ++i) bench.step();
         return bench.session.start(bench.track, {}, Scope::Every, {}, bench.timing, bench.seed);

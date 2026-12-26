@@ -155,7 +155,9 @@ private:
     void noteDeath();
     void noteNoclip();
     // Has Engram mark the attempt at hand before a replay's first input goes
-    // into it. False when Engram did not, and playback has stopped.
+    // into it, and lets the game apply its own first input of the attempt.
+    // False when playback has stopped: Engram did not mark it, it began from
+    // another seed, or the player holds the button.
     bool mark();
     // Ends Engram's hold on the recording's seed once no replay needs it.
     void releaseSeed();

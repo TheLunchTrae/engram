@@ -498,6 +498,7 @@ TEST_CASE("a respawn ends the update it comes from inside of") {
     // attempt's.
     session.spawned({});
     session.updating(1, kWholeUpdate);
+    session.ownInput(kRespawnRelease);
     session.ownInput(press());
     session.updateEnded();
     session.afterStep({1, 0, 0, 0});

@@ -402,6 +402,11 @@ bool Lab::mark() {
     if (marked.isOk()) {
         const auto spawned = engram::api::attemptSeed();
         m_session.seeded(spawned.isOk() ? spawned.unwrap().state : std::nullopt);
+        // The game queues its own first input of an attempt in the reset, and
+        // would apply it inside the step, after the replay's first inputs: a
+        // press of theirs would be let go of again. It goes first, as it did
+        // in the recorded run.
+        if (m_session.replaying()) m_layer->processQueuedButtons(0.f, true);
         if (m_session.replaying()) return true;
         this->letGo();
         return false;

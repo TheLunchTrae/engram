@@ -24,7 +24,7 @@ The lab exists in practice mode only.
 - Practice mode can still end where none of these hooks runs, when another mod clears `m_isPracticeMode` itself. The lab is then disarmed by the next frame, step or respawn, and `Lab::inject` applies nothing by then, a release included: a button that playback held is left to the game's restart.
 - `PlayLayer::onQuit` disarms the lab, and the lab of a level goes away with its play layer.
 
-The lab never holds back or changes an input of the player's: its `handleButton` hook calls the original with the arguments it received. When the player makes an input during a replay, the lab stops playing, lets go of the buttons it holds, and only then lets the input through, so that the input meets the buttons as the player left them. The level is the player's from there. Between a replay's end and the next respawn no replay is running, and an input there changes nothing in the lab.
+The lab never holds back or changes an input of the player's: its `handleButton` hook calls the original with the arguments it received. When the player makes an input during a replay, the lab stops playing, lets go of the buttons it holds, and only then lets the input through, so that the input meets the buttons as the player left them. The level is the player's from there. Between a replay's end and the next respawn no replay is running, and an input there changes nothing in the lab. The [game's own first input](#the-games-first-input) of a replay is the player's only when it is a press.
 
 ## Hooks
 
@@ -38,8 +38,8 @@ Every hook calls the original with the arguments it received and returns what th
 | `PlayLayer::togglePracticeMode` | before the original | Disarms the lab when practice mode is turned off. |
 | `PlayLayer::onQuit` | before the original | Disarms the lab. |
 | `GJBaseGameLayer::update` | before the original | On the play layer, while armed: stops the lab when the level has ended, carries out a restart or a pause the session asked for, and refreshes the indicator. |
-| `GJBaseGameLayer::processCommands` | around the original | On the play layer, while armed: one step. Before and after, applies the inputs that are due, takes the click track of a replay that passed, and lets go of its buttons; after, records or compares where the players are. |
-| `GJBaseGameLayer::handleButton`, before Engram's hook | before the original | On the play layer, while armed: tells the session of an input that is the player's own. |
+| `GJBaseGameLayer::processCommands` | around the original | On the play layer, while armed: one step. Before a replay's first step, has the game apply [its own first input](#the-games-first-input). Before and after, applies the inputs that are due, takes the click track of a replay that passed, and lets go of its buttons; after, records or compares where the players are. |
+| `GJBaseGameLayer::handleButton`, before Engram's hook | before the original | On the play layer, while armed: tells the session of an input that is not the lab's own. |
 | `PauseLayer::customSetup` | after the original | In practice mode, on a level that is not a platformer: adds the lab button to `left-button-menu`. |
 | `PauseLayer::onNormalMode` | before the original | Disarms the lab: the pause menu's button is turning practice mode off. |
 | `UILayer::handleAction` | before the original | In practice mode, on the game's action for turning practice mode on and off: disarms the lab. |
@@ -68,6 +68,15 @@ A replay applies an input when the same number of steps is complete. That leaves
 The game applies inputs at steps, 240 a second at normal time. Click Between Frames applies them inside steps, and the lab records and replays those where they landed ([Inputs inside a step](#inputs-inside-a-step)).
 
 With the game's own **Click Between Steps** on, the game splits a whole step in two for an input whose timestamp falls in its second half ([Architecture](architecture.md#timestamps-and-click-between-steps)). It decides that from its input queue, which a replay's inputs do not pass through, and it runs the step's commands once for each half, where the lab counts steps. Replaying such a run takes making the game split a step, which is other work than splitting the players' update. The lab refuses to arm and to start while `m_clickBetweenSteps` is set on the play layer, and its message names the option. Click Between Frames clears that member while it is active.
+
+### The game's first input
+
+The game begins every attempt with an input of its own: the jump button as it is at the respawn, a press while the player holds it and a release while it is up ([Architecture](architecture.md#click-logging)). It is queued in the reset and applied in the first step, before the player's inputs.
+
+- **In a run.** The release lets go of nothing, and is no input of the recording, and neither is another before the run's first other input. The press is the recording's first input, with `heldAtStart` set: the run began in the middle of a hold. Playback makes that press like any other input. No sweep moves it, because the player timed nothing by it, and the first click that is swept is the next one. The run repeats where the game takes the press as it took the hold. From a checkpoint in the middle of a dash it seems not to: in the [reconstruction](prior-art.md), the reset restores the dash only while the button is down, and in a replay it is up then. Verification refuses such a run.
+- **In a replay.** The game does the same, by the button as the player has it then. A press means that the player is holding the button, and is a takeover. The release has to come before the replay's inputs of the first step, or it would let go of what they press. The lab makes its inputs before `processCommands`, inside which the game applies its queue, so once the attempt is marked the lab has the game apply the queue first, through `GJBaseGameLayer::processQueuedButtons`, the game's own function for it, which it also calls when it pauses. The release then arrives before any input of the replay's, and the session passes it over. An input of the player's that is already queued behind it arrives then too, less than a frame early at most, and takes the level over.
+
+Any other release that comes without a press before it, as of the second player's key, is an input of the run. It is recorded and replayed as it came. Whether a run repeats is for [verification](#verification) to say.
 
 ## Inputs inside a step
 
@@ -130,8 +139,7 @@ While armed, the lab records every attempt from its respawn: each input of the p
 **Sweep flagged clicks** and **Sweep every click** in the lab's panel capture the attempt in progress, from its respawn to the pause, as the recording, close the panel and resume the game, so that the replays start. The lab asks Engram for the attempt's click track and keeps it beside the inputs, index for index: where each click was, in the x that Engram measures clicks in. The lab does not start when:
 
 - the attempt was not watched from its respawn, the player died, or the run is longer than a recording holds;
-- the run has no input;
-- a button was already down when the run began, because a replay starts with every button up;
+- the run has no input, or none but the press of a hold from before the respawn;
 - Engram's click track is not the run's inputs, which is the case on a level that is not tracked;
 - Engram flags no click that the run contains, for **Sweep flagged clicks**;
 - a setting is on that the lab cannot repeat a run with: the game's **Click Between Steps**, or Click Between Frames' **Enable Physics Bypass**. The lab does not arm with either on;
@@ -180,7 +188,7 @@ The hooks were chosen from the bindings for 2.2091. `RandTriggerGameObject::getR
 
 ## Sweeps
 
-What to sweep comes from Engram's click statistics ([Architecture](architecture.md#click-statistics)): first the chains it flags, each as one joint sweep, then its killer clicks that are in no swept chain, each on its own. A click of Engram's is the recording's input of the same kind nearest the center of the click's surviving range, within ten units of the range. A chain of more than three clicks is swept as its three neighboring clicks with the most of the section's latest deaths. **Sweep every click** takes each input of the recording on its own instead.
+What to sweep comes from Engram's click statistics ([Architecture](architecture.md#click-statistics)): first the chains it flags, each as one joint sweep, then its killer clicks that are in no swept chain, each on its own. A click of Engram's is the recording's input of the same kind nearest the center of the click's surviving range, within ten units of the range. A chain of more than three clicks is swept as its three neighboring clicks with the most of the section's latest deaths. **Sweep every click** takes each input of the recording on its own instead. Neither takes the press of a hold from [before the respawn](#the-games-first-input).
 
 A sweep moves its clicks by whole steps first. A set of shifts is a run only when every input stays inside the recording and behind the input before it on its own button, so a press never passes its release. An input inside a step also stays where the game updates the players, and an input between steps that moves stays a whole step clear of an input inside a step on its button, because the order of the two inside one step is not the plan's to say.
 

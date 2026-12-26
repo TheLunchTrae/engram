@@ -191,9 +191,6 @@ std::string_view refusalText(Refusal refusal) {
             return "No run is recorded yet. Respawn, play the part to test without dying, pause after it, "
                    "and start again.";
         case Refusal::NoInputs: return "The recorded run has no input to move.";
-        case Refusal::HeldAtStart:
-            return "A button was already down when the run began. Respawn with every button up and record "
-                   "again.";
         case Refusal::TrackMismatch:
             return "Engram's click log does not match the recorded run. Check that the level is tracked in "
                    "Engram.";

@@ -25,6 +25,14 @@ struct ClickKind {
     auto operator<=>(const ClickKind&) const = default;
 };
 
+// The game's own first input of an attempt. At every respawn it applies the
+// jump button as it is at that moment, before any input of the player's. While
+// the player holds the button that is a press, and the attempt begins with the
+// hold. While the button is up it is this release, which lets go of nothing.
+// So does another that comes before any other input, from a key that was down
+// since before a restart. Neither is a click, and no track begins with one.
+inline constexpr ClickKind kRespawnRelease{false, 1, 1};
+
 // The player an input moves, 1 or 2, which is the player a click is logged
 // at. A kind's player says whose key it was. The game gives the input to the
 // second player only in a two-player level while dual mode is on: outside dual
@@ -88,7 +96,8 @@ private:
 // clock than the one read at the spawn, and says nothing.
 std::optional<double> sinceSpawnMs(double stampSeconds, double spawnSeconds);
 
-// Every input of one attempt, in the order the game applied them.
+// Every input of one attempt, in the order the game applied them, without the
+// respawn releases it begins with.
 struct ClickTrack {
     std::string attempt;        // the attempt's id
     std::vector<Click> clicks;
@@ -111,7 +120,8 @@ inline constexpr int kClickLogVersion = 1;
 
 std::string encodeLine(const ClickTrack& track);
 // Adds one line to the log, under the rules of the attempt log's reader: a
-// line this version cannot use is counted and skipped.
+// line this version cannot use is counted and skipped. A track in the log can
+// begin with respawn releases, and is read without them.
 void decodeClickLine(std::string_view line, ClickLog& log);
 ClickLog readClickLog(std::string_view text);
 // A missing file is an empty log; a file that cannot be read to its end

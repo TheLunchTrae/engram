@@ -74,6 +74,24 @@ TEST_CASE("a click track survives a round trip through the click log") {
     CHECK_FALSE(read.clicks[1].timeMs);
 }
 
+TEST_CASE("a track that begins with the game's own release is read without it") {
+    ClickTrack track;
+    track.attempt = "s1-1";
+    const ClickKind press{true, 1, 1};
+    for (const ClickKind& kind : {kRespawnRelease, kRespawnRelease, press, kRespawnRelease}) {
+        track.clicks.push_back({.kind = kind});
+    }
+    const std::string line = encodeLine(track);
+
+    // The space sends the line through the JSON parser.
+    const ClickLog log = readClickLog(line + "\n " + line);
+    REQUIRE(log.tracks.size() == 2);
+    for (const ClickTrack& read : log.tracks) {
+        REQUIRE(read.clicks.size() == 2);
+        CHECK(read.clicks[0].kind == press);
+    }
+}
+
 TEST_CASE("an attempt without inputs still has a track") {
     ClickTrack track;
     track.attempt = "s1-1";

@@ -55,6 +55,9 @@ void AttemptRecorder::click(Click click) {
     if (!m_open || !m_logClicks) {
         return;
     }
+    if (m_track.clicks.empty() && click.kind == kRespawnRelease) {
+        return;
+    }
     if (m_track.clicks.size() >= kMaxTrackClicks) {
         m_track.truncated = true;
         return;

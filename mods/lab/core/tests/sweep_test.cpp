@@ -341,6 +341,19 @@ TEST_CASE("a click is swept in one chain only") {
     CHECK(planTargets(recording, analysis, Scope::Flagged) == std::vector<Target>{{{0, 1}}});
 }
 
+TEST_CASE("the press that a run held from its start begins with is no target") {
+    Recording recording = recordingOf({{press(), 0}, {release(), 10}, {press(), 20}}, 60);
+    recording.heldAtStart = true;
+    CHECK(planTargets(recording, {}, Scope::Every) == std::vector<Target>{{{1}}, {{2}}});
+
+    // Neither when Engram flags it, alone or in a chain. The next press is
+    // not taken in its place.
+    const ClickAnalysis killer = analysisOf({stat(press(), 0, 15, true), stat(release(), 8, 12, true)});
+    CHECK(planTargets(recording, killer, Scope::Flagged) == std::vector<Target>{{{1}}});
+    const ClickAnalysis chain = analysisOf({stat(press(), 0, 15), stat(release(), 8, 12)}, {{0, 1}});
+    CHECK(planTargets(recording, chain, Scope::Flagged).empty());
+}
+
 TEST_CASE("a chain is swept whole or not at all, with its clicks in the run's order") {
     const ClickAnalysis analysis = analysisOf({stat(press(), 8, 12), stat(release(), 18, 22)}, {{0, 1}});
 

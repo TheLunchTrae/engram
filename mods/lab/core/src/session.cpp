@@ -85,6 +85,8 @@ void Session::beginLive(const Frame& at) {
     m_livePicks.clear();
     m_liveFirstUpdate = -1;
     m_liveNoclip = false;
+    m_liveHeld = false;
+    m_liveInputSeen = false;
     m_live = true;
 }
 
@@ -427,11 +429,14 @@ void Session::noclip() {
 void Session::ownInput(const ClickKind& kind) {
     if (m_state == State::Armed) {
         if (!m_live) return;
+        const bool first = !std::exchange(m_liveInputSeen, true);
+        if (m_liveInputs.empty() && kind == kRespawnRelease) return;
         if (!known(kind) || m_liveInputs.size() >= kMaxInputs) {
             m_live = false;
             return;
         }
         Input input{kind, static_cast<int>(m_liveFrames.size()) - 1};
+        m_liveHeld = m_liveHeld || (first && kind.push && input.step == 0);
         if (m_inUpdate) {
             // The update is split around the input when a player was moved
             // by a part of it first. A player that buffers the input is
@@ -450,6 +455,9 @@ void Session::ownInput(const ClickKind& kind) {
         return;
     }
     if (!m_running) return;
+    // The game begins a replay's attempt with it too. After an input of the
+    // replay's it could let go of a button that playback holds.
+    if (m_order.empty() && kind == kRespawnRelease) return;
     // The player has taken over, and the run is no longer a replay of
     // anything. Playback lets go of its buttons before the player's input
     // reaches the game, so that the input meets the buttons as the player
@@ -473,6 +481,7 @@ Refusal Session::start(
     const Refusal refusal =
         makeRecording(timing, m_liveInputs, m_liveFrames, std::max(m_liveFirstUpdate, 0), track, recording);
     if (refusal != Refusal::None) return refusal;
+    recording.heldAtStart = m_liveHeld;
     recording.places = placesOf(analysis, seed.key.startPct, recording.clicks);
     std::vector<Target> targets = planTargets(recording, analysis, scope);
     if (targets.empty()) return scope == Scope::Flagged ? Refusal::NothingFlagged : Refusal::NoInputs;

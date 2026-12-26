@@ -206,6 +206,29 @@ TEST_CASE("an attempt that logs clicks keeps its inputs under its own ID") {
     CHECK(recorder.track()->attempt == "s1-2");
 }
 
+TEST_CASE("the release that the game begins an attempt with is not in the track") {
+    AttemptRecorder recorder(1, "s1");
+    AttemptRecorder::Start start = startAt(0, 0, 0, Mode::Practice);
+    start.logClicks = true;
+    const auto kindsOf = [&](const std::vector<ClickKind>& inputs) {
+        recorder.begin(start);
+        for (const ClickKind& kind : inputs) recorder.click({.kind = kind});
+        std::vector<ClickKind> kept;
+        for (const Click& click : recorder.track()->clicks) kept.push_back(click.kind);
+        return kept;
+    };
+    const ClickKind press{true, 1, 1};
+    const ClickKind release{false, 1, 1};
+    using Kinds = std::vector<ClickKind>;
+
+    CHECK(kindsOf({release, press, release}) == Kinds{press, release});
+    // With the button held the game begins with a press instead.
+    CHECK(kindsOf({press, release}) == Kinds{press, release});
+    // A key that was down since before a restart is let go of after it.
+    CHECK(kindsOf({release, release, press}) == Kinds{press});
+    CHECK(kindsOf({{false, 1, 2}, release}) == Kinds{{false, 1, 2}, release});
+}
+
 TEST_CASE("one bad reading does not cost the track") {
     AttemptRecorder recorder(1, "s1");
     AttemptRecorder::Start start = startAt(0, 0, 0);
